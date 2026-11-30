@@ -262,7 +262,9 @@ export default function Footer() {
     clearTimers()
     setChecking(true)
 
-    const delivered = await send(buildTallyConnectionMessage())
+    // Read from the ref, so it is the company active right now - the page-load
+    // / route-change check runs from a callback registered earlier.
+    const delivered = await send(buildTallyConnectionMessage(companyNameRef.current))
 
     // finish() may already have run (sign-out closes the socket).
     if (!runningRef.current) return

@@ -429,9 +429,10 @@ export const exportDateOf = (value) => {
  * A filter that is not set is left out - never sent empty, "null" or
  * "undefined".
  *   partyName   the name of the party the Buyer / Seller filter chose
+ *   company_id   the ID of the company for which to export documents
  */
-export const buildDocumentExportBody = ({ financialYear, documentType, filters, partyName }) => {
-  const body = { date: text(financialYear), document_type: text(documentType) }
+export const buildDocumentExportBody = ({ financialYear, documentType, filters, partyName, companyId }) => {
+  const body = { date: text(financialYear), document_type: text(documentType), company_id: text(companyId) }
   const fromDate = exportDateOf(filters.from)
   const toDate = exportDateOf(filters.to)
   if (fromDate) body.from_date = fromDate

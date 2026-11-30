@@ -607,7 +607,7 @@ export default function DocumentHistory({
     setExporting(true)
     try {
       const partyName = partyOptions.find((option) => option.value === filters.party)?.label ?? ''
-      const reply = await exportDocumentsExcel(buildDocumentExportBody({ financialYear, documentType, filters, partyName }))
+      const reply = await exportDocumentsExcel(buildDocumentExportBody({ financialYear, documentType, filters, partyName, companyId: company.company_id }))
       const fileUrl = typeof reply?.file_name === 'string' ? reply.file_name.trim() : ''
       if (!fileUrl) {
         toast.error(reply?.msg || 'The export sent no file to download.')

@@ -116,8 +116,9 @@ export const getAppLedgerStock = ({ companyName, documentType }) =>
   api.post(APP_LEDGER_STOCK_URL, { company_name: text(companyName), document_type: documentType }).then(readAppLedgerStock)
 
 /** Purchase's "Show Map": takes one ledger or stock row off the list. */
-export const removeAppLedgerStock = ({ ledgerIds = [], stockIds = [] }) =>
+export const removeAppLedgerStock = ({ ledgerIds = [], stockIds = [], companyId }) =>
   api.put(APP_LEDGER_STOCK_URL, {
+    company_id: text(companyId),
     ledger: ledgerIds.map(String),
     stock: stockIds.map(String),
     source: 'delete',

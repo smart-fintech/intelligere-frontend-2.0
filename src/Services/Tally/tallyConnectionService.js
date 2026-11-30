@@ -15,7 +15,9 @@
  * ------------------------------------------------------------------
  * THE CONVERSATION
  * ------------------------------------------------------------------
- *   sent      { "payload": { "module_name": "tally_check_connection" } }
+ *   sent      { "payload": { "module_name": "tally_check_connection",
+ *                            "company_name": "Bhavi Electronics789" } }
+ *             company_name is the active company; left out when there is none.
  *
  *   received  (one or MORE of these - one per Tally agent that answers)
  *   { "res": {
@@ -38,10 +40,14 @@ export const tallySocket = createSocket({ name: 'Footer Tally WS' })
 /** The name this check goes by, in both directions. */
 export const TALLY_CONNECTION_MODULE = 'tally_check_connection'
 
-/** What the footer's button sends. */
-export const buildTallyConnectionMessage = () => ({
+/**
+ * What every footer check sends. `companyName` is the active company's name,
+ * sent exactly as stored; with no active company the key is left out.
+ */
+export const buildTallyConnectionMessage = (companyName) => ({
   payload: {
     module_name: TALLY_CONNECTION_MODULE,
+    ...(companyName?.trim() ? { company_name: companyName } : {}),
   },
 })
 
