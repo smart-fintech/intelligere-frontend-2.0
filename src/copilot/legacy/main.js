@@ -3695,6 +3695,8 @@ async function loadDynamicReport(i, slot) {
     data._layout = cfg.layout || "";
     data._wideKind = cfg.wideKind || "customer";
     DYN_REPORT_DATA[i] = data;
+    applyDynPriority(i, data, 0);
+    applyAirFilters();
     if (data._layout === "wide") {
       const item = document.querySelector(
         `.air-acc-item[data-report-index="${i}"]`,
@@ -3712,6 +3714,26 @@ async function loadDynamicReport(i, slot) {
     slot.dataset.loaded = "";
     slot.innerHTML = `<div class="air-empty">Couldn't load live data. Please try again.</div>`;
   }
+}
+
+// Priority badge from the API: each card carries `priority` (the badge follows
+// the card on screen as Prev / Next moves), and the response carries the
+// highest card priority as `priority`, which the Priority filter uses.
+// Reports whose API sends no priority keep the fixed AIR_REPORTS value.
+function applyDynPriority(i, data, k) {
+  const item = document.querySelector(`.air-acc-item[data-report-index="${i}"]`);
+  if (!item || !data) return;
+  const card = (data.cards || [])[k] || {};
+  const pri = AIR_PRI[card.priority || data.priority];
+  if (!pri) return;
+  const badge = item.querySelector(".air-idx-meta .air-pri");
+  if (badge) {
+    badge.className = `air-pri pri-${pri.cls}`;
+    badge.textContent = `${pri.dot} ${pri.label}`;
+  }
+  Object.values(AIR_PRI).forEach((p) => item.classList.remove(`pri-${p.cls}`));
+  item.classList.add(`pri-${pri.cls}`);
+  if (AIR_PRI[data.priority]) item.dataset.pri = data.priority;
 }
 
 function applyAirFilters() {
@@ -3769,6 +3791,7 @@ if (reportsView) {
         ? (k + 1) % count
         : (k - 1 + count) % count;
       item.dataset.dynIndex = k;
+      applyDynPriority(ri, data, k);
       if (data._layout === "wide") {
         const head = document.getElementById(`wideHead-${ri}`);
         const body = document.getElementById(`accCard-${ri}`);
@@ -3930,7 +3953,9 @@ if (reportsView) {
 
   function _buildHoverHtml(ri, report, data, k) {
     const heading = AIR_HEADINGS[ri] || report?.title || "";
-    const pri = AIR_PRI[report?.priority] || AIR_PRI.medium;
+    const pri =
+      AIR_PRI[data?.cards?.[k]?.priority || data?.priority || report?.priority] ||
+      AIR_PRI.medium;
     const isDynamic = Boolean(report?.dynamic);
 
     if (isDynamic && (!data || !data.cards || !data.cards.length)) {

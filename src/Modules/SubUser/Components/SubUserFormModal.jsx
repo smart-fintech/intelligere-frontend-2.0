@@ -65,6 +65,7 @@ import { Field, FormGrid, PasswordField } from '@/Components/Common/FormFields'
 import { Modal } from '@/Components/Common/Modal'
 import { Button } from '@/Components/ui/button'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
+import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import { toast } from '@/Library/toast'
 import { findCompanyById } from '@/Services/Company/companyService'
 import {
@@ -77,7 +78,7 @@ import {
   updateSubUser,
 } from '@/Services/User/subUserService'
 import { fetchCompanies, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
-import { selectProfile } from '@/Store/Slices/profileSlice'
+import { selectProfile, selectUserType } from '@/Store/Slices/profileSlice'
 import SubUserCompanyCard from './SubUserCompanyCard'
 
 const FORM_ID = 'sub-user-form'
@@ -96,6 +97,11 @@ export default function SubUserFormModal({ mode = 'create', subUser, onSaved, on
   const companyStatus = useSelector(selectCompanyStatus)
   const companyError = useSelector(selectCompanyError)
   const profile = useSelector(selectProfile)
+  // What each company may hand out depends on the user type (see
+  // subUserService), so the form waits for it - nothing is shown and then
+  // taken away.
+  const userType = useSelector(selectUserType)
+  const { known: userTypeKnown } = useModuleVisibility()
 
   const editing = mode === 'edit'
 
@@ -210,7 +216,7 @@ export default function SubUserFormModal({ mode = 'create', subUser, onSaved, on
 
       // A role is asked for only where the company has roles to give.
       const config = configs[row.companyId] ?? EMPTY_CONFIG
-      if (canAssignRole(company) && !config.roleName) rowErrors[row.key] = { roleName: 'Please select a role' }
+      if (canAssignRole(company, userType) && !config.roleName) rowErrors[row.key] = { roleName: 'Please select a role' }
     })
     if (Object.keys(rowErrors).length > 0) found.rows = rowErrors
 
@@ -248,8 +254,8 @@ export default function SubUserFormModal({ mode = 'create', subUser, onSaved, on
     setSubmitting(true)
     try {
       const response = editing
-        ? await updateSubUser(buildSubUserUpdatePayload({ subUser, assignments, kept }))
-        : await registerSubUser(buildSubUserPayload({ account, parentUserId: profile.id, assignments }))
+        ? await updateSubUser(buildSubUserUpdatePayload({ subUser, assignments, kept, userType }))
+        : await registerSubUser(buildSubUserPayload({ account, parentUserId: profile.id, assignments, userType }))
       toast.success(response?.msg || (editing ? 'Sub user updated successfully.' : 'Sub user created successfully.'))
       onSaved?.()
     } catch (failure) {
@@ -261,14 +267,14 @@ export default function SubUserFormModal({ mode = 'create', subUser, onSaved, on
   }
 
   const companiesLoading = companyStatus === 'idle' || companyStatus === 'loading'
-  const ready = companyStatus === 'succeeded' && companies.length > 0
+  const ready = companyStatus === 'succeeded' && companies.length > 0 && userTypeKnown
 
   const chosenIds = rows.map((row) => row.companyId).filter(Boolean)
   const allCompaniesUsed = rows.length >= companies.length
 
   /* ---------------- The companies: loading, failed, none ---------------- */
   const renderBody = () => {
-    if (companiesLoading) return <ListSkeleton />
+    if (companiesLoading || !userTypeKnown) return <ListSkeleton />
 
     if (companyStatus === 'failed') {
       return (
@@ -398,6 +404,7 @@ export default function SubUserFormModal({ mode = 'create', subUser, onSaved, on
                 value: String(company.company_id),
                 label: company.comp_name || `Company ${company.company_id}`,
               }))}
+            userType={userType}
             config={configs[row.companyId] ?? EMPTY_CONFIG}
             errors={errors.rows?.[row.key]}
             disabled={submitting}

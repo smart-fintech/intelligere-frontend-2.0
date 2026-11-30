@@ -55,6 +55,21 @@
  * reads whatever blocks and permissions are there.
  *
  * ------------------------------------------------------------------
+ * BY THE PARENT'S USER TYPE (profile_details.user_type)
+ * ------------------------------------------------------------------
+ *   Accounting Professional   Active Modules: only PROFESSIONAL_SUB_USER_MODULES,
+ *                             and of those only what the company has. No
+ *                             premium modules at all - none offered, none sent
+ *                             (premium_modules goes up as [])
+ *   MSME                      the company's own active and premium modules, as
+ *                             before; one more permission, "Send to Tally"; a
+ *                             role only where the company also has Purchase
+ *                             Inventory (canAssignRole)
+ *   anyone else               as before
+ *
+ * Every helper that depends on it takes the user type as `userType`.
+ *
+ * ------------------------------------------------------------------
  * CHANGING ONE
  * ------------------------------------------------------------------
  * Not the register body: no password, name or role, and the account's email
@@ -81,13 +96,28 @@
 
 import { PREMIUM_MODULE_INVENTORY_MANAGEMENT } from '@/Constants/inventory'
 import { getEmail } from '@/Library/secureStorage'
-import { SUB_USER_ROLE } from '@/Services/Auth/accessService'
+import {
+  SUB_USER_ROLE,
+  isAccountingProfessionalType,
+  isModuleNamed,
+  isMsmeType,
+  listsModule,
+} from '@/Services/Auth/accessService'
 import { api } from '@/Services/Global/apiService'
 import { findCompanyById } from '@/Services/Company/companyService'
 import { hasInventoryManagement } from '@/Services/Inventory/inventoryService'
 
 const REGISTER_URL = 'useraccount/register/'
 const SUB_USER_LIST_URL = 'useraccount/subuser_list/'
+
+/*
+ * "Send to Tally" - whether the sub user may send to Tally. An MSME's sub
+ * users only (getCompanyPermissions). It is one more key of the company's
+ * `Permissions`, true or false like the rest, as the backend keeps
+ * `Permissions` as it is sent; a block without it reads as false, as every
+ * missing permission does.
+ */
+const SEND_TO_TALLY_PERMISSION = 'Send to Tally'
 
 /** The permission keys - the same for every company, in the order they are shown. */
 export const SUB_USER_PERMISSIONS = [
@@ -103,6 +133,22 @@ export const SUB_USER_PERMISSIONS = [
   'Ledger Details',
   'Product Details',
   'Accept X to Y Invoice',
+  SEND_TO_TALLY_PERMISSION,
+]
+
+/**
+ * The only Active Modules an Accounting Professional can give a sub user, by
+ * module key - matched against the company's `active_modules` as
+ * accessService's isModuleNamed does, so "Docu Vault" and "Repository" are
+ * DocuVault.
+ */
+export const PROFESSIONAL_SUB_USER_MODULES = [
+  'DocuVault',
+  'Purchase Invoice',
+  'Payable Receivable',
+  'Cheque Printing',
+  'Remote Printing',
+  'Sales Invoice',
 ]
 
 /*
@@ -127,33 +173,59 @@ const toModuleList = (modules) =>
   Array.isArray(modules) ? modules.filter((name) => typeof name === 'string' && name) : []
 
 /**
- * What one company can hand to a sub user: { active, premium }. Inventory
- * Management is not among the premium modules - see Product Details above.
+ * What one company can hand to a sub user: { active, premium }, each in the
+ * company's own spelling. Inventory Management is not among the premium
+ * modules - see Product Details above. An Accounting Professional hands out
+ * only PROFESSIONAL_SUB_USER_MODULES the company has, and no premium module.
  */
-export const getCompanyModules = (company) => ({
-  active: toModuleList(company?.active_modules),
-  premium: toModuleList(company?.premium_modules).filter((name) => name !== PREMIUM_MODULE_INVENTORY_MANAGEMENT),
-})
+export const getCompanyModules = (company, userType) => {
+  const active = toModuleList(company?.active_modules)
+
+  if (isAccountingProfessionalType(userType)) {
+    return {
+      active: active.filter((name) => PROFESSIONAL_SUB_USER_MODULES.some((moduleKey) => isModuleNamed(name, moduleKey))),
+      premium: [],
+    }
+  }
+
+  return {
+    active,
+    premium: toModuleList(company?.premium_modules).filter((name) => name !== PREMIUM_MODULE_INVENTORY_MANAGEMENT),
+  }
+}
 
 /**
  * The permissions offered for one company, in the usual order: Product
- * Details only for a company with Inventory Management.
+ * Details only for a company with Inventory Management - never an Accounting
+ * Professional's, as it goes up with a premium module - and Send to Tally
+ * only for an MSME.
  */
-export const getCompanyPermissions = (company) => {
-  const withProductDetails = hasInventoryManagement(company)
-  return SUB_USER_PERMISSIONS.filter((name) => name !== PRODUCT_DETAILS_PERMISSION || withProductDetails)
+export const getCompanyPermissions = (company, userType) => {
+  const withProductDetails = !isAccountingProfessionalType(userType) && hasInventoryManagement(company)
+  const withSendToTally = isMsmeType(userType)
+  return SUB_USER_PERMISSIONS.filter(
+    (name) =>
+      (name !== PRODUCT_DETAILS_PERMISSION || withProductDetails) &&
+      (name !== SEND_TO_TALLY_PERMISSION || withSendToTally),
+  )
 }
 
 /**
  * The premium modules sent for one company: those ticked, and Inventory
- * Management when Product Details is - see Product Details above.
+ * Management when Product Details is - see Product Details above. None for
+ * an Accounting Professional.
  */
-const toPremiumModules = (company, config) => [
-  ...getCompanyModules(company).premium.filter((name) => config.premiumModules.includes(name)),
-  ...(hasInventoryManagement(company) && config.permissions.includes(PRODUCT_DETAILS_PERMISSION)
+const toPremiumModules = (company, config, userType) => [
+  ...getCompanyModules(company, userType).premium.filter((name) => config.premiumModules.includes(name)),
+  ...(getCompanyPermissions(company, userType).includes(PRODUCT_DETAILS_PERMISSION) &&
+  config.permissions.includes(PRODUCT_DETAILS_PERMISSION)
     ? [PREMIUM_MODULE_INVENTORY_MANAGEMENT]
     : []),
 ]
+
+/** The active modules sent for one company: those ticked that it can hand out. */
+const toActiveModules = (company, config, userType) =>
+  getCompanyModules(company, userType).active.filter((name) => config.activeModules.includes(name))
 
 /* ------------------------------------------------------------------ */
 /* What a company's plan allows                                       */
@@ -171,12 +243,37 @@ const COMPANY_FEATURE_MULTI_USER = 'Multi User'
 const hasFeature = (company, feature) =>
   Array.isArray(company?.features) && company.features.includes(feature)
 
-/**
- * Whether a sub user can be given a ROLE in this company: only a company
- * with "Multi Department" has departments, and so roles, to give. For any
- * other company the form shows no Role Name and none is sent.
+/*
+ * The entry in a company's `active_modules` that is its Purchase Inventory -
+ * matched as listsModule does (case, spaces and punctuation aside).
  */
-export const canAssignRole = (company) => hasFeature(company, COMPANY_FEATURE_MULTI_DEPARTMENT)
+const COMPANY_MODULE_PURCHASE_INVENTORY = 'Purchase Inventory'
+
+/** Whether a company's `active_modules` lists Purchase Inventory. */
+export const hasPurchaseInventory = (company) =>
+  listsModule(company?.active_modules, [COMPANY_MODULE_PURCHASE_INVENTORY])
+
+/**
+ * Whether the company has roles at all: only a company with "Multi
+ * Department" has departments, and so roles. Without it the form shows no
+ * Role Name.
+ */
+export const hasRoles = (company) => hasFeature(company, COMPANY_FEATURE_MULTI_DEPARTMENT)
+
+/**
+ * Whether the form shows Role Name at all for this company: never to an
+ * Accounting Professional, otherwise only where the company has roles.
+ */
+export const showsRoleField = (company, userType) => !isAccountingProfessionalType(userType) && hasRoles(company)
+
+/**
+ * Whether a sub user can be given a ROLE in this company: Role Name is shown
+ * (showsRoleField), and for an MSME the company also has Purchase Inventory.
+ * Where this is false no role is asked for and none is sent; an MSME's
+ * company that has roles but not Purchase Inventory shows Role Name disabled.
+ */
+export const canAssignRole = (company, userType) =>
+  showsRoleField(company, userType) && (!isMsmeType(userType) || hasPurchaseInventory(company))
 
 /**
  * The company's user plan as its `features` name it - "Single User",
@@ -218,10 +315,14 @@ const toWarehouseId = (id) => (Number.isNaN(Number(id)) ? id : Number(id))
  *   assignments    [{ company, config }] - one per company, `company` being its
  *                  record from the store and `config` its createCompanyConfig()
  *
- * A module is only sent for a company that has it, and a role only for a
- * company that can give one (canAssignRole), whatever the form holds.
+ *   userType       the signed-in user's profile_details.user_type
+ *
+ * A module is only sent for a company that can hand it out
+ * (getCompanyModules), a permission only where it is offered, and a role
+ * only for a company that can give one (canAssignRole), whatever the form
+ * holds.
  */
-export const buildSubUserPayload = ({ account, parentUserId, assignments }) => ({
+export const buildSubUserPayload = ({ account, parentUserId, assignments, userType }) => ({
   email: account.email.trim().toLowerCase(),
   password: account.password,
   name: account.name.trim(),
@@ -233,10 +334,10 @@ export const buildSubUserPayload = ({ account, parentUserId, assignments }) => (
       {
         parent_user_id: parentUserId,
         warehouse_id: config.warehouseIds.map(toWarehouseId),
-        ...(canAssignRole(company) ? { 'Role Name': config.roleName } : {}),
-        active_modules: getCompanyModules(company).active.filter((name) => config.activeModules.includes(name)),
-        Permissions: toPermissionsBlock(company, config.permissions),
-        premium_modules: toPremiumModules(company, config),
+        ...(canAssignRole(company, userType) ? { 'Role Name': config.roleName } : {}),
+        active_modules: toActiveModules(company, config, userType),
+        Permissions: toPermissionsBlock(company, config.permissions, {}, userType),
+        premium_modules: toPremiumModules(company, config, userType),
       },
     ]),
   ),
@@ -319,11 +420,12 @@ export const getSubUserEditValues = (subUser, companies) => {
  *                 getSubUserEditValues gave it, absent for a company added
  *                 on the form
  *   kept          getSubUserEditValues' `kept`
+ *   userType      the signed-in user's profile_details.user_type
  *
- * As when creating, a module is only sent for a company that has it, and a
- * role only for a company that can give one.
+ * As when creating, a module is only sent for a company that can hand it
+ * out, and a role only for a company that can give one.
  */
-export const buildSubUserUpdatePayload = ({ subUser, assignments, kept = [], parentEmail = getEmail() }) => ({
+export const buildSubUserUpdatePayload = ({ subUser, assignments, kept = [], userType, parentEmail = getEmail() }) => ({
   email: subUser.email,
   designation: subUser.designation,
   subuser_details: Object.fromEntries([
@@ -335,11 +437,11 @@ export const buildSubUserUpdatePayload = ({ subUser, assignments, kept = [], par
         original?.key ?? String(company.comp_name),
         {
           ...block,
-          ...(canAssignRole(company) ? { 'Role Name': config.roleName } : {}),
-          Permissions: toPermissionsBlock(company, config.permissions, readDetails(block.Permissions)),
+          ...(canAssignRole(company, userType) ? { 'Role Name': config.roleName } : {}),
+          Permissions: toPermissionsBlock(company, config.permissions, readDetails(block.Permissions), userType),
           warehouse_id: config.warehouseIds.map(toWarehouseId),
-          active_modules: getCompanyModules(company).active.filter((name) => config.activeModules.includes(name)),
-          premium_modules: toPremiumModules(company, config),
+          active_modules: toActiveModules(company, config, userType),
+          premium_modules: toPremiumModules(company, config, userType),
           parent_email: block.parent_email ?? parentEmail,
         },
       ]
@@ -457,8 +559,8 @@ const toFormPermission = (key) => SUB_USER_PERMISSIONS.find((name) => permission
  * goes under the key it was stored under, and keys the form does not know
  * stay as they were.
  */
-const toPermissionsBlock = (company, selected, stored = {}) => {
-  const offered = getCompanyPermissions(company)
+const toPermissionsBlock = (company, selected, stored = {}, userType) => {
+  const offered = getCompanyPermissions(company, userType)
   const block = { ...stored }
   SUB_USER_PERMISSIONS.forEach((name) => {
     const storedKeys = Object.keys(stored).filter((key) => toFormPermission(key) === name)

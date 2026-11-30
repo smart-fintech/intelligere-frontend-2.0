@@ -144,6 +144,15 @@ const namesOfModule = (moduleKey) => [
   ...(MODULE_LIST_NAMES[moduleKey] ?? []),
 ]
 
+/** Whether a module name, as a backend list writes it ("Repository"), is the module `moduleKey` ("DocuVault"). */
+export const isModuleNamed = (name, moduleKey) => listsModule([name], namesOfModule(moduleKey))
+
+/** profile_details.user_type is "Accounting Professional" - case and spacing aside, as HIDDEN_MODULES_BY_USER_TYPE reads it. */
+export const isAccountingProfessionalType = (userType) => compactName(userType) === 'accountingprofessional'
+
+/** profile_details.user_type is "MSME". */
+export const isMsmeType = (userType) => compactName(userType) === 'msme'
+
 /** The module keys hidden from a user type ("MSME", "Accounting Professional"); none for any other. */
 export const hiddenModulesForUserType = (userType) => HIDDEN_MODULES_BY_USER_TYPE[compactName(userType)] ?? []
 

@@ -5,16 +5,21 @@
  * Everything offered here belongs to the chosen company and to no other:
  *
  *   roles            its roles                    useCompanyRoles - only for
- *                    a company with "Multi Department" (canAssignRole); any
- *                    other has no Role Name field and its roles are not read
+ *                    a company with "Multi Department" (hasRoles); any
+ *                    other has no Role Name field and its roles are not read.
+ *                    An MSME's company also needs Purchase Inventory
+ *                    (canAssignRole); without it Role Name is disabled
  *   warehouses       its warehouses               useWarehouseOptions
- *   Active Modules   its `active_modules`         the company record itself
+ *   Active Modules   its `active_modules`         the company record itself -
+ *                    for an Accounting Professional, only the six modules
+ *                    they can hand out (getCompanyModules)
  *   Premium Modules  its `premium_modules`        the company record itself,
- *                    all but Inventory Management
+ *                    all but Inventory Management. Not shown at all to an
+ *                    Accounting Professional
  *   Permissions      the fixed list - the same for every company, except
  *                    Product Details: only for a company with Inventory
- *                    Management, which it sends up when ticked
- *                    (getCompanyPermissions)
+ *                    Management, which it sends up when ticked; and Send to
+ *                    Tally: only for an MSME (getCompanyPermissions)
  *
  * The card holds no form state: `config` is this company's part of the form
  * (createCompanyConfig), kept by SubUserFormModal under the company's id, so
@@ -41,7 +46,8 @@
  *   idPrefix         unique per card, so two cards never share a field id
  *   company          the chosen company's record, or null
  *   companyOptions   [{ value, label }] - the companies this card may choose
- *   config           the chosen company's choices
+ *   userType         the signed-in user's profile_details.user_type
+ *   config          the chosen company's choices
  *   errors           { company, roleName }
  *   disabled         the form is being saved
  *   open             whether the fields are showing
@@ -62,12 +68,14 @@ import { Label } from '@/Components/ui/label'
 import useCompanyRoles from '@/Hooks/useCompanyRoles'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import useWarehouseOptions from '@/Hooks/useWarehouseOptions'
+import { isAccountingProfessionalType } from '@/Services/Auth/accessService'
 import {
   canAssignRole,
   getCompanyModules,
   getCompanyPermissions,
   getCompanyUserPlan,
   isSingleUserCompany,
+  showsRoleField,
 } from '@/Services/User/subUserService'
 import { cn } from '@/Library/utils'
 import { Chip } from './SubUserChips'
@@ -138,6 +146,7 @@ export default function SubUserCompanyCard({
   idPrefix,
   company,
   companyOptions,
+  userType,
   config,
   errors = {},
   disabled,
@@ -149,21 +158,32 @@ export default function SubUserCompanyCard({
 }) {
   const companyId = company?.company_id ?? null
 
+  const professional = isAccountingProfessionalType(userType)
+
   // Roles are this company's to give only with Multi Department - without
-  // it there is no field, and nothing is asked of the backend.
-  const withRole = canAssignRole(company)
+  // it there is no field, and nothing is asked of the backend. An MSME's
+  // company also needs Purchase Inventory: without it the field is shown
+  // disabled, and its roles are not read either.
+  // An Accounting Professional never sees Role Name (showsRoleField).
+  const showRole = showsRoleField(company, userType)
+  const withRole = canAssignRole(company, userType)
+  const roleBlocked = showRole && !withRole
   const userPlan = getCompanyUserPlan(company)
 
   const roles = useCompanyRoles(withRole ? companyId : null)
   const warehouses = useWarehouseOptions(Boolean(companyId), companyId)
   // A module the signed-in user's type is denied is not theirs to hand out,
-  // whatever the company's own list says (useModuleVisibility).
+  // whatever the company's own list says (useModuleVisibility). An
+  // Accounting Professional's list is already the fixed six of
+  // getCompanyModules, which is the rule for them here.
   const { isNameHidden } = useModuleVisibility()
-  const companyModules = getCompanyModules(company)
-  const modules = {
-    active: companyModules.active.filter((name) => !isNameHidden(name)),
-    premium: companyModules.premium.filter((name) => !isNameHidden(name)),
-  }
+  const companyModules = getCompanyModules(company, userType)
+  const modules = professional
+    ? companyModules
+    : {
+        active: companyModules.active.filter((name) => !isNameHidden(name)),
+        premium: companyModules.premium.filter((name) => !isNameHidden(name)),
+      }
 
   // Each role name once; the one already chosen is kept even if the company
   // no longer has it, so the select can still show it.
@@ -178,7 +198,7 @@ export default function SubUserCompanyCard({
     ? [
         withRole && config.roleName,
         `${modules.active.filter((name) => config.activeModules.includes(name)).length} active`,
-        `${modules.premium.filter((name) => config.premiumModules.includes(name)).length} premium`,
+        !professional && `${modules.premium.filter((name) => config.premiumModules.includes(name)).length} premium`,
       ]
         .filter(Boolean)
         .join(' \u00b7 ')
@@ -262,24 +282,28 @@ export default function SubUserCompanyCard({
                 options={companyOptions}
               />
 
-              {withRole ? (
+              {showRole ? (
                 <SelectField
                   id={`${idPrefix}-role`}
                   label="Role Name"
-                  required
+                  required={withRole}
                   placeholder={
-                    roles.status === 'loading'
-                      ? 'Loading roles...'
-                      : noRoles
-                        ? 'No roles in this company'
-                        : 'Select Role'
+                    roleBlocked
+                      ? 'Not available'
+                      : roles.status === 'loading'
+                        ? 'Loading roles...'
+                        : noRoles
+                          ? 'No roles in this company'
+                          : 'Select Role'
                   }
-                  value={config.roleName}
+                  value={roleBlocked ? '' : config.roleName}
                   error={
-                    errors.roleName ||
-                    (noRoles ? 'This company has no roles yet. Create one under Role first.' : undefined)
+                    roleBlocked
+                      ? "Roles need Purchase Inventory, which is not part of this company's plan."
+                      : errors.roleName ||
+                        (noRoles ? 'This company has no roles yet. Create one under Role first.' : undefined)
                   }
-                  disabled={disabled || roleNames.length === 0}
+                  disabled={disabled || roleBlocked || roleNames.length === 0}
                   onValueChange={(roleName) => onChange({ roleName })}
                   options={asOptions(roleNames)}
                 />
@@ -323,20 +347,22 @@ export default function SubUserCompanyCard({
                   onChange={(activeModules) => onChange({ activeModules })}
                 />
 
-                <CheckboxGroup
-                  idPrefix={`${idPrefix}-premium`}
-                  label="Premium Modules"
-                  options={asOptions(modules.premium)}
-                  selected={config.premiumModules}
-                  disabled={disabled}
-                  emptyText="This company has no premium modules."
-                  onChange={(premiumModules) => onChange({ premiumModules })}
-                />
+                {professional ? null : (
+                  <CheckboxGroup
+                    idPrefix={`${idPrefix}-premium`}
+                    label="Premium Modules"
+                    options={asOptions(modules.premium)}
+                    selected={config.premiumModules}
+                    disabled={disabled}
+                    emptyText="This company has no premium modules."
+                    onChange={(premiumModules) => onChange({ premiumModules })}
+                  />
+                )}
 
                 <CheckboxGroup
                   idPrefix={`${idPrefix}-permission`}
                   label="Permissions"
-                  options={asOptions(getCompanyPermissions(company))}
+                  options={asOptions(getCompanyPermissions(company, userType))}
                   selected={config.permissions}
                   disabled={disabled}
                   onChange={(permissions) => onChange({ permissions })}
