@@ -45,12 +45,15 @@
  */
 
 import { GST_RATES } from '@/Constants/gst'
+import { PURCHASE_DOCUMENT_TYPE_INBOUND_CHALLAN } from '@/Constants/purchaseInvoice'
 import { DEFAULT_SUPPLY, DEFAULT_SUPPLY_TYPE, DOCUMENT_TYPE_INVOICE } from '@/Constants/salesInvoice'
 import {
   LINE_KIND,
   buyerFromLedger,
+  isChallan,
   lineFromExistingProduct,
   lineFromServiceLedger,
+  lineItemKey,
   newChargeRow,
   newInvoiceLine,
   rateText,
@@ -125,9 +128,11 @@ const savedRate = (value) => (value === null || value === undefined || textOf(va
  * half is longer comes back rounded - 0.25 as { cgst: 0.13, sgst: 0.13 },
  * adding up to 0.26. When CGST + SGST match no slab, the slab is the one
  * whose halves round to the saved ones. IGST (written whole) is read as is.
+ *
+ * A rate that is no slab (an earlier 12) is '' - with `anyRate`, the rate itself.
  */
 const twoPlaces = (value) => Number(Number(value).toFixed(2))
-const slabOfSaved = (row) => {
+const slabOfSaved = (row, { anyRate = false } = {}) => {
   const igst = savedRate(row?.igst)
   const cgst = savedRate(row?.cgst)
   const sgst = savedRate(row?.sgst)
@@ -136,8 +141,9 @@ const slabOfSaved = (row) => {
   const rate = igstCharged ? igst : split !== null && split > 0 ? split : (igst ?? split)
   if (rate === null) return ''
   const slab = GST_RATES.find((each) => Number(each) === Number(rateText(rate)))
-  if (slab !== undefined || igstCharged || !(split > 0)) return slab ?? ''
-  return GST_RATES.find((each) => twoPlaces(each / 2) === twoPlaces(cgst ?? 0) && twoPlaces(each / 2) === twoPlaces(sgst ?? 0)) ?? ''
+  const unlisted = anyRate ? rateText(rate) : ''
+  if (slab !== undefined || igstCharged || !(split > 0)) return slab ?? unlisted
+  return GST_RATES.find((each) => twoPlaces(each / 2) === twoPlaces(cgst ?? 0) && twoPlaces(each / 2) === twoPlaces(sgst ?? 0)) ?? unlisted
 }
 
 /** The one { ledger name: amount } entry of a discount / tcs / round off section. */
@@ -197,8 +203,10 @@ const isPartysOwn = (card, party) => ADDRESS_FIELDS.every((field) => comparable(
  *                   saved in it (null, {}, empty fields): Edit's false - never ticked
  *                   for an address the document does not have; not given (Prefill
  *                   From, the History PDF), the form's own default
+ * @param editing    true on Edit alone: a challan's lines keep the prices they were
+ *                   saved with (lineItemKey, lineFromSavedProduct)
  */
-export const formFromSavedDocument = (record, { createForm, company, parties, ledgers, products, banks, countries, sameAsWhenUnsaved = null }) => {
+export const formFromSavedDocument = (record, { createForm, company, parties, ledgers, products, banks, countries, sameAsWhenUnsaved = null, editing = false }) => {
   const base = createForm(company)
   const master = objectOf(record.invoice_master_details)
   const ledgerIdByName = (name) => ledgers.named.find((ledger) => sameText(ledger.name, name))?.id ?? ''
@@ -232,7 +240,8 @@ export const formFromSavedDocument = (record, { createForm, company, parties, le
     invoiceDate: inputDateOf(master.document_date ?? record.document_date),
     termsOfPayment: textOf(master.terms_of_payment),
     referenceNo: textOf(master.reference_no),
-    referenceDate: inputDateOf(master.reference_date),
+    // Several dates (a Challan of several Sales Orders) are text - every one kept, as saved.
+    referenceDate: textOf(master.reference_date).includes(',') ? textOf(master.reference_date) : inputDateOf(master.reference_date),
     challanInvoiceNo: textOf(master.invoice_no),
     challanInvoiceDate: inputDateOf(master.invoice_date),
     challanType: textOf(master.challan_type),
@@ -249,6 +258,7 @@ export const formFromSavedDocument = (record, { createForm, company, parties, le
     vehicleNo: textOf(master.delivery_vehicle_no),
     distance: numberText(master.distance),
     deliveryMode: textOf(master.delivery_mode),
+    deliveryDays: textOf(master.delivery_days),
     supply: textOf(master.supply) || DEFAULT_SUPPLY,
     supplyType: textOf(master.supply_type) || DEFAULT_SUPPLY_TYPE,
     bankId,
@@ -256,7 +266,13 @@ export const formFromSavedDocument = (record, { createForm, company, parties, le
   }
 
   /* ---- the lines ---- */
-  const lines = listOf(record.product_data).map((row) => lineFromSavedProduct(row, { ledgers, products }))
+  const blankRate = editing && sameText(record.document_type, PURCHASE_DOCUMENT_TYPE_INBOUND_CHALLAN)
+  const challan = editing && isChallan({ documentType: textOf(record.document_type) })
+  const lines = listOf(record.product_data).map((row) => {
+    const line = lineFromSavedProduct(row, { ledgers, products, blankRate, anyRate: challan })
+    // A challan line saved with prices keeps them (lineItemKey).
+    return challan && textOf(row['Selling Rate']) ? { ...line, savedPrices: lineItemKey(line) } : line
+  })
 
   /* ---- Other Details ---- */
   const other = objectOf(record.other_details)
@@ -316,10 +332,17 @@ export const formFromSavedDocument = (record, { createForm, company, parties, le
  * longer in the list leaves the line without one (its own check says so).
  *
  * A row saved from an order (ref_doc_no - see the order products) keeps that
- * link as the line's `order`: { documentNo, documentId, referenceNo }, with
- * no remaining quantity (none is known once saved).
+ * link as the line's `order`: { documentNo, documentId, referenceNo, priced },
+ * with no remaining quantity (none is known once saved). `priced`: the row
+ * itself has a Selling Rate - never the product list's, which fills in for one.
+ *
+ * `blankRate` (Edit of an Inbound Challan - the older ones were saved without
+ * prices): a row with no Selling Rate is left without one, and its GST, when
+ * no rate above 0 was saved (the server keeps a missing rate as 0), is the
+ * product's own slab. `anyRate` (Edit of any challan - its form has no slab
+ * to choose): a saved GST rate above 0 is kept even when it is no slab.
  */
-export const lineFromSavedProduct = (row, { ledgers, products }) => {
+export const lineFromSavedProduct = (row, { ledgers, products, blankRate = false, anyRate = false }) => {
   const service = sameText(row.product_type, SERVICE_PRODUCT_TYPE)
   const name = textOf(row['Product Name'])
   let line
@@ -330,12 +353,14 @@ export const lineFromSavedProduct = (row, { ledgers, products }) => {
     line = lineFromExistingProduct(newInvoiceLine(LINE_KIND.PRODUCT), row, products) ?? newInvoiceLine(LINE_KIND.PRODUCT)
   }
   const saved = (value, fallback) => (textOf(value) ? textOf(value) : fallback)
+  const unpriced = blankRate && !textOf(row['Selling Rate'])
+  const slab = slabOfSaved(row, { anyRate })
   const next = {
     ...line,
     hsn: saved(row.hsn_sac_code, line.hsn),
-    gstRate: slabOfSaved(row) || line.gstRate,
+    gstRate: (unpriced && Number(slab) === 0 ? '' : slab) || line.gstRate,
     quantity: numberText(row.Quantity),
-    rate: saved(row['Selling Rate'], line.rate),
+    rate: unpriced ? '' : saved(row['Selling Rate'], line.rate),
     per: service ? '' : saved(row['Per Unit'], line.per),
     discount: Number(row.discount) > 0 ? numberText(row.discount) : '',
     description: textOf(row.Description),
@@ -348,6 +373,7 @@ export const lineFromSavedProduct = (row, { ledgers, products }) => {
       documentId: row.document_id ?? null,
       referenceNo: textOf(row.reference_no),
       remainQty: null,
+      priced: textOf(row['Selling Rate']) !== '',
       key: `saved:${textOf(row.ref_doc_no)}|${name}|${textOf(row.sku_code)}`,
       itemKey: service ? line.ledgerId : line.productKey,
     },

@@ -155,6 +155,7 @@ export const isServiceLine = (line) => line?.kind === LINE_KIND.SERVICE
  *                 document field (and handler); `extra` e.g. { required }
  *   services      the Product / Service choice is offered
  *   discount      With Discount (the lines' Disc. %) is offered
+ *   discountOnDocument   ...on Step 3 (Document Details) as well as Step 4 - the same box
  *   other         the Other Details sections: charges, discount, tcs,
  *                 roundOff, note - [] is no Other Details card at all
  *   gst           GST is charged, listed and posted to ledgers (mapping)
@@ -166,6 +167,8 @@ export const isServiceLine = (line) => line?.kind === LINE_KIND.SERVICE
  *                 number is required")
  *   label, title  a type outside DOCUMENT_TYPES (another module's, see
  *                 defineDocumentProfiles): its name, and its sheet's title
+ *   pricedOrderLines   a challan's lines from an order that gave them a rate are
+ *                 saved priced (buildBusinessDocumentPayload) - still not shown
  *   challanLabels a challan's number / date boxes on its sheet, when not
  *                 "Challan No./Delivery No." / "Challan Date/Delivery Date."
  */
@@ -229,6 +232,7 @@ const DOCUMENT_PROFILES = {
     gst: false,
     challan: true,
     challanTitle: 'DELIVERY CHALLAN',
+    pricedOrderLines: true,
   },
 }
 
@@ -351,8 +355,9 @@ export const showsDocumentField = (form, field) => documentProfile(form).fields.
  * E-WAY BILL UNTICKED - Sales Invoice, Credit Note and Debit Note show (in
  * Step 3, the preview and the PDF) only these of their Document Details,
  * besides their own number and date: Reference No. / Date, Mode/Terms of
- * Payment, PO No. / Date, Select Bank - and a note's Invoice No. / Date (the
- * invoice it adjusts). Ticked, every field is shown again. Visibility only:
+ * Payment, PO No. / Date, Select Bank with its Payment QR - and a note's
+ * Invoice No. / Date (the invoice it adjusts). Ticked, every field is shown
+ * again. Visibility only:
  * a hidden field keeps its value, its checks and its place in the payload.
  */
 const EWAY_BILL_GATED_TYPES = Object.freeze([DOCUMENT_TYPE_INVOICE, 'Credit Note', 'Debit Note'])
@@ -365,6 +370,7 @@ const WITHOUT_EWAY_BILL_FIELDS = Object.freeze([
   'poNo',
   'poDate',
   'bankId',
+  'paymentQr',
 ])
 
 /** The Document Details shown now - [key, label, extra] in the type's order (see WITHOUT_EWAY_BILL_FIELDS). */
@@ -550,6 +556,8 @@ export const createInvoiceForm = (company) => ({
     vehicleNo: '',
     distance: '',
     deliveryMode: '',
+    // Outbound Purchase Order only - as typed ("15", "1 month").
+    deliveryDays: '',
     supply: DEFAULT_SUPPLY,
     supplyType: DEFAULT_SUPPLY_TYPE,
     bankId: '',
@@ -833,16 +841,29 @@ export const activeOrderOf = (line) => {
 }
 
 /**
+ * What a line is for - its product and SKU. A challan's line opened in Edit
+ * with prices saved on it (a Selling Rate) holds this as its `savedPrices`
+ * (formFromSavedDocument): the server sends back no order link, so this is
+ * what keeps those prices and its Disc. % - until its product or SKU changes.
+ */
+export const lineItemKey = (line) => `${line.productKey}|${line.skuValue}`
+
+/** Whether a challan's line keeps its own Disc. %: its order's, or the one it was saved with. */
+export const keepsLineDiscount = (line) => Boolean(activeOrderOf(line) || line.savedPrices)
+
+/**
  * Add Product / Update: the entry form becomes a line of the invoice - a new
  * one, or the line it was loaded from by Edit - and empties for the next.
- * An order link no longer matching its product (activeOrderOf) is dropped.
+ * An order link or saved prices no longer matching its product (activeOrderOf,
+ * lineItemKey) are dropped.
  * An entry with no product commits nothing, so a second click (the form
  * already empty) can never add a blank or a duplicate line.
  */
 export const commitEntryToLines = (form) => {
   if (isServiceLine(form.entry) ? !form.entry.ledgerId : !form.entry.productKey) return form
   const editing = form.editingLineId && form.lines.some((line) => line.id === form.editingLineId)
-  const line = { ...form.entry, order: activeOrderOf(form.entry), id: editing ? form.editingLineId : newInvoiceLine().id }
+  const savedPrices = form.entry.savedPrices === lineItemKey(form.entry) ? form.entry.savedPrices : ''
+  const line = { ...form.entry, order: activeOrderOf(form.entry), savedPrices, id: editing ? form.editingLineId : newInvoiceLine().id }
   return {
     ...form,
     lines: editing ? form.lines.map((current) => (current.id === line.id ? line : current)) : [...form.lines, line],
@@ -1062,6 +1083,9 @@ const discountShares = (lines, discountPaise) => {
  * and the document's taxable value after the discount is netTaxablePaise.
  * Other Charges are not discounted.
  *
+ * A challan offers no With Discount: its lines taken from an order keep the
+ * Disc. % the order gave them, and on Edit the one saved (keepsLineDiscount).
+ *
  * Round off is worked out last, from everything before it, and only while
  * "Show Round Off" is ticked (roundOffFor) - it may be negative.
  *
@@ -1078,7 +1102,10 @@ export const invoiceFigures = (form) => {
   const { rsp, lut } = settingsOf(form)
   const options = { interState: tax.interState, reverseCharge: form.settings.reverseCharge, lut, withDiscount: form.withDiscount }
 
-  const ownLines = Object.fromEntries(form.lines.map((line) => [line.id, lineFigures(line, options)]))
+  const challan = isChallan(form)
+  const ownLines = Object.fromEntries(
+    form.lines.map((line) => [line.id, lineFigures(line, { ...options, withDiscount: form.withDiscount || (challan && keepsLineDiscount(line)) })]),
+  )
   const charges = Object.fromEntries(form.charges.map((charge) => [charge.id, chargeFigures(charge, options)]))
 
   const sum = (rows, key) => Object.values(rows).reduce((total, row) => total + row[key], 0)

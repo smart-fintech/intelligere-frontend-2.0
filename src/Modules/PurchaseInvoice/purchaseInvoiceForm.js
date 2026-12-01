@@ -47,7 +47,8 @@ import { isValidPan, isValidPincode } from '@/Utils/validation'
  *   Purchase Invoice          as a Sales Invoice: products and services,
  *                             discounts, GST ledgers, every Other Details section
  *   Inbound Challan           as a Challan: goods only, its own sheet and copies
- *   Outbound Purchase Order   as a Purchase Order: no discounts; Round Off, Note
+ *   Outbound Purchase Order   as a Purchase Order, with discounts (With Discount on
+ *                             Step 3 too) and Delivery Days; Round Off, Note
  *
  * `uploadsFile` (Purchase Invoice, Inbound Challan): no PDF is made from the
  * form - the supplier's own document is chosen in the preview panel and, when
@@ -132,9 +133,11 @@ export const PURCHASE_PROFILES = {
       ['transporter', 'Dispatch Through'],
       ['termsOfPayment', 'Mode/Terms of Payment'],
       ['freightTerms', 'Freight Terms of Payment'],
+      ['deliveryDays', 'Delivery Days'],
     ],
     services: true,
-    discount: false,
+    discount: true,
+    discountOnDocument: true,
     other: ['roundOff', 'note'],
     gst: true,
   },

@@ -5,8 +5,8 @@
  *   POST inventory/expired_products/ { company_name }  (getExpiredProducts)
  *
  * The reply has the product list's own shape (readProducts), so it is drawn
- * by ProductTable as it is: a row per product - here with its Category and
- * Total Amount too - its SKUs and warehouses behind the arrow, and the full
+ * by ProductTable as it is: a row per product - here with its Total Amount
+ * too - its SKUs and warehouses behind the arrow, and the full
  * record (`expiry_product_id`, `moved_at` and all) behind the eye. The
  * filters are the product table's, its Expiry range reading each SKU's
  * `product_details[].expiry_date`.
@@ -44,7 +44,7 @@ export default function ExpiredProducts({ enabled = true }) {
       )
     }
 
-    if (expired.rows.length > 0) return <ProductTable rows={expired.rows} withCategoryAndAmount />
+    if (expired.rows.length > 0) return <ProductTable rows={expired.rows} withTotalAmount />
 
     if (loading || expired.status === 'idle') return <ListSkeleton />
 

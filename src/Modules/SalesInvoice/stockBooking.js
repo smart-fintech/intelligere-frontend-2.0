@@ -11,7 +11,7 @@
  *       its product lines, each with the product and SKU it is in the product
  *       list (its productKey, and the SKU's place in that product's list -
  *       lineVariant, as the line chose it; a product without SKUs is its one
- *       variant) and its quantity and rate:
+ *       variant) and its quantity and rate (bookingRate):
  *       -> { items: [{ key, productKey, skuIndex, productName, skuCode, quantity, rate }],
  *            unmatched: [product names] }   a line whose product or SKU is no longer
  *       in the list is never given another's - it is left out, by name.
@@ -48,7 +48,7 @@
 
 import { PURCHASE_DOCUMENT_TYPE_INBOUND_CHALLAN, PURCHASE_DOCUMENT_TYPE_INVOICE } from '@/Constants/purchaseInvoice'
 import { listOf } from '@/Modules/SalesInvoice/documentPrefill'
-import { isServiceLine, lineVariant, textOf } from '@/Modules/SalesInvoice/salesInvoiceForm'
+import { isServiceLine, keepsLineDiscount, lineFigures, lineVariant, textOf } from '@/Modules/SalesInvoice/salesInvoiceForm'
 
 export const STOCK_BOOKING_TYPES = Object.freeze([PURCHASE_DOCUMENT_TYPE_INVOICE, PURCHASE_DOCUMENT_TYPE_INBOUND_CHALLAN])
 
@@ -57,6 +57,17 @@ export const needsStockBooking = ({ documentType, orderSource, inventory, editin
   !editing &&
   STOCK_BOOKING_TYPES.includes(documentType) &&
   !(documentType === PURCHASE_DOCUMENT_TYPE_INVOICE && orderSource === PURCHASE_DOCUMENT_TYPE_INBOUND_CHALLAN)
+
+/**
+ * The Unit Rate a line's stock is booked at, until the user changes it: its
+ * rate - for one from an Outbound Purchase Order (or an Inbound Challan's as
+ * saved - keepsLineDiscount), less its Disc. % (lineFigures): what was paid.
+ */
+const bookingRate = (line) => {
+  const rate = textOf(line.rate)
+  if (!rate || !keepsLineDiscount(line) || !(Number(line.discount) > 0)) return rate
+  return String(lineFigures({ ...line, quantity: '1' }, { withDiscount: true }).taxablePaise / 100)
+}
 
 export const stockBookingItems = ({ lines, productsByKey }) => {
   const items = []
@@ -78,7 +89,7 @@ export const stockBookingItems = ({ lines, productsByKey }) => {
         productName: textOf(product.name),
         skuCode: textOf(variant.skuCode),
         quantity: textOf(line.quantity),
-        rate: textOf(line.rate),
+        rate: bookingRate(line),
       })
     })
   return { items, unmatched }

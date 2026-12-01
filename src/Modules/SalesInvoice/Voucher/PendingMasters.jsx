@@ -262,7 +262,7 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
     if (running || removing) return
     setRemoving(`${kind}:${row.id}`)
     try {
-      await removeAppLedgerStock(kind === 'ledger' ? { ledgerIds: [row.id] } : { stockIds: [row.id] })
+      await removeAppLedgerStock({ companyName, ...(kind === 'ledger' ? { ledgerIds: [row.id] } : { stockIds: [row.id] }) })
       pending.reload()
     } catch (failure) {
       toast.error(failure.message || 'The row could not be removed from the list.')

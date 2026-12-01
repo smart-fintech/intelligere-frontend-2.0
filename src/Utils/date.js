@@ -134,6 +134,14 @@ export const toInputDate = (value) => {
   return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`
 }
 
+/**
+ * Text where an <input type="date">'s value (YYYY-MM-DD) is expected - several
+ * dates in one field ("13-11-2026, 25-12-2026"). It is kept as it is: read as
+ * one date, only its first would be left.
+ */
+export const isDateText = (value) =>
+  typeof value === 'string' && value.trim() !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(value.trim())
+
 /** True when the value is a date this file can read. */
 export const isValidDate = (value) => readParts(value) !== null
 

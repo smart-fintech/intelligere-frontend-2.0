@@ -32,6 +32,12 @@
  * sku_details on hover, as the SKU Code filter's options do - the one
  * SkuDetailsTooltip.
  *
+ * CATEGORY IS A MANUFACTURER'S. A company whose Master Details say so
+ * (useIsManufacturer) has a Category column after Unit - each product's own
+ * top-level "Category" (Raw Material, Semi-Finished, Finished), "--" when it
+ * has none. Any other company has no such column. (A SKU field that happens
+ * to be called Category is something else, and is never shown here.)
+ *
  * Everything else is the same for every user: the reply has the same
  * shape, a simple product just has less in it. What a page adds is passed
  * in - what sits at the end of the filter row, and whether a row can be
@@ -95,8 +101,8 @@
  *                    page is busy with something an edit would cut across)
  *   selectedKey      optional - the `key` of the row to tint (the one open
  *                    in a form)
- *   withCategoryAndAmount   optional - Category and Total Amount columns as
- *                    well (the Expired Products view)
+ *   withTotalAmount  optional - a Total Amount column as well (the Expired
+ *                    Products view)
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
@@ -116,7 +122,7 @@ import { Button } from '@/Components/ui/button'
 import { TableCell, TableRow } from '@/Components/ui/table'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import useInventoryAccess from '@/Hooks/useInventoryAccess'
-import { useSkuManagement } from '@/Hooks/useMasterDetails'
+import { useIsManufacturer, useSkuManagement } from '@/Hooks/useMasterDetails'
 import { useListView } from '@/Hooks/useListView'
 import { useWindowedRows } from '@/Hooks/useWindowedRows'
 import { cn } from '@/Library/utils'
@@ -131,8 +137,8 @@ const SEARCH_FIELDS = ['name','hsn']
 /**
  * The columns of data drawn on every page: Product Name, HSN Code, Group,
  * Unit, Quantity, GST Rate and Selling Rate. An opened row spans exactly the
- * columns drawn - these, Total Amount when shown and Actions when there is
- * one - and never more: a cell spanning a column the header does not have
+ * columns drawn - these, Category and Total Amount when shown and Actions when
+ * there is one - and never more: a cell spanning a column the header does not have
  * adds a nameless one at the end, squeezing every real column to make room.
  */
 const DATA_COLUMN_COUNT = 7
@@ -306,7 +312,8 @@ const ProductRow = memo(function ProductRow({
   pageEdit,
   editDisabled,
   hasActions,
-  withCategoryAndAmount,
+  withCategory,
+  withTotalAmount,
   columnCount,
   rowRef,
   onToggle,
@@ -345,9 +352,9 @@ const ProductRow = memo(function ProductRow({
         <TableCell>{orDash(product.hsn)}</TableCell>
         <TableCell title={product.group || undefined}>{orDash(product.group)}</TableCell>
         <TableCell>{orDash(product.unit)}</TableCell>
-         {/* <TableCell>{orDash(product.category)}</TableCell>  */}
+        {withCategory ? <TableCell title={product.category || undefined}>{orDash(product.category)}</TableCell> : null}
         <TableCell>{orDash(product.quantity)}</TableCell>
-        {withCategoryAndAmount ? <TableCell>{orDash(product.totalAmount)}</TableCell> : null}
+        {withTotalAmount ? <TableCell>{orDash(product.totalAmount)}</TableCell> : null}
         <TableCell>{orDash(product.gstRate)}</TableCell>
         <TableCell>{orDash(product.rate)}</TableCell>
         {hasActions ? (
@@ -419,12 +426,14 @@ export default function ProductTable({
   onEditSku,
   editDisabled = false,
   selectedKey,
-  withCategoryAndAmount = false,
+  withTotalAmount = false,
 }) {
   // The arrow and the eye - see the note at the top.
   const { full: detailed } = useInventoryAccess()
   // No SKU Code filter, nor a code in the viewed SKU's title, for a company that does not manage SKUs.
   const showSku = useSkuManagement()
+  // The Category column - see the note at the top.
+  const withCategory = useIsManufacturer()
 
   // A SKU's View and Edit sit on its own line in the opened row, so the
   // product row keeps an Edit only where there is no such line to put it
@@ -438,7 +447,7 @@ export default function ProductTable({
   const singleWarehouse = hasSingleWarehouseLimit(activeCompany)
 
   // The columns drawn below - see DATA_COLUMN_COUNT.
-  const columnCount = DATA_COLUMN_COUNT + (withCategoryAndAmount ? 1 : 0) + (hasActions ? 1 : 0)
+  const columnCount = DATA_COLUMN_COUNT + (withCategory ? 1 : 0) + (withTotalAmount ? 1 : 0) + (hasActions ? 1 : 0)
 
   const products = useMemo(() => readProducts(rows, warehouseNames), [rows, warehouseNames])
   const offered = useMemo(() => {
@@ -644,13 +653,15 @@ export default function ProductTable({
               <SortableHead view={view} field="unit" width={90}>
                 Unit
               </SortableHead>
-                {/* <SortableHead view={view} field="category" width={130}>
+              {withCategory ? (
+                <SortableHead view={view} field="category" width={130}>
                   Category
-                </SortableHead> */}
+                </SortableHead>
+              ) : null}
               <SortableHead view={view} field="quantity">
                 Quantity
               </SortableHead>
-              {withCategoryAndAmount ? (
+              {withTotalAmount ? (
                 <SortableHead view={view} field="totalAmount" width={120}>
                   Total Amount
                 </SortableHead>
@@ -680,7 +691,8 @@ export default function ProductTable({
             pageEdit={Boolean(onEdit)}
             editDisabled={editDisabled}
             hasActions={hasActions}
-            withCategoryAndAmount={withCategoryAndAmount}
+            withCategory={withCategory}
+            withTotalAmount={withTotalAmount}
             columnCount={columnCount}
             onToggle={toggle}
             onEditRow={editRow}

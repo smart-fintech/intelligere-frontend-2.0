@@ -14,7 +14,7 @@ import { PartyBox, Segments } from '@/Modules/SalesInvoice/Document/InvoiceTempl
  * THE PRINTED CHALLAN - the Delivery Challan's own sheet, after the earlier
  * challan PDFs: "DELIVERY CHALLAN" with the copy's heading at the right; the
  * seller, buyer and consignee on the left and the challan's boxes on the
- * right; a goods table of No. / Description of Goods / [SKU Code] / HSN/SAC /
+ * right; a goods table of No. / Description of Goods / HSN/SAC /
  * Quantity / Per - no rates, amounts or taxes; and the Terms & Conditions with
  * the two signatures at the foot.
  *
@@ -125,16 +125,15 @@ function ChallanHeader({ model }) {
 /* Goods table                                                        */
 /* ------------------------------------------------------------------ */
 
-/** The columns, in order - SKU Code only when a line has one. */
-const columnsOf = (model) => ['c-no', 'c-desc', ...(model.challan.anySku ? ['c-sku'] : []), 'c-hsn', 'c-qty', 'c-per']
+/** The columns, in order. */
+const COLUMNS = ['c-no', 'c-desc', 'c-hsn', 'c-qty', 'c-per']
 
-function ChallanHead({ model }) {
+function ChallanHead() {
   return (
     <thead>
       <tr>
         <th className="c-no">No.</th>
         <th className="c-desc">Description of Goods</th>
-        {model.challan.anySku ? <th className="c-sku">SKU Code</th> : null}
         <th className="c-hsn">HSN/SAC</th>
         <th className="c-qty">Quantity</th>
         <th className="c-per">Per</th>
@@ -143,17 +142,17 @@ function ChallanHead({ model }) {
   )
 }
 
-function ChallanRow({ model, row }) {
+function ChallanRow({ row }) {
   if (!row) return null
   const line = row.data
   return (
     <tr className="inv-item-row">
       <td className="c-no">{row.sr}</td>
       <td className="c-desc">
-        <div className="inv-ch-item">{line.productName}</div>
+        <div className="inv-ch-item">{line.name}</div>
+        {has(line.skuDetails) ? <div className="inv-item-desc">{line.skuDetails}</div> : null}
         {has(line.description) ? <div className="inv-item-desc">{line.description}</div> : null}
       </td>
-      {model.challan.anySku ? <td className="c-sku">{line.skuCode}</td> : null}
       <td className="c-hsn">{line.hsn}</td>
       <td className="c-qty">{line.quantity}</td>
       <td className="c-per">{line.per}</td>
@@ -161,20 +160,20 @@ function ChallanRow({ model, row }) {
   )
 }
 
-function ChallanFiller({ model, height }) {
+function ChallanFiller({ height }) {
   return (
     <tr className="inv-filler">
-      {columnsOf(model).map((column, index) => (
+      {COLUMNS.map((column, index) => (
         <td key={column} className={column} style={index === 0 ? { height } : undefined} />
       ))}
     </tr>
   )
 }
 
-function ChallanContinued({ model, nextPage }) {
+function ChallanContinued({ nextPage }) {
   return (
     <tr className="inv-continued">
-      <td colSpan={columnsOf(model).length}>Continue Page No. {nextPage}</td>
+      <td colSpan={COLUMNS.length}>Continue Page No. {nextPage}</td>
     </tr>
   )
 }
@@ -222,15 +221,15 @@ export function ChallanSheet({ model, page, pageNo, pageCount, rowsByKey }) {
       <ChallanTitle model={model} />
       <ChallanHeader model={model} />
       <table className="inv-goods inv-ch-goods">
-        <ChallanHead model={model} />
+        <ChallanHead />
         <tbody>
           {page.keys
             .filter((key) => rowsByKey[key])
             .map((key) => (
-              <ChallanRow key={key} model={model} row={rowsByKey[key]} />
+              <ChallanRow key={key} row={rowsByKey[key]} />
             ))}
-          <ChallanFiller model={model} height={page.filler} />
-          {page.isLast ? null : <ChallanContinued model={model} nextPage={pageNo + 1} />}
+          <ChallanFiller height={page.filler} />
+          {page.isLast ? null : <ChallanContinued nextPage={pageNo + 1} />}
         </tbody>
       </table>
       {page.isLast ? <ChallanFoot model={model} /> : null}
@@ -260,18 +259,18 @@ export function ChallanMeasureHost({ model, register }) {
           <ChallanHeader model={model} />
         </div>
         <Fragment measure={register('thead')}>
-          <ChallanHead model={model} />
+          <ChallanHead />
         </Fragment>
         {model.rows.map((row) => (
           <Fragment key={row.key} measure={register('row', row.key)}>
             <tbody>
-              <ChallanRow model={model} row={row} />
+              <ChallanRow row={row} />
             </tbody>
           </Fragment>
         ))}
         <Fragment measure={register('continued')}>
           <tbody>
-            <ChallanContinued model={model} nextPage={2} />
+            <ChallanContinued nextPage={2} />
           </tbody>
         </Fragment>
         <div ref={register('decl')}>

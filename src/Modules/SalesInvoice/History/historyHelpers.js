@@ -10,6 +10,7 @@
  *   readHistoryRow(row)            a saved document as the table shows it
  *   readHistoryProducts(value)     its product_data lines, as the opened row shows them
  *   readChildDocuments(value)      its child_documents, each with its own lines and totals
+ *   isGoodsOnlyType(type)          Challan / Inbound Challan - lines listed without rates, amounts, taxes
  *   uniqueHistoryRows(rows)        each document once, by its document_id
  *   historyPartyOptions(rows)      the buyers (or sellers) the rows name, once each
  *   filterHistoryRows(rows, filters)   the rows every set filter lets through
@@ -17,9 +18,15 @@
  *   historyTotal(rows)             their totals added up, in paise
  */
 
+import { PURCHASE_DOCUMENT_TYPE_INBOUND_CHALLAN } from '@/Constants/purchaseInvoice'
+import { DOCUMENT_TYPE_CHALLAN } from '@/Constants/salesInvoice'
 import { toPaise } from '@/Modules/Payment/pricing'
 import { fileUrlOf } from '@/Services/Global/apiHelpers'
 import { fromApiLedger } from '@/Services/Ledger/ledgerFields'
+
+/** A document of goods alone - History lists its lines without their rates, amounts and taxes. */
+export const isGoodsOnlyType = (documentType) =>
+  documentType === DOCUMENT_TYPE_CHALLAN || documentType === PURCHASE_DOCUMENT_TYPE_INBOUND_CHALLAN
 
 /* ------------------------------------------------------------------ */
 /* Financial years - April to March                                   */
@@ -231,11 +238,13 @@ export const readChildProducts = (value) =>
  *
  *   key            its type and document_id
  *   documentType   document_type, else the type it is listed under
+ *   goodsOnly      isGoodsOnlyType - its lines are listed without rates, amounts and taxes
  *   documentNo, documentDate   as readHistoryRow reads them
  *   products       readChildProducts(product_data) - its lines only
  *   challanType, vehicleNo   invoice_master_details' challan_type and
  *                  delivery_vehicle_no - '' when it has none (a Challan shows them)
- *   row            readHistoryRow(the document) - what its PDF opens from (doc_pdf)
+ *   row            readHistoryRow(the document) - what its PDF opens from (doc_pdf),
+ *                  and its own `children`: the documents made from it, at any depth
  *   totals         { amountPaise, cgstPaise, sgstPaise } - its lines' product_amount,
  *                  cgst_amount and sgst_amount added up (null when no line has one)
  */
@@ -246,9 +255,11 @@ export const readChildDocuments = (value) =>
       .map((document, index) => {
         const master = objectOf(document.invoice_master_details)
         const products = readChildProducts(document.product_data)
+        const documentType = text(document.document_type) || text(type)
         return {
           key: `${type}:${document.document_id ?? `#${index}`}`,
-          documentType: text(document.document_type) || text(type),
+          documentType,
+          goodsOnly: isGoodsOnlyType(documentType),
           documentNo: text(document.document_no ?? master.document_no),
           documentDate: text(document.document_date ?? master.document_date),
           challanType: text(master.challan_type),

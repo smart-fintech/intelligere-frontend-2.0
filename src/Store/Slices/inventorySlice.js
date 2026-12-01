@@ -75,6 +75,9 @@ export const fetchMasterDetails = createAsyncThunk(
  *
  *   dispatch(fetchCustomFields({ companyName, email }))                load them if needed
  *   dispatch(fetchCustomFields({ companyName, email, force: true }))   Refresh, Retry, after a save
+ *   dispatch(fetchCustomFields({ companyName, email, restart: true })) after Master Details were added:
+ *                                                                      a read already on its way was
+ *                                                                      asked before and is out of date
  *
  * Filed under the company AND the signed-in user, like the Master Details,
  * so one user's list is never shown to the next.
@@ -92,7 +95,7 @@ export const fetchCustomFields = createAsyncThunk(
     }
   },
   {
-    condition: ({ companyName, email, force } = {}, { getState }) => {
+    condition: ({ companyName, email, force, restart } = {}, { getState }) => {
       // Without a company there is nothing to ask about.
       if (!companyName) return false
 
@@ -100,6 +103,9 @@ export const fetchCustomFields = createAsyncThunk(
 
       // Another company's list (or none at all) is in the store.
       if (customFieldsKey !== customFieldsKeyOf(companyName, email)) return true
+
+      // Asked again whatever is on its way - the older answer is ignored (requestId).
+      if (restart) return true
 
       // Already on its way.
       if (customFieldsStatus === 'loading') return false

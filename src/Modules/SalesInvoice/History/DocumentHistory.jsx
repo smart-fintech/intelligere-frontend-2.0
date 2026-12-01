@@ -15,7 +15,7 @@ import { TableCell, TableRow } from '@/Components/ui/table'
 import { Tooltip } from '@/Components/ui/tooltip'
 import { PURCHASE_DOCUMENT_TYPE_OUTBOUND_ORDER } from '@/Constants/purchaseInvoice'
 import { QUERY } from '@/Constants/queryKeys'
-import { DOCUMENT_TYPE_INVOICE } from '@/Constants/salesInvoice'
+import { DOCUMENT_TYPE_CHALLAN, DOCUMENT_TYPE_INVOICE } from '@/Constants/salesInvoice'
 import { invalidateQueries } from '@/Library/queryCache'
 import { cn } from '@/Library/utils'
 import { toast } from '@/Library/toast'
@@ -39,6 +39,7 @@ import {
   hasHistoryFilters,
   historyPartyOptions,
   historyTotal,
+  isGoodsOnlyType,
 } from '@/Modules/SalesInvoice/History/historyHelpers'
 import { toDecimalInput } from '@/Modules/SalesInvoice/salesInvoiceForm'
 import useDocumentHistory from '@/Modules/SalesInvoice/History/useDocumentHistory'
@@ -111,7 +112,10 @@ import { formatDate } from '@/Utils/date'
  *
  * Edit is offered only for a document made in Intelligere: one fetched from
  * Tally (past_tally_invoice - readHistoryRow's `fromTally`) shows it disabled,
- * with TALLY_EDIT_BLOCKED on hover - it is Tally's to change.
+ * with TALLY_EDIT_BLOCKED on hover - it is Tally's to change. So does a Sales
+ * Order a Challan or Sales Invoice was made from (its child_documents -
+ * editBlockedBy), with LINKED_ORDER_EDIT_BLOCKED; a Proforma or Quotation
+ * does not stop it.
  *
  * E-Invoice and E-Way Bill (Sales Invoice, Credit Note, Debit Note -
  * useGstDocumentActions): pressing one puts a box beside the S.No. of each
@@ -197,6 +201,19 @@ const typeOfRow = (row, listedType) => documentTypeOfRecord(String(row.source?.d
 /** What a Tally document's disabled Edit says on hover. */
 const TALLY_EDIT_BLOCKED = 'Tally invoice will not edit'
 
+/** ...and a Sales Order's that already has a Challan or Sales Invoice (not a deleted one). */
+const LINKED_ORDER_EDIT_BLOCKED = 'A Challan or Sales Invoice is already created from this Sales Order'
+const ORDER_LOCKING_TYPES = new Set([DOCUMENT_TYPE_CHALLAN, DOCUMENT_TYPE_INVOICE])
+
+/** Why a row is not edited - what its disabled Edit says; null when it can be. */
+const editBlockedBy = (row, listedType) => {
+  if (row.fromTally) return TALLY_EDIT_BLOCKED
+  const linked =
+    typeOfRow(row, listedType) === SALES_ORDER &&
+    row.children.some((child) => !child.row.deleted && ORDER_LOCKING_TYPES.has(documentTypeOfRecord(child.documentType)))
+  return linked ? LINKED_ORDER_EDIT_BLOCKED : null
+}
+
 /**
  * A row's Show products (the arrow), Regenerate Voucher (the types that have
  * vouchers), PDF, Edit (the document opens in Create Document, filled in) and
@@ -205,6 +222,7 @@ const TALLY_EDIT_BLOCKED = 'Tally invoice will not edit'
 function RowActions({ row, rowKey, open, actions }) {
   const { confirming, setConfirming, deleting, remove, onEdit, regenerating, regenerate, listedType, previewPdf, gst, toggleProducts } = actions
   const canRegenerate = REGENERATE_VOUCHER_TYPES.includes(typeOfRow(row, listedType))
+  const editBlocked = editBlockedBy(row, listedType)
   // Cancel E-Invoice / Cancel E-Way Bill - each only while that one is generated and not cancelled.
   const details = gst ? readEinvoiceDetails(row.source) : null
   const cancels = !details
@@ -296,10 +314,10 @@ function RowActions({ row, rowKey, open, actions }) {
         aria-label={`View PDF of ${row.documentNo}`}
         onClick={() => previewPdf(row)}
       />
-      {row.fromTally ? (
+      {editBlocked ? (
         // Disabled buttons take no pointer events, so the tooltip hangs on a wrapper the pointer and Tab reach.
-        <Tooltip text={TALLY_EDIT_BLOCKED}>
-          <span tabIndex={0} className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label={`Edit ${row.documentNo}: ${TALLY_EDIT_BLOCKED}`}>
+        <Tooltip text={editBlocked}>
+          <span tabIndex={0} className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label={`Edit ${row.documentNo}: ${editBlocked}`}>
             <Button type="button" variant="iconEdit" size="icon-sm" icon={Pencil} disabled aria-hidden="true" tabIndex={-1} />
           </span>
         </Tooltip>
@@ -861,7 +879,7 @@ export default function DocumentHistory({
                             <TableCell colSpan={columns.length} wrap className="overflow-visible! bg-muted/40 p-0 py-0!">
                               {/* The visible width less the table's 1px border on each side. */}
                               <div className="sticky left-0" style={visibleWidth ? { width: visibleWidth - 2 } : undefined}>
-                                <HistoryProductRows products={row.products} documentNo={row.documentNo} showRemain={documentType === SALES_ORDER} />
+                                <HistoryProductRows products={row.products} documentNo={row.documentNo} showRemain={documentType === SALES_ORDER} goodsOnly={isGoodsOnlyType(documentType)} />
                                 <HistoryChildDocuments documents={row.children} documentNo={row.documentNo} onViewPdf={(child) => setPdfView({ row: child, ewayBill: false })} />
                               </div>
                             </TableCell>

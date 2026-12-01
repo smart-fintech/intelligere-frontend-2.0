@@ -38,6 +38,7 @@ import {
 } from '@/Modules/SalesInvoice/salesInvoiceForm'
 import { fromBaseAmount } from '@/Modules/Procurement/vendorCurrency'
 import { gstChargesByLedger } from '@/Utils/gstLedgers'
+import { skuAttributes } from '@/Utils/skuAttributes'
 
 const rupees = (paise) => Math.round(paise || 0) / 100
 
@@ -46,6 +47,17 @@ const currencyOf = (pair, base, total) => {
   const rate = Number(pair?.conversion_rate)
   if (!pair?.currency || !(rate > 0)) return null
   return { code: pair.currency, rate, base, total: fromBaseAmount(total, rate).value }
+}
+/**
+ * What is printed of a SKU under its product's name - its own sku_details,
+ * whatever they are (skuAttributes): "Size: M, Color: Black". The line's
+ * description is never changed; one that already is these details (an order
+ * made from a quotation) is not printed twice.
+ */
+const skuDetailsOf = (variant, description) => {
+  const details = skuAttributes(variant?.source).map(({ name, value }) => `${name}: ${value}`).join(', ')
+  const plain = (value) => String(value ?? '').replace(/\s+/g, '')
+  return plain(details) === plain(description) ? '' : details
 }
 const labelOf = (options, value) => options.find((option) => option.value === value)?.label ?? value ?? ''
 
@@ -59,15 +71,15 @@ const labelOf = (options, value) => options.find((option) => option.value === va
  * @param productsByKey  Map of the products (readProducts)
  * @param ledgersById    Map of the ledgers, for charge names and SAC codes
  * @param bank           the chosen bank account record, or null
- * @param images         { logo, signature, paymentQr } - data URLs, or null
+ * @param images         { logo, signature, paymentQr } - links or data URLs (useFileDataUrl), or null
  * @param currency       { currency, conversion_rate } of a party from another
  *                       country (documentCurrencyOf, or as saved), or null -
  *                       printed under the amount in words: the total in that
  *                       currency at that rate (fromBaseAmount)
  * @param baseCode       the company's own currency code, the sheet's amounts'
  * @param showSku        the company manages SKUs (useSkuManagement): a line's SKU
- *                       code is printed (beside its name; a challan's SKU Code
- *                       column) - not otherwise
+ *                       code is printed beside its name, and the SKU's own
+ *                       details under it (skuDetailsOf) - not otherwise
  */
 export function toInvoiceModel({ form, figures, gst, productsByKey, ledgersById, bank, images, currency = null, baseCode = 'INR', showSku = true }) {
   const { seller, buyer, document } = form
@@ -97,10 +109,9 @@ export function toInvoiceModel({ form, figures, gst, productsByKey, ledgersById,
         sr: index + 1,
         id: line.id,
         name: service ? (ledgerOf(line.ledgerId)?.ledger_name ?? '') : [product?.name, skuCode].filter(Boolean).join(' - '),
-        // A challan prints the product and its SKU code in columns of their own.
         service,
         productName: service ? '' : (product?.name ?? ''),
-        skuCode,
+        skuDetails: skuCode ? skuDetailsOf(variant, line.description) : '',
         description: line.description,
         hsn: line.hsn,
         quantity: Number(line.quantity) || 0,
@@ -283,6 +294,7 @@ export function toInvoiceModel({ form, figures, gst, productsByKey, ledgersById,
       dispatchThrough: document.transporter,
       paymentTerms: document.termsOfPayment,
       freightTerms: document.freightTerms,
+      deliveryDays: document.deliveryDays,
       lrNo: document.lrNo,
       lrDate: document.lrDate,
       transporterId: document.transporterId,
@@ -344,7 +356,6 @@ export function toInvoiceModel({ form, figures, gst, productsByKey, ledgersById,
         type: document.challanType,
         invoiceNo: document.challanInvoiceNo,
         invoiceDate: document.challanInvoiceDate,
-        anySku: goods.some((line) => line.skuCode),
       },
     }
   }

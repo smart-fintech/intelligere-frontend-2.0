@@ -5,7 +5,7 @@
  *
  *   POST invoice/app-ledger-product/   { company_name, document_type }   ('Sales Invoice' | 'Purchase Invoice')
  *        -> { ledger: [ ...ledger rows ], stock: [ ...stock rows ] }   (GET is not allowed)
- *   PUT  invoice/app-ledger-product/   { ledger: ["<id>"], stock: ["<id>"], source: "delete" }
+ *   PUT  invoice/app-ledger-product/   { company_name, company_id, ledger: ["<id>"], stock: ["<id>"], source: "delete" }
  *        the Purchase view's per-row "Show Map": the row leaves the list (it is
  *        to be mapped to an existing ledger / product instead of created)
  *
@@ -116,8 +116,9 @@ export const getAppLedgerStock = ({ companyName, documentType }) =>
   api.post(APP_LEDGER_STOCK_URL, { company_name: text(companyName), document_type: documentType }).then(readAppLedgerStock)
 
 /** Purchase's "Show Map": takes one ledger or stock row off the list. */
-export const removeAppLedgerStock = ({ ledgerIds = [], stockIds = [], companyId }) =>
+export const removeAppLedgerStock = ({ companyName, ledgerIds = [], stockIds = [], companyId }) =>
   api.put(APP_LEDGER_STOCK_URL, {
+    company_name: text(companyName),
     company_id: text(companyId),
     ledger: ledgerIds.map(String),
     stock: stockIds.map(String),

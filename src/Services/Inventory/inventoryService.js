@@ -45,6 +45,7 @@
  */
 
 import {
+  BUSINESS_TYPE_MANUFACTURER,
   COMPANY_FEATURE_SINGLE_WAREHOUSE,
   PREMIUM_MODULE_INVENTORY_MANAGEMENT,
 } from '@/Constants/inventory'
@@ -168,3 +169,16 @@ export const hasSingleWarehouseLimit = (company) =>
  * assumed.
  */
 export const isSkuManagementEnabled = (masterDetails) => masterDetails?.sku === true
+
+/* ------------------------------------------------------------------ */
+/* Business type                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Whether the company is a Manufacturer: the `business_type` of its Master
+ * Details, compared without regard to case or outer spaces. A company with no
+ * Master Details yet is not. As with the SKU setting above, only ask once the
+ * record has been read.
+ */
+export const isManufacturer = (masterDetails) =>
+  String(masterDetails?.business_type ?? '').trim().toLowerCase() === BUSINESS_TYPE_MANUFACTURER.toLowerCase()

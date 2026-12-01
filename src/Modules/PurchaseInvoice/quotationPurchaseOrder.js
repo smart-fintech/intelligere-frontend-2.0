@@ -11,11 +11,12 @@
  *                    none found, it is left to choose (`ledgerFound` false)
  *   Reference No.    "<SO number> / <quotation no.>"
  *   Reference Date   the quotation's date
+ *   Delivery Days    its delivery_time, as written ("1 month")
  *   each line        the quoted product (Description) found in the product
  *                    list by name and SKU code; its quantity, HSN, unit and
- *                    GST; its rate the unit rate LESS the line's discount
- *                    (the order has no discount column); its description the
- *                    SKU's details ("Size:4x9 , Color:Red")
+ *                    GST; its rate the unit rate and its Disc. % the line's
+ *                    discount (any one of them ticks With Discount); its
+ *                    description the SKU's details ("Size:4x9 , Color:Red")
  *
  * Nothing else of the quotation is taken. A product not in the list leaves
  * its line without one, for the user to choose (`unmatched`).
@@ -30,11 +31,8 @@ const numberOf = (value) => {
   return Number.isFinite(number) ? number : 0
 }
 
-/** The quoted rate less its discount %, to the paisa. */
-const netRate = (item) => {
-  const rate = numberOf(item.unit_rate)
-  return String(Number((rate - rate * (numberOf(item.discount) / 100)).toFixed(2)))
-}
+/** The quoted rate, to the paisa - its discount is the line's own. */
+const unitRate = (item) => String(Number(numberOf(item.unit_rate).toFixed(2)))
 
 /** A SKU's details as the order line's description - as the earlier screen wrote it. */
 const descriptionOf = (skuDetails) =>
@@ -54,6 +52,7 @@ export const purchaseOrderFromQuotation = ({ documentNo, quotation }, { ledgers,
     invoice_master_details: {
       reference_no: [text(documentNo), text(master.quotation_no)].filter(Boolean).join(' / '),
       reference_date: text(master.quotation_date),
+      delivery_days: text(master.delivery_time),
     },
     product_data: lines.map((item) => ({
       'Product Name': text(item.Description),
@@ -63,7 +62,8 @@ export const purchaseOrderFromQuotation = ({ documentNo, quotation }, { ledgers,
       cgst: item.CGst_rate,
       sgst: item.SGst_rate,
       Quantity: item.Qty,
-      'Selling Rate': netRate(item),
+      'Selling Rate': unitRate(item),
+      discount: numberOf(item.discount),
       'Per Unit': text(item.Per),
       Description: descriptionOf(item.sku_details),
     })),

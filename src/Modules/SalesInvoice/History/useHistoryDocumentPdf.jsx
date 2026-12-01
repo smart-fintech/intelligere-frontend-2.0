@@ -79,10 +79,10 @@ export default function useHistoryDocumentPdf(company) {
       const figures = invoiceFigures(applicable)
       const gst = documentProfile(form).gst ? gstByRate(figures) : []
       const bank = banks.list.find((entry) => String(entry.id) === String(applicable.document.bankId)) ?? null
-      // The company's saved logo and signature (sellerFromCompany), as the document printed them.
+      // The bank's payment QR, and the company's saved logo and signature (sellerFromCompany), as the document printed them.
       const [paymentQr, logo, signature] = await Promise.all([
-        readFileDataUrl(applicable.document.paymentQr),
-        // Their backend URLs as they are - the PDF reads them once (invoicePdf).
+        // Their URLs as they are - the PDF reads them once (invoicePdf).
+        readFileDataUrl(applicable.document.paymentQr, { linked: true }),
         readFileDataUrl(applicable.seller.logo, { linked: true }),
         readFileDataUrl(applicable.seller.signature, { linked: true }),
       ])

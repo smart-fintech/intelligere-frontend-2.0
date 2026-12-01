@@ -41,6 +41,8 @@
  *   productFilterOptions(products)       what each filter can offer
  *   filterProducts(products, filters)    the products the filters leave
  *   narrowToWarehouses(products, labels) what they hold in some warehouses only
+ *   detailsInStock(variant)              a SKU's entries, less its empty
+ *                                        warehouse records
  *   isProductCategory(product, category) whether a product is of a category
  *   hasMaterialReferences(product)       whether its category has raw and
  *                                        semi-finished references at all
@@ -634,6 +636,40 @@ export const skuStockFields = (variant) => {
 
 /** Every warehouse allocation of a SKU, across its entries. */
 export const variantWarehouses = (variant) => variant.details.flatMap((detail) => detail.warehouses)
+
+/** Whether a warehouse record holds any stock - negative stock counts, an empty or unreadable quantity does not. */
+const holdsStock = (warehouse) => (numberOf(warehouse.quantity) ?? 0) !== 0
+
+/**
+ * A SKU'S ENTRIES AS ITS OPENED ROW LISTS THEM - its `details` without the
+ * warehouse records that hold nothing (Wh. Qty 0, empty or not a number):
+ *
+ *   10, 20, 0   ->  10, 20
+ *   0, 15, 0    ->  15
+ *   0, 0, 0     ->  the last record alone, so no SKU is left without one
+ *   5, 0, 8     ->  5, 8
+ *
+ * The records are all of the SKU's, across its entries, in the order they
+ * were sent; each SKU is worked out on its own. An entry left with no record
+ * goes with them, while one that never had a warehouse stays. A negative
+ * quantity (Negative Inventory) is not nothing, and is kept. The figures are
+ * not worked out again, and neither the SKU nor its reply is changed: an
+ * entry that loses a record is a copy, with the same `source`, so View and
+ * Edit still open the whole record.
+ */
+export const detailsInStock = (variant) => {
+  const records = variantWarehouses(variant)
+  const last = records[records.length - 1]
+  const keep = records.some(holdsStock) ? holdsStock : (warehouse) => warehouse === last
+
+  return variant.details
+    .map((detail) => {
+      const warehouses = detail.warehouses.filter(keep)
+      if (warehouses.length === detail.warehouses.length) return detail
+      return warehouses.length > 0 ? { ...detail, warehouses } : null
+    })
+    .filter(Boolean)
+}
 
 /* ------------------------------------------------------------------ */
 /* Filters                                                            */

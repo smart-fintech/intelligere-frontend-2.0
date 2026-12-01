@@ -99,7 +99,7 @@ const EDIT_INVOICE_URL = 'invoice/edit-document/'
 /**
  * POST invoice/edit-document/ - a voucher's own changes, saved:
  *
- *   { document_id, ...only the fields that changed, product_details: [{ product_id, ...changed fields }] }
+ *   { document_id, ...only the fields that changed, product_data: [{ product_id, ...changed fields }] }
  *
  * every field under the name the voucher API sends it (buildVoucherEditPayload,
  * Voucher/voucherModel). Only a PDF-uploaded voucher (upload_type "pdf") is edited.

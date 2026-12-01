@@ -39,16 +39,23 @@
  * ------------------------------------------------------------------
  * THE FORM SHOWS ONLY WHAT THE TYPE NEEDS
  * ------------------------------------------------------------------
- * Options and Option Type appear for a dropdown field and for nothing else;
- * SKU Order appears while SKU Field is on. Changing a dropdown to another
- * type sends it with no options, since they would mean nothing there.
+ * Options and Option Type appear for a dropdown field and for nothing else.
+ * Changing a dropdown to another type sends it with no options, since they
+ * would mean nothing there.
+ *
+ * ------------------------------------------------------------------
+ * A SKU FIELD'S NUMBER IS NOT SHOWN
+ * ------------------------------------------------------------------
+ * `sku_no` is the order the Product form draws the SKU fields in. It is not
+ * asked for, but still sent: one a field was saved with goes back as it was,
+ * and a field newly made a SKU field takes the next one (skuNumber).
  *
  * Props:
  *   open, onOpenChange   controlled by the list, the same as Modal
  *   field                the field being edited as the backend sent it, or
  *                        null to add one
  *   fields               every field of the company, as the backend sent
- *                        them - for the next order, the next SKU order and
+ *                        them - for the next order, the next `sku_no` and
  *                        the "name already used" check
  *   companyName          the active company - never typed
  *   onSaved()            after a successful save; the list closes this and reloads
@@ -111,6 +118,26 @@ const nextNumber = (fields, property) =>
     return Number.isFinite(value) && value > highest ? value : highest
   }, 0) + 1
 
+/**
+ * The `sku_no` a SKU field is sent with, or null for none:
+ *
+ *   it was saved with one            that one
+ *   it was a SKU field without one   none, as it was
+ *   newly a SKU field                the next number, after every other SKU
+ *                                    field - and none when any of those has
+ *                                    none: fields without one come last, in
+ *                                    field order, where a number would put
+ *                                    the new one ahead of them
+ */
+const skuNumber = (field, fields) => {
+  const saved = textOf(field?.sku_no)
+  if (saved) return Number(saved)
+  if (field?.sku_field) return null
+
+  const others = fields.filter((entry) => entry?.sku_field === true && !isSameField(entry, field))
+  return others.every((entry) => textOf(entry.sku_no)) ? nextNumber(fields, 'sku_no') : null
+}
+
 /*
  * An option in the form is { id, value }: the id is only React's key, so
  * removing one from the middle of the list never moves what was typed into
@@ -128,7 +155,6 @@ const initialForm = (field, fields) => ({
   is_required: Boolean(field?.is_required),
   hide_field: Boolean(field?.hide_field),
   sku_field: Boolean(field?.sku_field),
-  sku_no: textOf(field?.sku_no),
   customizedReport: Boolean(field?.customizedReport),
   invoice_description: Boolean(field?.invoice_description),
   option_type: textOf(field?.option_type),
@@ -193,16 +219,6 @@ export default function CustomFieldFormModal({ open, onOpenChange, field, fields
     setErrors((previous) => ({ ...previous, field_type: undefined, options: undefined, option_type: undefined }))
   }
 
-  /** SKU Field switched. Turning it on gives the field the next SKU order. */
-  const toggleSku = (on) => {
-    setForm((previous) => ({
-      ...previous,
-      sku_field: on,
-      sku_no: on && !previous.sku_no ? String(nextNumber(fields, 'sku_no')) : previous.sku_no,
-    }))
-    setErrors((previous) => ({ ...previous, sku_no: undefined }))
-  }
-
   /* ---------------- Options ---------------- */
   const setOptions = (change) => {
     setForm((previous) => ({ ...previous, options: change(previous.options) }))
@@ -253,11 +269,6 @@ export default function CustomFieldFormModal({ open, onOpenChange, field, fields
       if (!form.option_type) found.option_type = 'Please select an option type'
     }
 
-    if (form.sku_field) {
-      if (!form.sku_no) found.sku_no = 'SKU order is required'
-      else if (Number(form.sku_no) < 1) found.sku_no = 'SKU order starts from 1'
-    }
-
     return found
   }
 
@@ -289,9 +300,11 @@ export default function CustomFieldFormModal({ open, onOpenChange, field, fields
       invoice_description: form.invoice_description,
     }
 
-    // `sku_no` exists only on a SKU field, as in the backend's own rows.
-    if (form.sku_field) built.sku_no = Number(form.sku_no)
-    else delete built.sku_no
+    // `sku_no` exists only on a SKU field, as in the backend's own rows -
+    // see A SKU FIELD'S NUMBER IS NOT SHOWN.
+    const skuNo = form.sku_field ? skuNumber(field, fields) : null
+    if (skuNo !== null) built.sku_no = skuNo
+    else if (!form.sku_field) delete built.sku_no
 
     return built
   }
@@ -511,23 +524,8 @@ export default function CustomFieldFormModal({ open, onOpenChange, field, fields
             label="SKU Field"
             checked={form.sku_field}
             disabled={submitting}
-            onCheckedChange={toggleSku}
+            onCheckedChange={(on) => setField('sku_field', on)}
           />
-          {/* Its place in the SKU - only a SKU field has one. */}
-          {form.sku_field ? (
-            <Field
-              id="sku_no"
-              aria-label="SKU Order"
-              prefix="SKU Order"
-              inputClassName="pl-24"
-              inputMode="numeric"
-              autoComplete="off"
-              value={form.sku_no}
-              error={errors.sku_no}
-              disabled={submitting}
-              onChange={(event) => setDigits('sku_no', event.target.value)}
-            />
-          ) : null}
         </FormGrid>
       </form>
     </Modal>

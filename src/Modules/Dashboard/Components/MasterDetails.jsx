@@ -20,6 +20,12 @@
  * The record is not this tab's alone - the Warehouse form reads its
  * `business_type` - so it is kept in the store and reached through
  * Hooks/useMasterDetails. Saving here is what changes it for everyone.
+ *
+ * ADDING the details is also what creates the company's Customised Fields
+ * (the backend copies its industry's), so once - and only once - an add has
+ * succeeded they are read again (useRefreshCustomFields): the Customised
+ * Fields tab and the Product form have them with no Refresh. A failed add,
+ * or an edit, asks for nothing.
  */
 
 import { useState } from 'react'
@@ -29,6 +35,7 @@ import { AlertCircle, Building2 } from 'lucide-react'
 import { RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Loader } from '@/Components/Common/Loader'
 import { Panel } from '@/Components/Common/Panel'
+import { useRefreshCustomFields } from '@/Hooks/useCustomFields'
 import useMasterDetails from '@/Hooks/useMasterDetails'
 import useSampleInvoices from '@/Hooks/useSampleInvoices'
 import { selectCompanyStatus } from '@/Store/Slices/companySlice'
@@ -55,6 +62,7 @@ function MasterDetailsContent() {
   // in, the status is 'loading'.
   const { key: loadKey, compName, email, status, record, error, reload, setRecord } = useMasterDetails()
   const companyStatus = useSelector(selectCompanyStatus)
+  const refreshCustomFields = useRefreshCustomFields()
 
   // Fetched once for the whole tab and shared by the view and the form, so
   // going in and out of Edit never asks again.
@@ -108,6 +116,9 @@ function MasterDetailsContent() {
     setEditingKey(null)
     if (saved) setRecord(saved)
     else reload()
+
+    // There was no record: these details were added, not edited - see the note at the top.
+    if (!record) refreshCustomFields(compName)
   }
 
   if (record && editingKey !== loadKey) {

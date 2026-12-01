@@ -200,15 +200,19 @@
 .inv-pay-bank span { flex: 1; padding: 3px 6px; border-right: 1px solid var(--line); }
 .inv-pay-bank span:last-child { border-right: 0; }
 .inv-pay-bank b { font-size: 11px; }
-.inv-pay-note { flex: 1; }
+/* its lines as typed, as the PDF prints them; a word wider than the row breaks inside it */
+.inv-pay-note { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* measured: each row and the QR at its own height (paginate shares them out) */
+.measure-host .inv-pay { align-items: flex-start; }
 
 .inv-pay-qr {
-  width: 104px; flex: 0 0 104px;
+  width: 160px; flex: 0 0 160px;
   border-left: 1px solid var(--line);
   padding: 3px; text-align: center;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
-.inv-pay-qr img { width: 74px; height: 74px; object-fit: contain; }
+/* the earlier invoice's size */
+.inv-pay-qr img { width: 150px; height: 150px; object-fit: contain; }
 .inv-pay-qr-label { font-size: 8.6px; padding-bottom: 2px; }
 
 .inv-decl { display: flex; border: 1px solid var(--line); border-top: 0; }
@@ -249,9 +253,6 @@
 .inv-ch-goods .c-hsn  { width: 14%; }
 .inv-ch-goods .c-qty  { width: 13%; }
 .inv-ch-goods .c-per  { width: 12%; }
-/* with an SKU Code column, Description gives it room */
-.inv-ch-goods:has(.c-sku) .c-desc { width: 39%; }
-.inv-ch-goods .c-sku  { width: 16%; text-align: center; overflow-wrap: anywhere; }
 .inv-ch-goods thead th { font-size: 11px; }
 .inv-ch-goods tbody td { font-size: 11px; }
 .inv-ch-goods tbody .c-qty { font-weight: 400; }

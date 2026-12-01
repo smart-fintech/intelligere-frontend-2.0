@@ -1,9 +1,48 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
+import { noteLabel } from '@/Modules/SalesInvoice/Document/invoiceFormat'
 import { paginate } from '@/Modules/SalesInvoice/Document/invoicePagination'
 
 /** The blocks measured as a whole. */
 const SLOTS = ['irn', 'title', 'header', 'thead', 'totalRow', 'continued', 'words', 'hsn', 'pay', 'decl', 'foot', 'footSingle']
+
+/**
+ * The Note for paginate(): its text, and fit(text, room, { beside }) - the
+ * longest start of `text`, to a whole word, that the sheet prints in `room`
+ * px: beside the Payment QR (the Note's own row), or across the sheet as it
+ * goes on. Set in MeasureHost's own probe, so it wraps as the sheet does.
+ * Null when there is no Note.
+ */
+const noteOf = (blocks, model) => {
+  const probe = blocks.noteProbe
+  const ownRow = blocks.pay?.querySelector('.inv-pay-note')
+  if (!probe || !ownRow) return null
+  const block = ownRow.closest('.inv-pay')
+
+  const fit = (text, room, { beside = false } = {}) => {
+    probe.style.width = `${beside ? ownRow.offsetWidth : block.clientWidth}px`
+    const fits = (count) => {
+      probe.textContent = `${noteLabel(!beside)}${text.slice(0, count)}`
+      return probe.getBoundingClientRect().height <= room
+    }
+    try {
+      if (fits(text.length)) return text
+      let most = 0
+      let tooMany = text.length
+      while (tooMany - most > 1) {
+        const middle = Math.floor((most + tooMany) / 2)
+        if (fits(middle)) most = middle
+        else tooMany = middle
+      }
+      // Back to the end of a word - inside one only when a single word fills the room.
+      const wordEnd = text.slice(0, most + 1).search(/\s\S*$/)
+      return text.slice(0, wordEnd > 0 ? wordEnd : most).trimEnd()
+    } finally {
+      probe.textContent = ''
+    }
+  }
+  return { text: String(model.other.note), fit }
+}
 
 /**
  * Measures every block of the invoice off screen (MeasureHost) and works out
@@ -56,11 +95,14 @@ export default function useInvoiceLayout(model, active = true) {
     metrics.hsnHead = height(blocks.hsn?.querySelector('thead'))
     metrics.hsnRows = heightsOf(blocks.hsn, 'tbody tr:not(.tot)')
     metrics.hsnTot = height(blocks.hsn?.querySelector('tbody tr.tot'))
+    // Tax in words, bank and Note share the Payment QR's height (paginate), so each is measured - and the QR.
+    metrics.payRows = heightsOf(blocks.pay, '.inv-pay-row')
+    metrics.payQr = height(blocks.pay?.querySelector('.inv-pay-qr'))
 
     const rows = model.rows.map((row) => ({ key: row.key, h: height(blocks.rows.get(row.key)) }))
     setLayout({
       model,
-      pages: paginate(rows, metrics),
+      pages: paginate(rows, metrics, noteOf(blocks, model)),
       metrics,
       rowPx: Object.fromEntries(rows.map((row) => [row.key, row.h])),
     })

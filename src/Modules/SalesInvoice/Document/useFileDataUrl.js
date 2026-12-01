@@ -5,13 +5,13 @@ import { useEffect, useState } from 'react'
  * when there is none. It is either
  *
  *   a File          picked by the user - read from the disk
- *   { url }         a file already on the server (a bank's payment QR,
- *                   paymentQrOfBank) - fetched and read; if the server does
- *                   not allow that (CORS), the link itself is used, which
- *                   the sheet can still show
+ *   { url }         a file already on the server - fetched and read; if the
+ *                   server does not allow that (CORS), the link itself is
+ *                   used, which the sheet can still show
  *
  * With { linked: true } (the company's saved logo and signature -
- * sellerFromCompany) a file already on the server is given as its own link
+ * sellerFromCompany - and a bank's payment QR - paymentQrOfBank) a file
+ * already on the server is given as its own link
  * (the full URL the backend sends), nothing fetched or converted: the sheet's
  * <img> loads it, and the PDF reads it once when one is made (invoicePdf).
  * A picked File is still read from the disk.

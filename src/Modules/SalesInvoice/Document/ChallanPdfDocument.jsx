@@ -68,10 +68,7 @@ const s = StyleSheet.create({
 })
 
 /** The goods columns' widths, as the sheet's (.inv-ch-goods). */
-const columnsOf = (model) =>
-  model.challan.anySku
-    ? { no: '6%', desc: '39%', sku: '16%', hsn: '14%', qty: '13%', per: '12%' }
-    : { no: '6%', desc: '55%', sku: null, hsn: '14%', qty: '13%', per: '12%' }
+const COLUMNS = { no: '6%', desc: '55%', hsn: '14%', qty: '13%', per: '12%' }
 
 /** A measured px height as a minimum, as InvoicePdfDocument pins its rows. */
 const pt = (px) => (px ? (px * 72) / 288 : null)
@@ -163,8 +160,8 @@ function HeaderView({ model, minHeight }) {
   )
 }
 
-function GoodsHead({ model }) {
-  const w = columnsOf(model)
+function GoodsHead() {
+  const w = COLUMNS
   const head = (width, text, last) => (
     <Text style={[s.cell, { width, textAlign: 'center' }, last ? null : s.rule]}>{text}</Text>
   )
@@ -172,7 +169,6 @@ function GoodsHead({ model }) {
     <View style={s.tHead}>
       {head(w.no, 'No.')}
       {head(w.desc, 'Description of Goods')}
-      {w.sku ? head(w.sku, 'SKU Code') : null}
       {head(w.hsn, 'HSN/SAC')}
       {head(w.qty, 'Quantity')}
       {head(w.per, 'Per', true)}
@@ -180,19 +176,19 @@ function GoodsHead({ model }) {
   )
 }
 
-function GoodsRow({ model, row, minHeight }) {
+function GoodsRow({ row, minHeight }) {
   if (!row) return null
-  const w = columnsOf(model)
+  const w = COLUMNS
   const line = row.data
   const box = (width, text, last) => <Text style={[s.cell, { width, textAlign: 'center' }, last ? null : s.rule]}>{text}</Text>
   return (
     <View style={[s.tRow, minHeight ? { minHeight } : null]} wrap={false}>
       {box(w.no, row.sr)}
       <View style={[s.cell, s.rule, { width: w.desc }]}>
-        <Text>{line.productName}</Text>
+        <Text>{line.name}</Text>
+        {has(line.skuDetails) ? <Text style={s.itemDesc}>{line.skuDetails}</Text> : null}
         {has(line.description) ? <Text style={s.itemDesc}>{line.description}</Text> : null}
       </View>
-      {w.sku ? box(w.sku, line.skuCode) : null}
       {box(w.hsn, line.hsn)}
       {box(w.qty, line.quantity)}
       {box(w.per, line.per, true)}
@@ -201,9 +197,8 @@ function GoodsRow({ model, row, minHeight }) {
 }
 
 /** The empty stretch that carries the column rules down to the foot of the goods box. */
-function Filler({ model }) {
-  const w = columnsOf(model)
-  const widths = [w.no, w.desc, w.sku, w.hsn, w.qty, w.per].filter(Boolean)
+function Filler() {
+  const widths = Object.values(COLUMNS)
   return (
     <View style={[s.tRow, { flexGrow: 1, minHeight: 4 }]}>
       {widths.map((width, index) => (
@@ -248,11 +243,11 @@ export default function ChallanPdfDocument({ model, pages, rowsByKey, rowPx = {}
               <Text style={s.copy}>({copy.label})</Text>
             </View>
             <HeaderView model={model} minHeight={pt(metrics?.header)} />
-            <GoodsHead model={model} />
+            <GoodsHead />
             {page.keys.map((key) => (
-              <GoodsRow key={key} model={model} row={rowsByKey[key]} minHeight={pt(rowPx[key])} />
+              <GoodsRow key={key} row={rowsByKey[key]} minHeight={pt(rowPx[key])} />
             ))}
-            <Filler model={model} />
+            <Filler />
             {page.isLast ? (
               <FootView model={model} />
             ) : (

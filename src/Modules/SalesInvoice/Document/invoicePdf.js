@@ -27,7 +27,9 @@
  * a PDF is first made.
  */
 
+import { ENV } from '@/Config/env'
 import { readFileDataUrl } from '@/Modules/SalesInvoice/Document/useFileDataUrl'
+import { readImageByServer } from '@/Services/Invoice/serverImageService'
 import { createPdf } from '@/Utils/pdf'
 
 // Everything that imports them from here keeps working; they live in Utils/pdf.
@@ -39,8 +41,8 @@ const EMBEDDABLE = /^data:image\/(png|jpe?g);/i
 /**
  * An image the PDF can embed - the same picture as PNG when it is another
  * format; null when it cannot be read. A link (the saved logo / signature's
- * backend URL - the sheet shows it as it is) is read here, once, as the PDF
- * is made: the PDF holds the picture itself.
+ * URL - the sheet shows it as it is) is read here, once, as the PDF is made:
+ * the PDF holds the picture itself.
  */
 const embeddable = async (src) => {
   if (/^https?:/i.test(src ?? '')) {
@@ -70,12 +72,24 @@ const redrawn = (src) =>
     image.src = src
   })
 
+/**
+ * The payment QR the PDF can embed. A bank's QR is on S3, which lets the
+ * browser show it but never read it (CORS), so the server reads it from the
+ * same link (serverImageService). Any other - a picked file, or one the
+ * backend itself serves, which may be read - as every image here.
+ */
+const embeddableQr = (src) => {
+  if (!/^https?:/i.test(src ?? '')) return embeddable(src)
+  const fromBackend = new URL(src).origin === new URL(ENV.API_BASE_URL, window.location.href).origin
+  return fromBackend ? embeddable(src) : readImageByServer(src).catch(() => null)
+}
+
 /** The model with its three images in a form the PDF can embed. */
 async function withEmbeddableImages(model) {
   const [logo, signature, paymentQr, irnQr] = await Promise.all([
     embeddable(model.seller.logo),
     embeddable(model.seller.signature),
-    embeddable(model.invoice.paymentQr),
+    embeddableQr(model.invoice.paymentQr),
     embeddable(model.einvoice?.qr),
   ])
   // An e-invoice without its QR is not printed: the IRN QR is what makes it valid.

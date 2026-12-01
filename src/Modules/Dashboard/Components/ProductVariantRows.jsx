@@ -38,6 +38,11 @@
  * is never re-parsed, so it cannot come out as an invalid date. An entry
  * without one shows a dash.
  *
+ * EMPTY WAREHOUSE RECORDS ARE LEFT OUT (detailsInStock in ../productList): a
+ * line whose Wh. Qty is 0 is not drawn while its SKU has stock anywhere, and
+ * a SKU with none at all shows its last record alone. An entry whose first
+ * line goes starts on its next one, with its rate, dates and buttons.
+ *
  * It draws whatever the product has. A product with several SKUs and
  * several warehouses fills every column; a simple product has one line, no
  * SKU code, and perhaps a warehouse quantity with no warehouse named - each
@@ -78,7 +83,7 @@ import { useSkuManagement } from '@/Hooks/useMasterDetails'
 import { cn } from '@/Library/utils'
 import { formatDate } from '@/Utils/date'
 import { orDash } from '@/Utils/display'
-import { skuDetailPairs } from '../productList'
+import { detailsInStock, skuDetailPairs } from '../productList'
 
 /** A block's warehouse lines: five columns, and the least width they are drawn at before the block scrolls. */
 const GRID = 'grid min-w-[36rem] grid-cols-[6rem_minmax(9rem,2fr)_5.5rem_6.5rem_minmax(9.5rem,1.2fr)] gap-x-3 px-3'
@@ -102,12 +107,13 @@ function SummaryItem({ label, children }) {
 }
 
 /**
- * A SKU as the lines it takes: one per warehouse of each of its entries. An
+ * A SKU as the lines it takes: one per warehouse of each of its entries,
+ * less the empty ones (see EMPTY WAREHOUSE RECORDS at the top). An
  * entry with no warehouse still gets a line (its rate and expiry are worth
  * seeing), and so does a SKU with no entries at all.
  */
 const linesOf = (variant) => {
-  const lines = variant.details.flatMap((detail) =>
+  const lines = detailsInStock(variant).flatMap((detail) =>
     (detail.warehouses.length > 0 ? detail.warehouses : [null]).map((warehouse, index) => ({
       detail,
       warehouse,

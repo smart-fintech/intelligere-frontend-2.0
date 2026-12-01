@@ -98,7 +98,8 @@
  * POST, the same payload - but starts from one the company already has.
  * Step 1 opens with "Select Existing Product" (every product of the list
  * the page has already read - `products`); choosing one fills the form from
- * it (prefillProductForm, as an edit is filled) and locks its own fields
+ * it (prefillNewStock - as an edit is filled, but with no quantity: what is
+ * added is new stock, so how much is always typed) and locks its own fields
  * (LOCKED_FIELDS) - its name is how the backend finds the product the new
  * stock belongs to. Its HSN Code is chosen only when the HSN list has it
  * (checked once the shared list is in, however long that takes - no new
@@ -109,9 +110,11 @@
  *       "Select SKU Code" appears (the shared SkuSelector: the codes, each
  *       SKU's attributes in a tooltip) - beside Add SKU when the form has SKU
  *       Details, else beside the product. Choosing one fills everything that
- *       is that SKU's: its SKU fields, Quantity, Expiry Date, Unit Rate,
- *       warehouse lines, vendor and references - all of THAT SKU, and a field
- *       it has no value for is emptied rather than left with another's.
+ *       is that SKU's: its SKU fields, Expiry Date, Unit Rate, warehouse
+ *       lines (each with its quantity empty), vendor and references - all of
+ *       THAT SKU, and a field it has no value for is emptied rather than
+ *       left with another's. Quantity is never touched: empty until typed,
+ *       and kept once it has been.
  *   a product with one SKU and no code
  *       no SKU choice: that one SKU is the product, filled in at once.
  *
@@ -175,6 +178,7 @@ import { SkuSelector } from '@/Components/Common/SkuSelector'
 import { Modal } from '@/Components/Common/Modal'
 import { Stepper } from '@/Components/Common/Stepper'
 import { Button } from '@/Components/ui/button'
+import { isProductQuantityField } from '@/Constants/inventory'
 import { useSkuManagement } from '@/Hooks/useMasterDetails'
 import { toast } from '@/Library/toast'
 import { findHsn, loadHsnList } from '@/Services/Product/hsnService'
@@ -199,6 +203,7 @@ import {
   isReferenceInput,
   isSkuField,
   lockAllocations,
+  prefillNewStock,
   prefillProductForm,
   PRODUCT_INPUT,
   PRODUCT_GROUP,
@@ -393,9 +398,11 @@ export default function ProductFormModal({
      SKU fields, its Quantity / Expiry Date / Unit Rate, the vendor and
      references a SKU carries - and the product's own fields the product
      keeps on each SKU rather than on itself, its "Selling Rate" say (the
-     ones its row does not carry). Choosing a SKU sets every one of them. */
+     ones its row does not carry). Choosing a SKU sets every one of them -
+     but Quantity, which is the user's (prefillNewStock). */
   const productLevelFields = formSteps.flatMap((entry) => entry.groups.filter((group) => group.key !== PRODUCT_GROUP.SKU).flatMap((group) => group.fields))
   const skuDependentFields = productLevelFields.filter((field) => {
+    if (isProductQuantityField(productFieldName(field))) return false
     const kind = productInputKind(field)
     return (
       isDetailField(field) ||
@@ -424,7 +431,7 @@ export default function ProductFormModal({
     // No SKU chosen yet: a field kept on each SKU ("Selling Rate") is filled
     // when all its SKUs have the same of it - and once a SKU is chosen, from that one.
     const source = productEditSource(product, only)
-    const filled = prefillProductForm(formSteps, only ? source : { ...source, variant: sharedSkuValues(product) })
+    const filled = prefillNewStock(formSteps, only ? source : { ...source, variant: sharedSkuValues(product) })
 
     skuSetCount.current += 1
     setValues(filled.values)
@@ -451,13 +458,16 @@ export default function ProductFormModal({
     const variant = existingSkus[Number(index)]
     if (!existingProduct || !variant) return
 
-    const filled = prefillProductForm(formSteps, productEditSource(existingProduct, variant))
+    const filled = prefillNewStock(formSteps, productEditSource(existingProduct, variant))
+    const skuLines = numberLines(filled.skuLines)
+    /** The Quantity typed into an entry, if any - choosing a SKU leaves it as it is. */
+    const typedQuantity = (entered) => Object.fromEntries(Object.entries(entered).filter(([name]) => isProductQuantityField(name)))
 
-    // With SKU Details: the first entry is this SKU's, whole. Entries added
-    // after it are the user's own and stay.
+    // With SKU Details: the first entry is this SKU's, all but its Quantity.
+    // Entries added after it are the user's own and stay.
     setSkuSets((previous) =>
       previous.map((set, place) =>
-        place === 0 ? { id: set.id, values: filled.skuValues, allocations: numberLines(filled.skuLines) } : set,
+        place === 0 ? { id: set.id, values: { ...filled.skuValues, ...typedQuantity(set.values) }, allocations: skuLines } : set,
       ),
     )
     // Without: the SKU's fields among the product's - this SKU's value, or

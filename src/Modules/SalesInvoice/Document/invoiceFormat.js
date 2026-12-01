@@ -16,7 +16,7 @@
  * so a value can be bold inside a line without the template building strings.
  */
 
-import { toDocumentDate } from '@/Services/Invoice/salesInvoiceService'
+import { toDocumentDate, toReferenceDate } from '@/Services/Invoice/salesInvoiceService'
 
 /* ------------------------------------------------------------------ */
 /* Values                                                             */
@@ -200,6 +200,9 @@ const twoUpRows = (cells) => {
   return rows
 }
 
+/** What comes before the Note - and before the rest of it, on a sheet it goes on (invoicePagination). */
+export const noteLabel = (continued = false) => (continued ? 'Note (continued) : ' : 'Note : ')
+
 /**
  * Whether the sheet prints a Document Details field (its form key) - not one
  * hidden now (invoice.hiddenFields: E-Way Bill unticked on Sales Invoice /
@@ -219,7 +222,7 @@ export const headerMetaRows = (invoice) =>
       { label: 'Invoice No', value: invoice.linkedInvoiceNo, field: 'challanInvoiceNo' },
       { label: 'Invoice Date', value: formatSheetDate(invoice.linkedInvoiceDate), field: 'challanInvoiceDate' },
       { label: 'Reference No', value: invoice.referenceNo, field: 'referenceNo' },
-      { label: 'Reference Date', value: formatSheetDate(invoice.referenceDate), field: 'referenceDate' },
+      { label: 'Reference Date', value: toReferenceDate(invoice.referenceDate), field: 'referenceDate' },
       { label: 'PO No', value: invoice.poNo, field: 'poNo' },
       { label: 'PO Date', value: formatSheetDate(invoice.poDate), field: 'poDate' },
       { label: 'Delivery Note', value: invoice.deliveryNote, field: 'deliveryNote' },
@@ -228,6 +231,7 @@ export const headerMetaRows = (invoice) =>
       { label: 'Dispatch Through', value: invoice.dispatchThrough, field: 'transporter' },
       { label: 'Mode/Terms of Payment', value: invoice.paymentTerms, field: 'termsOfPayment' },
       { label: 'Freight Terms of Payment', value: invoice.freightTerms, field: 'freightTerms' },
+      { label: 'Delivery Days', value: invoice.deliveryDays, field: 'deliveryDays' },
       { label: 'BL / LR-RR No', value: invoice.lrNo, field: 'lrNo' },
       { label: 'LR-RR Date', value: formatSheetDate(invoice.lrDate), field: 'lrDate' },
     ]),
@@ -280,7 +284,7 @@ export const challanMetaRows = (model) => {
     { label: 'Invoice No.', value: challan.invoiceNo },
     { label: 'Invoice Date', value: formatSheetDate(challan.invoiceDate) },
     { label: 'Reference No./PO No.', value: invoice.referenceNo },
-    { label: 'Reference Date./PO Date.', value: formatSheetDate(invoice.referenceDate) },
+    { label: 'Reference Date./PO Date.', value: toReferenceDate(invoice.referenceDate) },
     { label: 'Reason For Transport', value: invoice.transportReason },
     { label: 'Freight Terms of Payment', value: invoice.freightTerms },
     { label: 'Dispatched Through', value: invoice.dispatchThrough },

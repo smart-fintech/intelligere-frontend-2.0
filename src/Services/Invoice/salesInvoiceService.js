@@ -61,7 +61,7 @@ import { MULTIPART, fileUrlOf, sharedRequest, text } from '@/Services/Global/api
 import { api } from '@/Services/Global/apiService'
 import { getLedgerId, getLedgerSac, updateLedger } from '@/Services/Ledger/ledgerService'
 import { changesProducts } from '@/Services/Product/productCache'
-import { toInputDate } from '@/Utils/date'
+import { isDateText, toInputDate } from '@/Utils/date'
 import { gstChargesBySlab } from '@/Utils/gstLedgers'
 
 const BUSINESS_DOCUMENT_URL = 'invoice/business-documents/'
@@ -102,6 +102,13 @@ export const toDocumentDate = (value) => {
   const [year, month, day] = iso.split('-')
   return `${day}/${month}/${year}`
 }
+
+/**
+ * The Reference Date, saved and printed alike: one date as toDocumentDate
+ * writes it; several (isDateText - a Challan of several Sales Orders) exactly
+ * as the form shows them, "13-11-2026, 25-12-2026".
+ */
+export const toReferenceDate = (value) => (isDateText(value) ? text(value) : toDocumentDate(value))
 
 /** Paise as rupees, a number to two places. */
 const rupees = (paise) => Math.round(paise || 0) / 100
@@ -201,7 +208,7 @@ export const buildBusinessDocumentPayload = (request) => {
   const [first, second, third] = document.autoIncrement ? document.invoiceNoParts.map(text) : ['', '', '']
 
   // A CHALLAN carries goods, not money: its lines without rates, amounts or
-  // taxes, no other_details and no gst_charges, totals of 0. Everything else
+  // taxes (but see pricedLine, below), no other_details and no gst_charges, totals of 0. Everything else
   // is the document as any other type sends it. Which types are challans,
   // name an invoice, or have a Challan Type is the screen's to say (`rules`,
   // from the type's profile) - Sales Invoice's own types when it does not.
@@ -212,7 +219,9 @@ export const buildBusinessDocumentPayload = (request) => {
   // A goods-only type whose lines are still saved priced (Inbound Challan - its profile's
   // pricedLines): each line as a Purchase Invoice's - Selling Rate, discount, product_amount and
   // its GST - from the values the line holds; its totals, other_details and gst_charges stay a challan's.
-  const pricedLines = challan && Boolean(rules.pricedLines)
+  // A Challan's (pricedOrderLines): only a line whose Sales Order gave it a rate, or one saved with its
+  // prices (Edit's savedPrices) - any other is sent without prices, never at the product list's.
+  const pricedLine = (line) => Boolean(rules.pricedLines || (rules.pricedOrderLines && (line.order?.priced || line.savedPrices)))
 
   const masterDetails = {
     document_no: request.invoiceNo,
@@ -224,7 +233,7 @@ export const buildBusinessDocumentPayload = (request) => {
     supply_type: text(document.supplyType),
     terms_of_payment: text(document.termsOfPayment),
     reference_no: text(document.referenceNo),
-    reference_date: toDocumentDate(document.referenceDate),
+    reference_date: toReferenceDate(document.referenceDate),
     po_no: text(document.poNo),
     po_date: toDocumentDate(document.poDate),
     delivery_note: text(document.deliveryNote),
@@ -245,6 +254,8 @@ export const buildBusinessDocumentPayload = (request) => {
     // challan screens gave it (challan_type).
     ...(namesInvoice ? { invoice_no: text(document.challanInvoiceNo), invoice_date: toDocumentDate(document.challanInvoiceDate) } : null),
     ...(hasChallanType ? { challan_type: text(document.challanType) } : null),
+    // Outbound Purchase Order's Delivery Days, as typed.
+    ...(rules.deliveryDays ? { delivery_days: text(document.deliveryDays) } : null),
     // A buyer / supplier from another country: its currency and what one unit of it is worth in the
     // company's (Procurement's names - Modules/SalesInvoice/documentCurrency). Never for a domestic one.
     ...(request.currency ? { currency: request.currency.currency, conversion_rate: request.currency.conversion_rate } : null),
@@ -263,7 +274,7 @@ export const buildBusinessDocumentPayload = (request) => {
   // (its rates null), its tax amounts are the 0 worked out (invoiceFigures).
   const noSlab = Boolean(figures.lut)
   const productData = request.lines.map((line) => {
-    if (challan && !pricedLines) {
+    if (challan && !pricedLine(line)) {
       return {
         'Product Name': line.productName,
         Description: text(line.description),
@@ -288,7 +299,7 @@ export const buildBusinessDocumentPayload = (request) => {
       product_amount: rupees(line.figures.taxablePaise).toFixed(2),
     }
     // A priced challan line whose product has no GST slab sends none (rates null), never a made-up 0.
-    const slabless = pricedLines && !text(line.gstRate)
+    const slabless = challan && !text(line.gstRate)
     const taxes = taxFields(line.figures, interState, (rate) => rateString(!noSlab && !slabless, rate))
     if (line.service) return { ...common, ...taxes, 'Selling Rate': text(line.rate), ...orderFields(line), ...savedLine(line) }
     return {
@@ -748,7 +759,8 @@ export const getUniqueProducts = async ({ companyId, ledgerId, documentType }) =
  *   lineVariantOf(product, line)   the SKU a line chose
  *   partyLedgerId            the ledger saved as buyer_id - the buyer's on a
  *                            sale (the default), the supplier's on a purchase
- *   rules                    { goodsOnly, pricedLines, invoiceRef, challanType } - from the
+ *   rules                    { goodsOnly, pricedLines, pricedOrderLines, invoiceRef,
+ *                            challanType, deliveryDays } - from the
  *                            type's profile (buildBusinessDocumentPayload)
  *   chargeLedgerSac          each Other Charges row carries its own ledger's
  *                            SAC (`ledgerSac`, saved as ledger_sac) - Sales Invoice

@@ -9,6 +9,7 @@ import {
   hasConsignee,
   hasDispatch,
   headerMetaRows,
+  noteLabel,
   printsField,
   partyLines,
   plainLines,
@@ -16,7 +17,7 @@ import {
   taxAmountInWords,
   transportRows,
 } from '@/Modules/SalesInvoice/Document/invoiceFormat'
-import { sheetParts } from '@/Modules/SalesInvoice/Document/invoicePagination'
+import { QR_SIZE, sheetParts } from '@/Modules/SalesInvoice/Document/invoicePagination'
 
 /**
  * THE INVOICE AS A VECTOR PDF - real text and real lines, drawn with
@@ -88,7 +89,7 @@ const s = StyleSheet.create({
   box: { borderWidth: 1, borderTopWidth: 0, borderColor: B, padding: 3 },
   bankCell: { flex: 1, padding: 3, borderRightWidth: 1, borderColor: B },
   payRow: { padding: 3, borderBottomWidth: 1, borderColor: B, minHeight: 16 },
-  payQr: { width: 78, borderLeftWidth: 1, borderColor: B, padding: 3, alignItems: 'center', justifyContent: 'center' },
+  payQr: { width: 120, borderLeftWidth: 1, borderColor: B, paddingVertical: 2.25, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' },
   hsnCell: { borderRightWidth: 1, borderColor: B, paddingVertical: 1, paddingHorizontal: 3, fontSize: 8.25 },
   genfoot: { textAlign: 'center', fontSize: 6.4, paddingTop: 4 },
   pageno: { textAlign: 'right', fontSize: 6.2, paddingTop: 2 },
@@ -258,6 +259,7 @@ function GoodsRowView({ row, minHeight, discount = false }) {
         <Cell style={s.cNo}>{row.sr}</Cell>
         <View style={[s.cell, ...descOf(discount)]}>
           <Text style={s.itemName}>{line.name}</Text>
+          {has(line.skuDetails) ? <Text style={s.itemDesc}>{line.skuDetails}</Text> : null}
           {has(line.description) ? <Text style={s.itemDesc}>{line.description}</Text> : null}
         </View>
         <Cell style={[s.cHsn, s.col12]}>{fitColumn(line.hsn, 'hsn', false)}</Cell>
@@ -473,64 +475,91 @@ function WordsView({ model }) {
   )
 }
 
-/** Tax in words, bank and note with the Payment QR beside them, then the declaration. */
-function PayDeclarationView({ model }) {
+/**
+ * Tax in words, bank and note with the Payment QR beside them. `layout` (paginate's
+ * payLayout) is the sheet's own: the rows' heights, the QR's size and, of a
+ * Note that goes on, the part printed here (1px = 0.75pt).
+ */
+function PaySummaryView({ model, layout }) {
   const { bank, invoice, other, totals } = model
   const value = [s.bold, { fontSize: 8.25 }]
   const showNote = has(other.note)
   // The last row of the left stack stretches to the foot of the block with no
   // rule of its own - the box's edge closes it, beside a taller Payment QR.
   const last = { borderBottomWidth: 0, flexGrow: 1 }
+  const showQr = Boolean(invoice.paymentQr) && printsField(invoice, 'paymentQr')
+  // A QR that could not be read is left out: its rows are as without one - only a Note that goes on keeps its place.
+  const pinned = showQr || layout?.note ? layout : null
+  const rowHeight = (index) => (pinned ? { minHeight: pinned.rows[index] * 0.75 } : null)
+  const qrSize = (layout?.qr ?? QR_SIZE) * 0.75
 
   return (
-    <View>
-      <View style={[s.box, { flexDirection: 'row', padding: 0 }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={[s.payRow, !bank && !showNote ? last : null]}>
-            Tax Amount (in words) : <Text style={s.bold}>{taxAmountInWords(totals.totalTax)}</Text>
-          </Text>
-          {bank ? (
-            <View style={[s.payRow, { flexDirection: 'row', padding: 0 }, !showNote ? last : null]}>
-              <Text style={s.bankCell}>
-                Bank Name : <Text style={value}>{bank.bankName}</Text>
-              </Text>
-              <Text style={s.bankCell}>
-                IFSC Code : <Text style={value}>{bank.ifsc}</Text>
-              </Text>
-              <Text style={[s.bankCell, { borderRightWidth: 0 }]}>
-                Account No. : <Text style={value}>{bank.accountNo}</Text>
-              </Text>
-            </View>
-          ) : null}
-          {showNote ? <Text style={[s.payRow, last]}>Note : {other.note}</Text> : null}
-        </View>
-        {invoice.paymentQr && printsField(invoice, 'paymentQr') ? (
-          <View style={s.payQr}>
-            <Text style={{ fontSize: 6.4, paddingBottom: 2 }}>Payment QR</Text>
-            <Image style={{ width: 56, height: 56 }} src={invoice.paymentQr} />
+    <View style={[s.box, { flexDirection: 'row', padding: 0 }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={[s.payRow, !bank && !showNote ? last : null, rowHeight(0)]}>
+          Tax Amount (in words) : <Text style={s.bold}>{taxAmountInWords(totals.totalTax)}</Text>
+        </Text>
+        {bank ? (
+          <View style={[s.payRow, { flexDirection: 'row', padding: 0 }, !showNote ? last : null, rowHeight(1)]}>
+            <Text style={s.bankCell}>
+              Bank Name : <Text style={value}>{bank.bankName}</Text>
+            </Text>
+            <Text style={s.bankCell}>
+              IFSC Code : <Text style={value}>{bank.ifsc}</Text>
+            </Text>
+            <Text style={[s.bankCell, { borderRightWidth: 0 }]}>
+              Account No. : <Text style={value}>{bank.accountNo}</Text>
+            </Text>
           </View>
         ) : null}
-      </View>
-      <View style={[s.box, { flexDirection: 'row', padding: 0 }]}>
-        <View style={[s.bold, { flex: 1, padding: 4, borderRightWidth: 1, borderColor: B, fontSize: 7.5 }]}>
-          <Text>Declaration :</Text>
-          <Text style={{ paddingTop: 5 }}>
-            We declare that this {(model.invoice.word || 'Invoice').toLowerCase()} shows the actual price of the goods
-            described and that all particulars are true and correct.
+        {showNote ? (
+          <Text style={[s.payRow, last, rowHeight(bank ? 2 : 1)]}>
+            {noteLabel()}
+            {layout?.note ?? other.note}
           </Text>
+        ) : null}
+      </View>
+      {showQr ? (
+        <View style={s.payQr}>
+          <Text style={{ fontSize: 6.4, paddingBottom: 2 }}>Payment QR</Text>
+          <Image style={{ width: qrSize, height: qrSize, objectFit: 'contain' }} src={invoice.paymentQr} />
         </View>
-        <View style={{ width: 180, padding: 4 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={{ fontSize: 6.4 }}>For</Text>
-            <Text style={{ fontSize: 6.4 }}>{model.seller.name}</Text>
-          </View>
-          {model.seller.signature ? (
-            <Image style={{ height: 22, marginTop: 2, alignSelf: 'flex-end' }} src={model.seller.signature} />
-          ) : (
-            <View style={{ height: 22 }} />
-          )}
-          <Text style={{ fontSize: 6.4, textAlign: 'right' }}>Authorised Signatory</Text>
+      ) : null}
+    </View>
+  )
+}
+
+/** The rest of a Note that goes on to this page, across it and down to what closes the page. */
+const NoteContinuedView = ({ note }) => (
+  <View style={[s.box, { padding: 0, flexGrow: 1 }]}>
+    <Text style={[s.payRow, { borderBottomWidth: 0 }]}>
+      {noteLabel(true)}
+      {note.text}
+    </Text>
+  </View>
+)
+
+function DeclarationView({ model }) {
+  return (
+    <View style={[s.box, { flexDirection: 'row', padding: 0 }]}>
+      <View style={[s.bold, { flex: 1, padding: 4, borderRightWidth: 1, borderColor: B, fontSize: 7.5 }]}>
+        <Text>Declaration :</Text>
+        <Text style={{ paddingTop: 5 }}>
+          We declare that this {(model.invoice.word || 'Invoice').toLowerCase()} shows the actual price of the goods
+          described and that all particulars are true and correct.
+        </Text>
+      </View>
+      <View style={{ width: 180, padding: 4 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={{ fontSize: 6.4 }}>For</Text>
+          <Text style={{ fontSize: 6.4 }}>{model.seller.name}</Text>
         </View>
+        {model.seller.signature ? (
+          <Image style={{ height: 22, marginTop: 2, alignSelf: 'flex-end' }} src={model.seller.signature} />
+        ) : (
+          <View style={{ height: 22 }} />
+        )}
+        <Text style={{ fontSize: 6.4, textAlign: 'right' }}>Authorised Signatory</Text>
       </View>
     </View>
   )
@@ -635,7 +664,9 @@ export default function InvoicePdfDocument({ model, pages, rowsByKey, rowPx = {}
           ) : null}
           {page.isLast ? <WordsView model={model} /> : null}
           {page.hsn ? <HsnView model={model} part={page.hsn} grow={!page.goods} /> : null}
-          {page.pay ? <PayDeclarationView model={model} /> : null}
+          {page.pay ? <PaySummaryView model={model} layout={page.payLayout} /> : null}
+          {page.note ? <NoteContinuedView note={page.note} /> : null}
+          {page.decl ? <DeclarationView model={model} /> : null}
           <Text style={s.genfoot}>This is a Computer Generated {model.invoice.word || 'Invoice'}</Text>
           {sheets.length > 1 ? (
             <Text style={s.pageno}>

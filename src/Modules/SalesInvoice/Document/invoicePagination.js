@@ -20,6 +20,13 @@
  * Every sheet has exactly one stretching element - the goods box, or on a
  * summary-only sheet the HSN/SAC table - so each sheet is exactly A4 and every
  * box closes with its bottom rule.
+ *
+ * TAX IN WORDS, BANK AND NOTE beside a Payment QR are rows of one height. A
+ * Note that needs more takes it from the other rows (payRowHeights) before the
+ * block grows; a long one also makes the QR smaller, when that saves a sheet.
+ * A Note no sheet can hold whole is broken at a word: it fills the sheet it
+ * starts on and goes on, full width, over as many as it needs (breakNote).
+ * The preview and the PDF both draw the heights worked out here.
  */
 
 /** A4 at 96 dpi, in CSS pixels - the size of one .inv-sheet. */
@@ -32,6 +39,14 @@ const PAGE_PADDING = 20
 const SAFETY_RESERVE = 8
 
 const USABLE = A4.height - PAGE_PADDING * 2 - SAFETY_RESERVE
+
+/** The Payment QR's size on the sheet (invoiceSheet.css) and the smallest it is drawn, 26 mm - still easy to scan. */
+export const QR_SIZE = 150
+const QR_SMALLEST = 100
+
+/** What a broken Note finds at least on its first sheet (three lines), and what is left free below it there. */
+const NOTE_START = 48
+const NOTE_SLACK = 8
 
 /** A goods row that is a product (its key is "prod-<id>") - every other row is a charge or a tax/total line. */
 const isProductRow = (row) => row.key.startsWith('prod-')
@@ -142,7 +157,9 @@ function withFillers(pages, rows, metrics, closing) {
  * sheets as they need. The last one also takes tax in words, bank, note and
  * the declaration, with at least one HSN/SAC row for company.
  */
-function continueSummary(rows, metrics) {
+function continueSummary(rows, measured) {
+  // Another sheet always follows the goods, so even a first one says "Page 1 of n".
+  const metrics = { ...measured, footSingle: measured.foot }
   const hsnRows = metrics.hsnRows
   const count = hsnRows.length
   const frame = Math.max(0, metrics.hsn - metrics.hsnHead - sum(hsnRows) - metrics.hsnTot)
@@ -190,12 +207,8 @@ function continueSummary(rows, metrics) {
   }
 }
 
-/**
- * @param rows     [{ key, h }] - the goods rows, measured
- * @param metrics  the measured block heights (useInvoiceLayout)
- * @returns [{ keys, goods, isLast, filler, hsn: { from, to, total, filler } | null, pay }]
- */
-export function paginate(rows, metrics) {
+/** Every row and the whole closing stack on as few sheets as they need - null when they cannot be. */
+function wholePages(rows, metrics) {
   const hsnCount = metrics.hsnRows.length
   const closing = closingHeight(metrics)
   const wholeSummary = (pages) =>
@@ -210,10 +223,122 @@ export function paginate(rows, metrics) {
   if (packed) return wholeSummary(packed)
 
   // The HSN/SAC summary is longer than one sheet can hold - continue it.
-  const continued = hsnCount ? continueSummary(rows, metrics) : null
-  if (continued) return continued
+  return hsnCount ? continueSummary(rows, metrics) : null
+}
 
-  // Not reachable for real input; a plain greedy fill keeps the output readable.
+/** The block's own rule, under its rows and the QR. */
+const payRule = (metrics) => metrics.pay - Math.max(sum(metrics.payRows), metrics.payQr)
+
+/**
+ * The rows' heights in `total` (never less than they need together): all the
+ * same - but one that needs more than its share keeps what it needs, and the
+ * others share the rest equally.
+ */
+const payRowHeights = (needed, total) => {
+  const heights = [...needed]
+  let open = needed.map((_, index) => index)
+  let rest = total
+  while (open.length > 0) {
+    const share = rest / open.length
+    const taller = open.filter((index) => needed[index] > share + 0.01)
+    if (taller.length === 0) {
+      open.forEach((index) => (heights[index] = share))
+      break
+    }
+    rest -= taller.reduce((used, index) => used + needed[index], 0)
+    open = open.filter((index) => !taller.includes(index))
+  }
+  return heights
+}
+
+/** Up to `most` px of the room a sheet's stretching element takes - what it gave up. */
+const takeFiller = (page, most) => {
+  const box = page.goods ? page : page.hsn
+  const taken = Math.max(0, Math.min(box?.filler ?? 0, most))
+  if (taken > 0) box.filler -= taken
+  return taken
+}
+
+/** The closing sheet's rows and QR drawn in `payHeight`, the sheet's spare room first given back to the QR. */
+function withPayLayout(pages, metrics, payHeight = metrics.pay) {
+  if (!(metrics.payQr > 0)) return pages
+  const page = pages[pages.length - 1]
+  const height = payHeight + takeFiller(page, metrics.pay - payHeight) - payRule(metrics)
+  const qr = Math.min(QR_SIZE, Math.round(height - (metrics.payQr - QR_SIZE)))
+  page.payLayout = { rows: payRowHeights(metrics.payRows, height), qr, note: null }
+  return pages
+}
+
+/**
+ * A Note that no sheet can hold with the rest of the closing stack. The stack
+ * goes as it would with a few lines of it; the Note fills the rest of that
+ * sheet, then whole sheets of its own, the last with the declaration - never
+ * the declaration alone. Null when there is none, or it cannot be broken.
+ */
+function breakNote(rows, metrics, note) {
+  if (!note) return null
+  const above = metrics.payRows.slice(0, -1)
+  const rule = payRule(metrics)
+  const start = Math.max(sum(above) + NOTE_START, metrics.payQr)
+  // More sheets follow, so even a first one says "Page 1 of n".
+  const pages = wholePages(rows, { ...metrics, footSingle: metrics.foot, pay: start + rule, decl: 0 })
+  if (!pages) return null
+
+  const first = pages[pages.length - 1]
+  const spare = (first.goods ? first.filler : (first.hsn?.filler ?? 0)) - NOTE_SLACK
+  const room = start - sum(above) + takeFiller(first, spare)
+  let part = note.fit(note.text, room, { beside: true })
+  if (part.length === note.text.length) part = note.fit(note.text, room / 2, { beside: true })
+  if (!part || part.length === note.text.length) return null
+  first.payLayout = { rows: [...above, room], qr: QR_SIZE, note: part }
+  first.decl = false
+
+  const sheet = USABLE - furniture(metrics, 2)
+  let rest = note.text.slice(part.length).trimStart()
+  while (rest) {
+    part = note.fit(rest, sheet - metrics.decl - rule)
+    const ends = part.length === rest.length
+    if (!ends) {
+      // The whole sheet - unless that would leave only the declaration for the next.
+      const filled = note.fit(rest, sheet - rule)
+      if (filled.length < rest.length) part = filled
+    }
+    if (!part) return null
+    const height = ends ? sheet - metrics.decl : sheet
+    pages.push({ keys: [], goods: false, isLast: false, filler: 0, hsn: null, pay: false, decl: ends, note: { text: part, height } })
+    rest = rest.slice(part.length).trimStart()
+  }
+  return pages
+}
+
+/**
+ * @param rows     [{ key, h }] - the goods rows, measured
+ * @param metrics  the measured block heights (useInvoiceLayout)
+ * @param note     { text, fit(text, room, { beside }) } - the Note, and its longest start that
+ *                 fits in `room` px (beside the QR, or at full width); null for none
+ * @returns [{ keys, goods, isLast, filler, hsn: { from, to, total, filler } | null, pay,
+ *             payLayout?: { rows: [px], qr: px, note: its first part | null },
+ *             note?: { text, height } (a sheet the Note goes on), decl? }]
+ */
+export function paginate(rows, metrics, note = null) {
+  const whole = wholePages(rows, metrics)
+
+  // A Note too long for its share of the QR's height: a smaller QR, if that saves a sheet.
+  const { payRows, payQr } = metrics
+  if (note && payQr > 0 && payRows[payRows.length - 1] > payQr / payRows.length) {
+    const pay = Math.max(sum(payRows), payQr - QR_SIZE + QR_SMALLEST) + payRule(metrics)
+    const pages = wholePages(rows, { ...metrics, pay })
+    if (pages && (!whole || pages.length < whole.length)) return withPayLayout(pages, metrics, pay)
+  }
+
+  if (whole) return withPayLayout(whole, metrics)
+  return breakNote(rows, metrics, note) ?? greedyPages(rows, metrics)
+}
+
+/** Not reachable for real input; a plain greedy fill keeps the output readable. */
+function greedyPages(rows, metrics) {
+  const hsnCount = metrics.hsnRows.length
+  const closing = closingHeight(metrics)
   const pages = []
   let keys = []
   let used = 0
@@ -228,12 +353,23 @@ export function paginate(rows, metrics) {
     used += row.h
   })
   pages.push(keys)
-  return wholeSummary(pages)
+  return withFillers(pages, rows, metrics, closing).map((page) => ({
+    ...page,
+    hsn: page.isLast && hsnCount ? { from: 0, to: hsnCount, total: true, filler: 0 } : null,
+    pay: page.isLast,
+  }))
 }
 
-/** What one sheet prints - its goods box, its part of the HSN/SAC summary, and whether it closes the document. */
+/**
+ * What one sheet prints - its goods box, its part of the HSN/SAC summary, tax
+ * in words / bank / Note (`pay`, drawn to `payLayout` when given), the rest of
+ * a broken Note (`note`), and the declaration (`decl`).
+ */
 export const sheetParts = (page) => ({
   goods: page.goods !== false,
   hsn: page.hsn ?? null,
   pay: Boolean(page.pay),
+  payLayout: page.payLayout ?? null,
+  note: page.note ?? null,
+  decl: page.decl ?? Boolean(page.pay),
 })

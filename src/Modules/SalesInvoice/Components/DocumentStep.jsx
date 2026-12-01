@@ -23,6 +23,7 @@ import {
   visibleDocumentFields,
 } from '@/Modules/SalesInvoice/salesInvoiceForm'
 import { paymentQrOfBank } from '@/Services/Invoice/salesInvoiceService'
+import { isDateText } from '@/Utils/date'
 
 /**
  * Step 3 - Document Details.
@@ -36,6 +37,9 @@ import { paymentQrOfBank } from '@/Services/Invoice/salesInvoiceService'
  * its Invoice No. / Date, Reference No. / PO No. (required), transport and
  * Challan Type; a Sales Order its references and payment terms; ...). A field
  * is the same field whichever type shows it - same state, same handler.
+ *
+ * Outbound Purchase Order also has With Discount here, beside Auto Increment
+ * (its profile's discountOnDocument) - the same box as on Products & Save.
  *
  *   banks           { list, options, status, error, retry } - bank_statement/
  *                   bankDetails/, read from the store (bankSlice); choosing
@@ -167,6 +171,8 @@ export default function DocumentStep({ invoice, banks, numbering, numberLocked, 
     })
   )
   const DATE_FIELDS = new Set(['referenceDate', 'poDate', 'deliveryNoteDate', 'lrDate', 'challanInvoiceDate'])
+  // A date input holds one date only: several Reference Dates (a Challan of several Sales Orders) are a text box.
+  if (isDateText(document.referenceDate)) DATE_FIELDS.delete('referenceDate')
   const upper = { inputClassName: 'uppercase', transform: (value) => value.toUpperCase() }
 
   /** One Document Details field by its form key, under the type's label. */
@@ -313,13 +319,24 @@ export default function DocumentStep({ invoice, banks, numbering, numberLocked, 
     <InvoiceCard
       title="Document Details"
       actions={
-        <CheckboxField
-          id="document-auto-increment"
-          label="Auto Increment"
-          checked={document.autoIncrement}
-          disabled={disabled || numberLocked || numbering.switching}
-          onCheckedChange={(on) => numbering.setAutoIncrement(on === true)}
-        />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {profile.discountOnDocument ? (
+            <CheckboxField
+              id="document-with-discount"
+              label="With Discount"
+              checked={form.withDiscount}
+              disabled={disabled}
+              onCheckedChange={(checked) => setField('withDiscount', checked)}
+            />
+          ) : null}
+          <CheckboxField
+            id="document-auto-increment"
+            label="Auto Increment"
+            checked={document.autoIncrement}
+            disabled={disabled || numberLocked || numbering.switching}
+            onCheckedChange={(on) => numbering.setAutoIncrement(on === true)}
+          />
+        </div>
       }
     >
       {/* The number is only ever filled in, never forced: while it is on its

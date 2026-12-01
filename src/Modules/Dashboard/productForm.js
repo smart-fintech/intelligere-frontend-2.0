@@ -835,6 +835,28 @@ export const prefillProductForm = (steps, saved) => {
   }
 }
 
+/**
+ * THE FORM, FILLED FOR NEW STOCK OF A SAVED PRODUCT (Add Existing Product):
+ * everything prefillProductForm gives except how much there is. What is
+ * being added is new stock, so neither the Quantity nor any warehouse
+ * line's quantity is taken from the stock already there - both are the
+ * user's to type. Where it is kept (warehouse, level, shelf, rack) is filled
+ * in as ever. An edit, and a purchase's booking, fill their own quantities.
+ */
+export const prefillNewStock = (steps, saved) => {
+  const filled = prefillProductForm(steps, saved)
+  const withoutQuantity = (values) =>
+    Object.fromEntries(Object.entries(values).filter(([name]) => !isProductQuantityField(name)))
+  const emptied = (lines) => lines.map((line) => ({ ...line, warehouse_quantity: '' }))
+
+  return {
+    values: withoutQuantity(filled.values),
+    skuValues: withoutQuantity(filled.skuValues),
+    skuLines: emptied(filled.skuLines),
+    lines: emptied(filled.lines),
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* References - raw materials and semi-finished goods                  */
 /* ------------------------------------------------------------------ */

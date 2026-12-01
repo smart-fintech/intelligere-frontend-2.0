@@ -23,6 +23,10 @@
  * and read again whenever the company changes. An older company's fields are
  * never handed out: until the answer for THIS company is in, `rows` is empty
  * and `status` is 'loading'.
+ *
+ * A screen that only CHANGES the fields - the Master Details form, whose
+ * first save is what creates them - uses useRefreshCustomFields instead: it
+ * reads the list again when told to, and never just for being on the page.
  */
 
 import { useEffect } from 'react'
@@ -31,6 +35,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { getEmail } from '@/Library/secureStorage'
 import { toast } from '@/Library/toast'
+import { selectActiveCompanyName } from '@/Store/Slices/companySlice'
 import {
   customFieldsKeyOf,
   fetchCustomFields,
@@ -58,6 +63,22 @@ const ask = (dispatch, store, request) =>
 
     toast.error(selectCustomFieldsError(store.getState()))
   })
+
+/**
+ * `refresh(companyName)`: the company's fields were changed by something
+ * other than their own tab, so they are read again, once, and every screen
+ * using them follows. Nothing is asked for a company the user has since
+ * left - its list is read afresh when they go back to it.
+ */
+export function useRefreshCustomFields() {
+  const dispatch = useDispatch()
+  const store = useStore()
+
+  return (companyName) => {
+    if (!companyName || companyName !== selectActiveCompanyName(store.getState())) return
+    ask(dispatch, store, { companyName, email: getEmail() || '', restart: true })
+  }
+}
 
 export default function useCustomFields() {
   const dispatch = useDispatch()

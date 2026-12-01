@@ -29,6 +29,10 @@
  *
  * The list itself is in the store (Hooks/useCustomFields), because the
  * Product form is built from the same fields.
+ *
+ * SEQUENCE FIELDS AND ADD CUSTOM FIELD ARE OFF unless this browser's
+ * localStorage turns them on (useCustomFieldActions) - both follow the flag
+ * within a second, without a reload. Edit and Refresh do not depend on it.
  */
 
 import { useMemo, useState } from 'react'
@@ -50,6 +54,7 @@ import { TableCell, TableRow } from '@/Components/ui/table'
 import { Tooltip } from '@/Components/ui/tooltip'
 import { customFieldTypeLabel, isCustomFieldHidden, isCustomFieldRequired } from '@/Constants/inventory'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
+import { useCustomFieldActions } from '@/Hooks/useCustomFieldActions'
 import useCustomFields from '@/Hooks/useCustomFields'
 import { useListView } from '@/Hooks/useListView'
 import { cn } from '@/Library/utils'
@@ -83,6 +88,8 @@ const optionsOf = (field) => (Array.isArray(field?.options) ? field.options : []
 export default function CustomFields() {
   const { activeCompanyName: companyName } = useActiveCompany()
   const companyStatus = useSelector(selectCompanyStatus)
+  // Off by default - see the note at the top.
+  const actionsEnabled = useCustomFieldActions()
 
   /* ---------------- The list ----------------
      Shared with the Product form, which is built from these same fields, so
@@ -113,7 +120,6 @@ export default function CustomFields() {
         field_order: field.field_order,
         options: optionsOf(field),
         options_count: optionsOf(field).length,
-        sku_no: field.sku_field ? field.sku_no : null,
         type_label: customFieldTypeLabel(field.field_type),
         // As the product form treats it: a mandatory field is required and shown, whatever was saved.
         required: isCustomFieldRequired(field),
@@ -157,7 +163,7 @@ export default function CustomFields() {
   const closeSequence = () => setSequence((previous) => ({ ...previous, open: false }))
 
   const addButton = (
-    <Button type="button" size="sm" icon={Plus} onClick={() => openDialog(null)} disabled={!companyName}>
+    <Button type="button" size="sm" icon={Plus} onClick={() => openDialog(null)} disabled={!actionsEnabled || !companyName}>
       Add Custom Field
     </Button>
   )
@@ -171,7 +177,7 @@ export default function CustomFields() {
         variant="default"
         icon={ArrowUpDown}
         onClick={openSequence}
-        disabled={!companyName || loading || current.rows.length < 2}
+        disabled={!actionsEnabled || !companyName || loading || current.rows.length < 2}
       >
         Sequence Fields
       </Button>
@@ -211,7 +217,9 @@ export default function CustomFields() {
     if (rows.length === 0) {
       return (
         <StateMessage icon={SlidersHorizontal} title="No Customised Fields" action={addButton}>
-          Create your first custom field to configure your inventory.
+          {actionsEnabled
+            ? 'Create your first custom field to configure your inventory.'
+            : 'This company has no customised fields yet.'}
         </StateMessage>
       )
     }
@@ -254,7 +262,7 @@ export default function CustomFields() {
                 <SortableHead view={view} field="options_count" width={120}>
                   Options
                 </SortableHead>
-                <SortableHead view={view} field="sku_no" width={120}>
+                <SortableHead view={view} field="sku_label" width={120}>
                   SKU Field
                 </SortableHead>
                 <SortableHead view={view} field="report_label" width={130}>
@@ -289,11 +297,7 @@ export default function CustomFields() {
                   <OptionsCount options={row.options} />
                 </TableCell>
                 <TableCell>
-                  {/* A SKU field also says where in the SKU it comes. */}
-                  <YesNo
-                    value={row.source.sku_field}
-                    yes={row.sku_no == null || row.sku_no === '' ? 'Yes' : `Yes · SKU ${row.sku_no}`}
-                  />
+                  <YesNo value={row.source.sku_field} />
                 </TableCell>
                 <TableCell>
                   <YesNo value={row.source.customizedReport} />

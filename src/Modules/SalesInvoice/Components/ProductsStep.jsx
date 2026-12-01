@@ -244,6 +244,8 @@ export default function ProductsStep({
       return
     }
     updateEntry(() => next, ['productKey', 'ledgerId', 'skuValue', 'hsn', 'quantity', 'rate', 'gstRate', 'discount'])
+    // Its discount counts only while With Discount is ticked - without it the line would be its full price.
+    if (profile.discount && !form.withDiscount && Number(next.discount) > 0) setField('withDiscount', true)
   }
 
   return (
@@ -288,7 +290,8 @@ export default function ProductsStep({
               />
             ) : null}
             {/* The products' own Disc. % only - never the Other Charges discount.
-                Only where the type takes discounts (not Challan, Sales / Purchase Order, Quotation). */}
+                Only where the type takes discounts (not Challan, Sales / Purchase Order, Quotation -
+                an Outbound Purchase Order does). */}
             {!profile.discount ? null : (
               <CheckboxField
                 id="with-discount"

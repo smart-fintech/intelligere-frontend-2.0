@@ -10,12 +10,15 @@
  *                                 product (or service ledger) is not in the lists
  *   orderReference(rows)          the one Reference No. the checked rows share - or ''
  *   orderReferenceDate(rows)      the one Reference Date they share, as a date input holds it - or ''
+ *   orderReferences(rows)         a Challan's: every checked order's Reference No. and Date, comma separated
  *
  * A line filled from an order keeps where it came from as its `order`
- * ({ documentNo, documentId, referenceNo, remainQty, key, itemKey }): Add
- * Product refuses more than remainQty, or a row already on the document
+ * ({ documentNo, documentId, referenceNo, remainQty, priced, key, itemKey }):
+ * Add Product refuses more than remainQty, or a row already on the document
  * (salesInvoiceForm - activeOrderOf), and the save writes its reference_no,
- * ref_doc_no and document_id on the line (salesInvoiceService).
+ * ref_doc_no and document_id on the line (salesInvoiceService) - and, on a
+ * Challan, its rate, discount, amount and GST when the order gave it a rate
+ * (`priced`).
  */
 
 import { DOCUMENT_TYPE_CHALLAN } from '@/Constants/salesInvoice'
@@ -26,6 +29,7 @@ import {
 } from '@/Constants/purchaseInvoice'
 import { inputDateOf, lineFromSavedProduct } from '@/Modules/SalesInvoice/documentPrefill'
 import { isServiceLine, textOf } from '@/Modules/SalesInvoice/salesInvoiceForm'
+import { formatDate } from '@/Utils/date'
 
 /**
  * PREFILL FROM - the user chooses where a document's products come from
@@ -106,6 +110,7 @@ export const entryFromOrderRow = (row, { ledgers, products }) => {
       documentId: row.documentId,
       referenceNo: row.referenceNo,
       remainQty: row.remainQty,
+      priced: textOf(row.raw['Selling Rate']) !== '',
       key: row.key,
       itemKey,
     },
@@ -131,4 +136,35 @@ export const orderReferenceDate = (rows) => {
   const dates = new Set(rows.map((row) => row.referenceDate).filter(Boolean))
   if (references.size > 1 || dates.size !== 1) return ''
   return inputDateOf([...dates][0])
+}
+
+/**
+ * A CHALLAN'S Reference No. and Date, from all the rows checked:
+ *
+ *   one order's reference (however many of its rows)   orderReference and
+ *                orderReferenceDate, as any document's
+ *   several      each once, in the table's order - "23, 232" and
+ *                "13-11-2026, 25-12-2026". A date is always in its number's
+ *                place: "--" for an order without one, '' when none has one.
+ *
+ * An order with no Reference No. adds nothing.
+ */
+export const orderReferences = (rows) => {
+  const named = rows.filter((row) => row.referenceNo)
+  const references = []
+  named.forEach(({ referenceNo, referenceDate }) => {
+    const known = references.find(
+      (entry) => entry.referenceNo === referenceNo && (!entry.referenceDate || !referenceDate || entry.referenceDate === referenceDate),
+    )
+    if (!known) references.push({ referenceNo, referenceDate })
+    else known.referenceDate = known.referenceDate || referenceDate
+  })
+  if (references.length < 2) {
+    const own = references.length === 1 ? named : rows
+    return { referenceNo: orderReference(own), referenceDate: orderReferenceDate(own) }
+  }
+  return {
+    referenceNo: references.map((entry) => entry.referenceNo).join(', '),
+    referenceDate: references.some((entry) => entry.referenceDate) ? references.map((entry) => formatDate(entry.referenceDate)).join(', ') : '',
+  }
 }

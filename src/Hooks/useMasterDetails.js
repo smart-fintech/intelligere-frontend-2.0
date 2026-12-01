@@ -31,7 +31,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { getEmail } from '@/Library/secureStorage'
 import { toast } from '@/Library/toast'
-import { isSkuManagementEnabled } from '@/Services/Inventory/inventoryService'
+import { isManufacturer, isSkuManagementEnabled } from '@/Services/Inventory/inventoryService'
 import {
   fetchMasterDetails,
   masterDetailsKeyOf,
@@ -70,6 +70,16 @@ export function useSkuManagement() {
   const masterDetails = useMasterDetails()
   if (masterDetails.status !== 'ready') return null
   return isSkuManagementEnabled(masterDetails.record)
+}
+
+/**
+ * Whether the active company is a Manufacturer (isManufacturer) - false while
+ * its Master Details are not known. The product lists show each product's
+ * Category for one. Shares useMasterDetails' one request.
+ */
+export function useIsManufacturer() {
+  const masterDetails = useMasterDetails()
+  return masterDetails.status === 'ready' && isManufacturer(masterDetails.record)
 }
 
 export default function useMasterDetails() {

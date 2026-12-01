@@ -7,6 +7,7 @@ import {
   hasConsignee,
   hasDispatch,
   headerMetaRows,
+  noteLabel,
   printsField,
   partyLines,
   plainLines,
@@ -233,6 +234,7 @@ function GoodsRow({ row, discount = false }) {
         <td className="c-no">{row.sr}</td>
         <td className="c-desc">
           <div className="inv-item-name">{line.name}</div>
+          {has(line.skuDetails) ? <div className="inv-item-desc">{line.skuDetails}</div> : null}
           {has(line.description) ? <div className="inv-item-desc">{line.description}</div> : null}
         </td>
         <td className="c-hsn">{line.hsn}</td>
@@ -424,17 +426,22 @@ function HsnBlock({ model, part }) {
   )
 }
 
-/** Tax in words, bank and note on the left; the Payment QR spanning them on the right. */
-function PaySummaryBlock({ model }) {
+/**
+ * Tax in words, bank and note on the left; the Payment QR spanning them on the
+ * right. `layout` (paginate's payLayout) is the rows' heights, the QR's size and,
+ * of a Note that goes on, the part printed here; without one, each as it comes.
+ */
+function PaySummaryBlock({ model, layout = null }) {
   const { invoice, bank, other, totals } = model
+  const rowStyle = (index) => (layout ? { flex: `0 0 ${layout.rows[index]}px` } : undefined)
   return (
     <div className="inv-pay">
       <div className="inv-pay-left">
-        <div className="inv-pay-row">
+        <div className="inv-pay-row" style={rowStyle(0)}>
           Tax Amount (in words) : <b>{taxAmountInWords(totals.totalTax)}</b>
         </div>
         {bank ? (
-          <div className="inv-pay-row inv-pay-bank">
+          <div className="inv-pay-row inv-pay-bank" style={rowStyle(1)}>
             <span>
               Bank Name : <b>{bank.bankName}</b>
             </span>
@@ -446,14 +453,33 @@ function PaySummaryBlock({ model }) {
             </span>
           </div>
         ) : null}
-        {has(other.note) ? <div className="inv-pay-row inv-pay-note">Note : {other.note}</div> : null}
+        {has(other.note) ? (
+          <div className="inv-pay-row inv-pay-note" style={rowStyle(bank ? 2 : 1)}>
+            {noteLabel()}
+            {layout?.note ?? other.note}
+          </div>
+        ) : null}
       </div>
       {invoice.paymentQr && printsField(invoice, 'paymentQr') ? (
         <div className="inv-pay-qr">
           <div className="inv-pay-qr-label">Payment QR</div>
-          <img src={invoice.paymentQr} alt="" />
+          <img src={invoice.paymentQr} alt="" style={layout ? { width: layout.qr, height: layout.qr } : undefined} />
         </div>
       ) : null}
+    </div>
+  )
+}
+
+/** The rest of a Note that goes on to this sheet, across it and down to what closes the sheet. */
+function NoteContinuedBlock({ note }) {
+  return (
+    <div className="inv-pay" style={{ height: note.height }}>
+      <div className="inv-pay-left">
+        <div className="inv-pay-row inv-pay-note">
+          {noteLabel(true)}
+          {note.text}
+        </div>
+      </div>
     </div>
   )
 }
@@ -522,12 +548,9 @@ export function InvoiceSheet({ model, page, pageNo, pageCount, rowsByKey }) {
       ) : null}
       {page.isLast ? <WordsBlock model={model} /> : null}
       {parts.hsn ? <HsnBlock model={model} part={parts.hsn} /> : null}
-      {parts.pay ? (
-        <>
-          <PaySummaryBlock model={model} />
-          <DeclarationBlock model={model} />
-        </>
-      ) : null}
+      {parts.pay ? <PaySummaryBlock model={model} layout={parts.payLayout} /> : null}
+      {parts.note ? <NoteContinuedBlock note={parts.note} /> : null}
+      {parts.decl ? <DeclarationBlock model={model} /> : null}
       <SheetFoot page={pageNo} total={pageCount} word={model.invoice.word} />
       <CancelledStamp model={model} />
     </div>
@@ -592,6 +615,8 @@ export function MeasureHost({ model, register }) {
         <div ref={register('pay')}>
           <PaySummaryBlock model={model} />
         </div>
+        {/* Where a long Note is set to find where it breaks (useInvoiceLayout) - always empty here. */}
+        <div ref={register('noteProbe')} className="inv-pay-row inv-pay-note" />
         <div ref={register('decl')}>
           <DeclarationBlock model={model} />
         </div>

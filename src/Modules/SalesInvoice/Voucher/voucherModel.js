@@ -710,7 +710,7 @@ const gstChargesAfter = (mapping) => {
  *                      each charge under the ledger now mapped, with its amount
  *   gst_charges        the whole object, when a GST ledger or amount changed -
  *                      slab-wise as the voucher sent it, each tax under its ledger
- *   product_details    [{ product_id, ...changed fields }] - only the lines that
+ *   product_data       [{ product_id, ...changed fields }] - only the lines that
  *                      changed, each named by its own product_id and carrying
  *                      only its changed fields, under product_data's own keys
  *                      ("Product Name", sku_code, sku_details, hsn_sac_code,
@@ -763,7 +763,7 @@ export const buildVoucherEditPayload = ({ voucher, before, after }) => {
     }
     productDetails.push({ product_id: row.product_id, ...changed })
   })
-  if (productDetails.length > 0) payload.product_details = productDetails
+  if (productDetails.length > 0) payload.product_data = productDetails
 
   return { payload: Object.keys(payload).length > 1 ? payload : null, missingIds }
 }

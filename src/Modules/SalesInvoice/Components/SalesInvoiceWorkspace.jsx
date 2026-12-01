@@ -10,6 +10,7 @@ import { Button } from '@/Components/ui/button'
 import { Card, CardContent } from '@/Components/ui/card'
 import {
   CHALLAN_COPIES,
+  DOCUMENT_TYPE_CHALLAN,
   DOCUMENT_TYPE_INVOICE,
   INVOICE_STEP,
   INVOICE_STEPS,
@@ -39,7 +40,7 @@ import useSalesInvoiceForm from '@/Modules/SalesInvoice/useSalesInvoiceForm'
 import { formFromSavedDocument, formPrefilledFrom } from '@/Modules/SalesInvoice/documentPrefill'
 import useDocumentPrefill from '@/Modules/SalesInvoice/useDocumentPrefill'
 import useOrderProducts from '@/Modules/SalesInvoice/useOrderProducts'
-import { orderReference, orderReferenceDate } from '@/Modules/SalesInvoice/orderProducts'
+import { orderReference, orderReferenceDate, orderReferences } from '@/Modules/SalesInvoice/orderProducts'
 import OrderProducts from '@/Modules/SalesInvoice/Components/OrderProducts'
 import InventoryBookingModal from '@/Modules/SalesInvoice/Components/InventoryBookingModal'
 import StockBookingModal from '@/Modules/SalesInvoice/Components/StockBookingModal'
@@ -104,7 +105,7 @@ import { getLedgerId } from '@/Services/Ledger/ledgerService'
 import { getCountries, getStates } from '@/Services/Global/locationService'
 import { fetchCompanies } from '@/Store/Slices/companySlice'
 import { selectIsIntelligereErp, selectIsTallyErp } from '@/Store/Slices/profileSlice'
-import { formatDate } from '@/Utils/date'
+import { formatDate, isDateText } from '@/Utils/date'
 import { missingGstLedgers, missingGstTypes, resolveGstLedgers } from '@/Utils/gstLedgers'
 
 /**
@@ -535,11 +536,11 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
   )
 
   /* ---- the live preview ---- */
-  // The company's saved logo / signature from their backend URL (nothing fetched); a picked file read from the disk.
+  // A saved logo / signature and the bank's payment QR from their own URL (nothing fetched); a picked file read from the disk.
   const logo = useFileDataUrl(form.seller.logo, { linked: true })
   const signature = useFileDataUrl(form.seller.signature, { linked: true })
   // A type with no bank or Payment QR field prints neither (applicable has them empty).
-  const paymentQr = useFileDataUrl(applicable.document.paymentQr)
+  const paymentQr = useFileDataUrl(applicable.document.paymentQr, { linked: true })
   const bank = banks.list.find((entry) => String(entry.id) === String(applicable.document.bankId)) ?? null
   // SKU codes are printed only for a company that manages SKUs.
   const showSku = useSkuManagement() === true
@@ -735,12 +736,16 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
     companyId,
     documentType: documentTypeValue,
     partyKey: ledgerParty.ledgerId,
-    // The ticked rows' one shared Reference No. / Date go into the document's; rows that differ leave them as they are.
+    // The ticked rows' one shared Reference No. / Date go into the document's; rows that differ leave them as
+    // they are - on a Challan, every order's go in (orderReferences).
     onCheckedChange: (rows) => {
-      const reference = orderReference(rows)
-      if (reference) setField('document.referenceNo', reference)
-      const referenceDate = orderReferenceDate(rows)
-      if (referenceDate) setField('document.referenceDate', referenceDate)
+      const { referenceNo, referenceDate } =
+        documentTypeValue === DOCUMENT_TYPE_CHALLAN
+          ? orderReferences(rows)
+          : { referenceNo: orderReference(rows), referenceDate: orderReferenceDate(rows) }
+      if (referenceNo) setField('document.referenceNo', referenceNo)
+      // Several orders' dates never stay beside other Reference Nos. than their own.
+      if (referenceDate || (referenceNo && isDateText(form.document.referenceDate))) setField('document.referenceDate', referenceDate)
     },
   })
   // A NEW Purchase Invoice / Inbound Challan books its stock after it is created - not one prefilled from an Inbound Challan (needsStockBooking).
@@ -884,6 +889,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
       countries: { countryNames: getCountries(countries.data), stateNamesOf: (country) => getStates(countries.data, country) },
       // A ship_to / dispatch_from saved empty is never "Same as ..." - only one that matches its party.
       sameAsWhenUnsaved: false,
+      editing: true,
     })
     invoice.load(loaded)
     setEditing({
@@ -1234,8 +1240,10 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
           rules: {
             goodsOnly: isChallanDoc,
             pricedLines: Boolean(profile.pricedLines),
+            pricedOrderLines: Boolean(profile.pricedOrderLines),
             invoiceRef: showsDocumentField(form, 'challanInvoiceNo'),
             challanType: showsDocumentField(form, 'challanType'),
+            deliveryDays: showsDocumentField(form, 'deliveryDays'),
           },
           chargeLedgerSac: Boolean(flow.chargeLedgerSac),
           currency: documentCurrency,
