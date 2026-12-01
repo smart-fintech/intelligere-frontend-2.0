@@ -6,6 +6,8 @@ import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, loadEnv } from 'vite'
 
+import { S3_DEV_PROXY_PATH, S3_FILES_ORIGIN } from './src/Config/s3DevProxy.js'
+
 /**
  * Development only: rebuilds the pre-bundled dependencies if they vanish while
  * the server is running.
@@ -89,6 +91,21 @@ export default defineConfig(({ mode }) => {
     /* -------------------------------------------------------------- */
     server: {
       proxy: {
+        /**
+         * FILES ON S3 - DEVELOPMENT ONLY.
+         *
+         * The bucket sends no CORS headers, so a page may not read its files,
+         * which is what saving one under its own name takes (saveFileFromUrl
+         * in Utils/fileDownload). A built site has no such proxy: there the
+         * bucket itself must allow the site's origin (a GET rule in its CORS
+         * settings). Once it does, this is no longer used here either.
+         */
+        [S3_DEV_PROXY_PATH]: {
+          target: S3_FILES_ORIGIN,
+          changeOrigin: true,
+          rewrite: (path) => path.slice(S3_DEV_PROXY_PATH.length),
+        },
+
         /**
          * THE GST LOOKUP - DEVELOPMENT ONLY.
          *

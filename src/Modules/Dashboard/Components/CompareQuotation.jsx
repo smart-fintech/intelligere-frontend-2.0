@@ -50,6 +50,7 @@ import { DataTable, PlainHead, TablePager } from '@/Components/Common/TableTools
 import { ViewSwitch } from '@/Components/Common/ViewSwitch'
 import { Button } from '@/Components/ui/button'
 import { TableCell, TableRow } from '@/Components/ui/table'
+import { VENDOR_RATING_MAX } from '@/Constants/inventory'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { useListView } from '@/Hooks/useListView'
 import useQuotationRequests from '@/Hooks/useQuotationRequests'
@@ -224,7 +225,7 @@ function VendorQuotation({ order, vendor, warehouseName, onQuote }) {
             {seller.rating > 0 ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-medium">
                 <Star className="size-3 fill-current" />
-                {seller.rating} / 10
+                {seller.rating} / {VENDOR_RATING_MAX}
               </span>
             ) : null}
             <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', hasQuote ? 'bg-brand-soft text-brand' : 'bg-muted text-muted-foreground')}>
@@ -317,7 +318,6 @@ function OrderVendors({ order, warehouseName, onQuote }) {
 
   return (
     <div className="animate-in space-y-2 px-3 py-3 duration-200 fade-in-0 slide-in-from-top-1" data-testid="quotation-request-vendors">
-      {console.info("object", order)}
       {order.vendors.map((vendor) => (
         <VendorQuotation key={vendor.key} order={order} vendor={vendor} warehouseName={warehouseName} onQuote={onQuote} />
       ))}

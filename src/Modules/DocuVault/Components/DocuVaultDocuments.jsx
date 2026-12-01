@@ -17,7 +17,7 @@ import DocumentUploadModal from '@/Modules/DocuVault/Components/DocumentUploadMo
 import { documentsKey, isStorageFull, readDocumentsReply, refreshDocuVault, sameEmail, showMb } from '@/Modules/DocuVault/docuVault'
 import { deleteDocument, getDocuVaultDocuments, markDocumentDownloaded } from '@/Services/DocuVault/docuVaultService'
 import { orDash } from '@/Utils/display'
-import { downloadFileFromUrl } from '@/Utils/fileDownload'
+import { saveFileFromUrl } from '@/Utils/fileDownload'
 
 /**
  * ONE USER'S DOCUMENTS - the same screen for the Owner looking at a sub user and
@@ -78,7 +78,8 @@ export default function DocuVaultDocuments({ companyName, email, title, storageS
     }
     setDownloading(document.id)
     try {
-      await downloadFileFromUrl(document.file_upload, document.document_name, { keepGivenName: true })
+      await saveFileFromUrl(document.file_upload, document.document_name)
+      toast.success(`Download started: ${orDash(document.document_name)}`)
       if (isNewToMe(document)) {
         await markDocumentDownloaded(document.id)
         refreshDocuVault(companyName, email)

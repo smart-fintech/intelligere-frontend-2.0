@@ -7,7 +7,6 @@
  *   changeQuoteRow(row, field, text)    one product cell typed, checked and totalled
  *   buildQuotationBody(...)             the form, as PUT inventory/updated_quotation/ takes it
  *   readQuotationComparison(reply)      inventory/compare_quotation/ -> Compare's vendors
- *   gstPercentOf(row)                   a quoted line's GST %
  *
  * ------------------------------------------------------------------
  * THE HISTORY (inventory/AllRequestSO/)
@@ -336,28 +335,36 @@ export const buildQuotationBody = ({ documentNo, vendorEmail, companyName, form 
 /* Compare Quotations (inventory/compare_quotation/)                  */
 /* ------------------------------------------------------------------ */
 
-/** A quoted line's GST % - its IGST rate, else CGST + SGST. */
-export const gstPercentOf = (row) =>
-  row?.IGst_rate !== null && row?.IGst_rate !== undefined && text(row.IGst_rate) !== ''
-    ? numberOf(row.IGst_rate)
-    : numberOf(row?.CGst_rate) + numberOf(row?.SGst_rate)
-
 /**
  * { "<vendor email>": { product: [{ ...the quoted line, past_quotation: [...] }],
  *   master_details: { quotation_no, quotation_date, delivery_time, vendor_name },
- *   vendor_details: { name, rating: { "Overall Rating" } ... } } }
- * -> [{ key, name, rating, master, products, raw }] - `raw` is what Raise a PO takes.
+ *   vendor_details: { name ... },
+ *   comparison: { rank, price, delivery_days, overall_rating, rating_max,
+ *                 is_suggested, badges: ["Lowest", ...] } } }
+ * -> [{ key, name, rank, price, deliveryDays, rating, ratingMax, isSuggested,
+ *       badges, master, products, raw }] - `raw` is what Raise a PO takes.
+ *
+ * READ, NEVER WORKED OUT: the backend ranks the vendors, totals their quotes
+ * and gives out the badges (`comparison`). They come in its order and stay in
+ * it. A price or rating of 0, or days or a scale of null, is one not given.
  */
 export const readQuotationComparison = (reply) =>
   Object.entries(isObject(reply) ? reply : {})
     .filter(([, entry]) => isObject(entry))
-    .map(([key, entry]) => {
+    .map(([key, entry], place) => {
       const master = isObject(entry.master_details) ? entry.master_details : {}
       const vendor = isObject(entry.vendor_details) ? entry.vendor_details : {}
+      const comparison = isObject(entry.comparison) ? entry.comparison : {}
       return {
         key,
         name: text(master.vendor_name) || text(vendor.name) || key,
-        rating: numberOf(vendor.rating?.['Overall Rating']),
+        rank: comparison.rank ?? place + 1,
+        price: numberOf(comparison.price),
+        deliveryDays: comparison.delivery_days ?? null,
+        rating: numberOf(comparison.overall_rating),
+        ratingMax: numberOf(comparison.rating_max) || null,
+        isSuggested: Boolean(comparison.is_suggested),
+        badges: listOf(comparison.badges).map(text).filter(Boolean),
         master,
         products: listOf(entry.product)
           .filter(isObject)
