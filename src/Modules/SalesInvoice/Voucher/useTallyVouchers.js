@@ -7,6 +7,10 @@
  *   groups    the vouchers by document type (voucherGroupsOf) - {} until in
  *   error     the message when they could not be loaded
  *   reload()  asks again now - the Refresh button
+ *   updateVoucher(documentId, update)   one voucher of the answer changed in
+ *             place, as an edit saved it: update(row) -> row. Nothing is asked,
+ *             unless a read is on its way - it may have left before the save,
+ *             so a newer one replaces it
  *
  * ONE ANSWER PER COMPANY, FOR EVERY SCREEN - kept in the shared cache
  * (Library/queryCache) under [TALLY_VOUCHERS, companyId], so Sales Invoice
@@ -21,11 +25,11 @@
  * 'loading' with no rows.
  */
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 
 import { QUERY } from '@/Constants/queryKeys'
-import { fetchQuery, useQuery } from '@/Library/queryCache'
-import { getTallyVouchers, voucherGroupsOf } from '@/Services/Invoice/tallyVoucherService'
+import { fetchQuery, updateQueryData, useQuery } from '@/Library/queryCache'
+import { getTallyVouchers, replaceVoucherIn, voucherGroupsOf } from '@/Services/Invoice/tallyVoucherService'
 
 const NONE = Object.freeze({})
 
@@ -43,6 +47,15 @@ export default function useTallyVouchers(companyId, enabled = true, selection = 
     if (!active || !selection) return
     fetchQuery([QUERY.TALLY_VOUCHERS, companyId], () => getTallyVouchers(companyId)).catch(() => {})
   }, [active, companyId, selection])
+  // As it is when a save comes back, not when Save was pressed.
+  const statusNow = useRef(query.status)
+  useEffect(() => {
+    statusNow.current = query.status
+  }, [query.status])
+  const updateVoucher = (documentId, update) => {
+    updateQueryData([QUERY.TALLY_VOUCHERS, companyId], (reply) => replaceVoucherIn(reply, documentId, update))
+    if (statusNow.current === 'loading') query.reload()
+  }
   const groups = useMemo(() => (query.data === undefined ? NONE : voucherGroupsOf(query.data)), [query.data])
 
   return {
@@ -50,5 +63,6 @@ export default function useTallyVouchers(companyId, enabled = true, selection = 
     groups,
     error: query.status === 'failed' ? query.error : null,
     reload: query.reload,
+    updateVoucher,
   }
 }

@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { RetryButton } from '@/Components/Common/DataList'
 import { SelectField } from '@/Components/Common/FormFields'
 import { findDocumentType } from '@/Constants/salesInvoice'
-import { InvoiceCard, InvoiceGrid } from '@/Modules/SalesInvoice/Components/InvoiceGrid'
+import { FULL_FIELD, InvoiceCard, InvoiceGrid } from '@/Modules/SalesInvoice/Components/InvoiceGrid'
 
 /** Prefill From's "nothing" entry - Radix forbids "". */
 const NO_SOURCE = '__none__'
@@ -27,13 +27,15 @@ const labelOf = (type) => findDocumentType(type)?.label ?? type
  *                   takes (Purchase Invoice: Inbound Challan; Inbound Challan:
  *                   Outbound Purchase Order); the documents themselves are
  *                   chosen on Step 3 (OrderProducts)
+ *   fullWidth       Document Type takes the whole row - for a user who never
+ *                   has Prefill From beside it (`prefill`, `orderSource` null)
  *
  * A type the company's plan does not include is listed but cannot be
  * chosen, and choosing it any other way is refused here too - in Document Type
  * and in Prefill From alike (the same `enabled` of documentTypes): a source
  * type outside the plan is listed "(not in plan)", disabled, never chosen.
  */
-export default function DocumentTypeCard({ invoice, documentTypes, locked, disabled, prefill = null, orderSource = null }) {
+export default function DocumentTypeCard({ invoice, documentTypes, locked, disabled, prefill = null, orderSource = null, fullWidth = false }) {
   const { form, errors, setField } = invoice
   const offersPrefill = Boolean(prefill) && prefill.sources.length > 0 && !locked
   const offersOrderSource = Boolean(orderSource) && orderSource.choices.length > 0 && !locked
@@ -50,6 +52,7 @@ export default function DocumentTypeCard({ invoice, documentTypes, locked, disab
         <SelectField
           id="document-type"
           label="Document Type"
+          className={fullWidth ? FULL_FIELD : undefined}
           required
           placeholder="Select Document Type"
           options={documentTypes.map((type) => ({

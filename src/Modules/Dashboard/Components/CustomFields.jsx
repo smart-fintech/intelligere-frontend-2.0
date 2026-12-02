@@ -31,8 +31,10 @@
  * Product form is built from the same fields.
  *
  * SEQUENCE FIELDS AND ADD CUSTOM FIELD ARE OFF unless this browser's
- * localStorage turns them on (useCustomFieldActions) - both follow the flag
- * within a second, without a reload. Edit and Refresh do not depend on it.
+ * localStorage turns them on (`custom_field` = "true" - useCustomFieldActions).
+ * Both follow it within a second, without a reload: their buttons, and their
+ * dialogs, which close if it is turned off. Edit and Refresh do not depend
+ * on it.
  */
 
 import { useMemo, useState } from 'react'
@@ -161,6 +163,12 @@ export default function CustomFields() {
 
   const openSequence = () => setSequence((previous) => ({ open: true, session: previous.session + 1 }))
   const closeSequence = () => setSequence((previous) => ({ ...previous, open: false }))
+
+  /* Turned off, neither dialog can be open - not only its button disabled.
+     The flag is read again on every render, so this also stops one being
+     opened just after it changed. Edit (a dialog with a field) is left alone. */
+  if (!actionsEnabled && dialog.open && dialog.field === null) closeDialog()
+  if (!actionsEnabled && sequence.open) closeSequence()
 
   const addButton = (
     <Button type="button" size="sm" icon={Plus} onClick={() => openDialog(null)} disabled={!actionsEnabled || !companyName}>

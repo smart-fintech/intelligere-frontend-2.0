@@ -9,8 +9,10 @@ import { ROUTES } from '@/Constants/routes'
 import { DOCUMENT_TYPE_INVOICE } from '@/Constants/salesInvoice'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import SalesInvoiceScreen from '@/Modules/SalesInvoice/Components/SalesInvoiceScreen'
+import { isAccountingProfessionalType } from '@/Services/Auth/accessService'
 import { hasSalesInvoiceModule } from '@/Services/Invoice/salesInvoiceService'
 import { fetchCompanies, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
+import { selectUserType } from '@/Store/Slices/profileSlice'
 
 /**
  * /modules/Sales Invoice - the Sales Invoice module.
@@ -30,6 +32,8 @@ import { fetchCompanies, selectCompanyError, selectCompanyStatus } from '@/Store
 
 /** Voucher's options: the usual vouchers, and AI Voucher - invoice files read by the AI as Sales Invoices. */
 const SALES_VOUCHERS = Object.freeze({ aiVoucher: DOCUMENT_TYPE_INVOICE })
+/** An Accounting Professional's: the Sales Invoice vouchers alone, so no choice of type is shown. */
+const PROFESSIONAL_SALES_VOUCHERS = Object.freeze({ ...SALES_VOUCHERS, types: Object.freeze([DOCUMENT_TYPE_INVOICE]) })
 
 function Frame({ children }) {
   return (
@@ -47,6 +51,7 @@ export default function SalesInvoicePage() {
   const { activeCompany, activeCompanyId } = useActiveCompany()
   const status = useSelector(selectCompanyStatus)
   const error = useSelector(selectCompanyError)
+  const vouchers = isAccountingProfessionalType(useSelector(selectUserType)) ? PROFESSIONAL_SALES_VOUCHERS : SALES_VOUCHERS
 
   // A reload of the company list (the header's Refresh) keeps the screen - and
   // the invoice being typed - as long as the company is still there.
@@ -102,5 +107,5 @@ export default function SalesInvoicePage() {
     )
   }
 
-  return <SalesInvoiceScreen key={activeCompanyId} company={activeCompany} vouchers={SALES_VOUCHERS} />
+  return <SalesInvoiceScreen key={activeCompanyId} company={activeCompany} vouchers={vouchers} />
 }

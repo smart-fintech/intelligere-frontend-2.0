@@ -57,7 +57,9 @@ import useProcurement from '@/Modules/SalesInvoice/useProcurement'
 import useTallyLedgerAlter from '@/Modules/SalesInvoice/useTallyLedgerAlter'
 import { isTallyConnectedFor } from '@/Services/Tally/tallyConnectionService'
 import useInventoryAccess from '@/Hooks/useInventoryAccess'
+import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import { useSkuManagement } from '@/Hooks/useMasterDetails'
+import { isAccountingProfessionalType } from '@/Services/Auth/accessService'
 import { buildPrefillFrom, getPrefillDocumentDetails, readPrefillFrom } from '@/Services/Invoice/documentPrefillService'
 import { downloadTextFile } from '@/Utils/fileDownload'
 import { bookInventory, getStockSummary } from '@/Services/Inventory/inventoryBookingService'
@@ -104,7 +106,7 @@ import { findBuyerCompany, getAllCompanies } from '@/Services/Invoice/invoiceSha
 import { getLedgerId } from '@/Services/Ledger/ledgerService'
 import { getCountries, getStates } from '@/Services/Global/locationService'
 import { fetchCompanies } from '@/Store/Slices/companySlice'
-import { selectIsIntelligereErp, selectIsTallyErp } from '@/Store/Slices/profileSlice'
+import { selectIsIntelligereErp, selectIsTallyErp, selectUserType } from '@/Store/Slices/profileSlice'
 import { formatDate, isDateText } from '@/Utils/date'
 import { missingGstLedgers, missingGstTypes, resolveGstLedgers } from '@/Utils/gstLedgers'
 
@@ -259,6 +261,8 @@ const STEP_OF_PARTY = { seller: INVOICE_STEP.SELLER, buyer: INVOICE_STEP.BUYER }
  * - only while that source is still one its type allows; otherwise {}. An
  * order source (ORDER PRODUCTS, below) is recorded the same way: its type,
  * and the document_id of each of its documents the lines were taken from.
+ * Never offered to an Accounting Professional on a sale (Document Type then has
+ * the row to itself) - nor before the user type is known.
  * Not offered while editing (an update keeps the record's own prefill_from)
  * or once the document is saved.
  *
@@ -626,10 +630,13 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
   // A prefillRequest waiting for the lists it is read against (see the note at the top).
   const [pendingRequest, setPendingRequest] = useState(null)
   const [seenPrefillRequest, setSeenPrefillRequest] = useState(null)
+  const professionalSale = isAccountingProfessionalType(useSelector(selectUserType)) && parties.company === 'seller'
+  const { known: userTypeKnown } = useModuleVisibility()
+  const offersPrefill = parties.company !== 'seller' || (userTypeKnown && !professionalSale)
   const prefill = useDocumentPrefill({
     companyId,
     documentType: documentTypeValue,
-    enabled: !saved && !editing && !pendingEdit,
+    enabled: offersPrefill && !saved && !editing && !pendingEdit,
     onDocument: (record, source) => setPendingPrefill({ record, source }),
     onClear: () => {
       setPendingPrefill(null)
@@ -1473,7 +1480,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
 
           {step.key === INVOICE_STEP.SELLER ? (
             <>
-              <DocumentTypeCard {...stepProps} documentTypes={documentTypes} locked={Boolean(saved) || Boolean(editing)} prefill={prefill} orderSource={orders} />
+              <DocumentTypeCard {...stepProps} documentTypes={documentTypes} locked={Boolean(saved) || Boolean(editing)} prefill={offersPrefill ? prefill : null} orderSource={offersPrefill ? orders : null} fullWidth={professionalSale} />
               <SellerDetails {...stepProps} ledgers={ledgers} countries={countries} onSettingChange={changeSetting} />
             </>
           ) : null}

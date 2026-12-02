@@ -18,7 +18,6 @@ import AES from 'crypto-js/aes'
 import Utf8 from 'crypto-js/enc-utf8'
 
 import { ENV } from '@/Config/env'
-import { THEME_STORAGE_KEY } from '@/Library/theme'
 
 /**
  * Names of everything the app keeps in localStorage.
@@ -53,6 +52,13 @@ export const STORAGE_KEYS = {
   UUID: 'uuid',
   ROLE: 'role',
 }
+
+/**
+ * "true" lets Sequence Fields and Add Custom Field be used - one key for both
+ * (see Hooks/useCustomFieldActions). It is changed by hand in DevTools, so it
+ * is kept in plain text, never scrambled, and is not in STORAGE_KEYS.
+ */
+export const CUSTOM_FIELD_KEY = 'custom_field'
 
 /**
  * Keys earlier builds wrote and nothing reads any more. They are deleted once
@@ -160,17 +166,28 @@ export const removeItem = (key) => {
 }
 
 /**
- * Wipes everything - used on logout. The light / dark choice is the one
- * thing kept: it belongs to the browser, not the session (see Library/theme.js).
+ * Wipes everything in localStorage - used on logout. Nothing is kept: the
+ * light / dark choice (see Library/theme.js) and the custom field flag go too.
  */
 export const clearAll = () => {
   if (!canUseStorage()) return
   try {
-    const theme = window.localStorage.getItem(THEME_STORAGE_KEY)
     window.localStorage.clear()
-    if (theme) window.localStorage.setItem(THEME_STORAGE_KEY, theme)
   } catch (error) {
     console.error('[secureStorage] could not clear storage', error)
+  }
+}
+
+/**
+ * Sets the custom field flag to "false", whatever it was. Called at every
+ * sign-in (saveSession) and nowhere else, so a reload never changes it.
+ */
+export const resetCustomFieldFlag = () => {
+  if (!canUseStorage()) return
+  try {
+    window.localStorage.setItem(CUSTOM_FIELD_KEY, 'false')
+  } catch (error) {
+    console.error(`[secureStorage] could not save "${CUSTOM_FIELD_KEY}"`, error)
   }
 }
 
@@ -180,6 +197,13 @@ export const removeObsoleteKeys = () => OBSOLETE_KEYS.forEach(removeItem)
 /* ------------------------------------------------------------------ */
 /* Named helpers, so callers never repeat a key                       */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Whether there is a session to save something for. A reply still on its way
+ * at logout (in this tab or another) arrives after clearAll(); without this,
+ * setERP and setActiveCompanyId would put the previous user's values back.
+ */
+const hasSession = () => getItem(STORAGE_KEYS.ACCESS_TOKEN) !== null
 
 export const getEmail = () => getItem(STORAGE_KEYS.EMAIL)
 export const getTC = () => getItem(STORAGE_KEYS.TALLY_CATEGORY)
@@ -204,10 +228,10 @@ export const normaliseErp = (value) => {
 // and fetchProfile writes that same answer back here (setERP), so the two
 // never disagree.
 export const getERP = () => normaliseErp(getItem(STORAGE_KEYS.ERP))
-/** Saves the ERP, normalised. A value that is not an ERP is left out. */
+/** Saves the ERP, normalised. A value that is not an ERP is left out, as is any once signed out. */
 export const setERP = (value) => {
   const erp = normaliseErp(value)
-  if (erp) setItem(STORAGE_KEYS.ERP, erp)
+  if (erp && hasSession()) setItem(STORAGE_KEYS.ERP, erp)
 }
 export const isAdmin = () => getItem(STORAGE_KEYS.IS_ADMIN) === 'true'
 export const getUuid = () => getItem(STORAGE_KEYS.UUID)
@@ -238,11 +262,11 @@ export const getRole = () => getItem(STORAGE_KEYS.ROLE)
  * apart from one of those.
  */
 
-/** Saves the selected company's id. Pass null to forget it. */
+/** Saves the selected company's id. Pass null to forget it. Once signed out, nothing is saved. */
 export const setActiveCompanyId = (companyId) =>
   setItem(
     STORAGE_KEYS.ACTIVE_COMPANY_ID,
-    companyId === null || companyId === undefined ? null : { company_id: companyId },
+    companyId === null || companyId === undefined || !hasSession() ? null : { company_id: companyId },
   )
 
 /**

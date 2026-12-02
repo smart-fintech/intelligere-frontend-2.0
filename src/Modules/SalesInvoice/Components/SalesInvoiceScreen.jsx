@@ -3,12 +3,14 @@ import { useSelector } from 'react-redux'
 
 import { ListSkeleton } from '@/Components/Common/DataList'
 import { ViewSwitch } from '@/Components/Common/ViewSwitch'
+import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import ImsView from '@/Modules/PurchaseInvoice/Ims/ImsView'
 import SalesInvoiceWorkspace from '@/Modules/SalesInvoice/Components/SalesInvoiceWorkspace'
 import DocumentHistory from '@/Modules/SalesInvoice/History/DocumentHistory'
 import TallyVouchers from '@/Modules/SalesInvoice/Voucher/TallyVouchers'
 import VoucherModes from '@/Modules/SalesInvoice/Voucher/VoucherModes'
-import { selectIsTallyErp } from '@/Store/Slices/profileSlice'
+import { isMsmeType } from '@/Services/Auth/accessService'
+import { selectIsTallyErp, selectUserType } from '@/Store/Slices/profileSlice'
 
 /**
  * THE SALES INVOICE SCREEN - Create Document (the form and its preview) or
@@ -34,7 +36,9 @@ import { selectIsTallyErp } from '@/Store/Slices/profileSlice'
  *             Credit Note and Debit Note when not given; `sharedInvoices: true`
  *             adds Add Voucher (Purchase Invoice) and `aiVoucher` - the
  *             document_type the AI reads for - AI Voucher, beside View Voucher
- *             (VoucherModes)
+ *             (VoucherModes). An MSME never has AI Voucher: with no other way
+ *             to add one (Sales Invoice), its vouchers are shown with no choice.
+ *             The view waits until the user type is known
  *   prefillRequest   optional - a new document filled from elsewhere (Raise a
  *             PO): handed to the workspace (see its note), on Create Document
  *   ims       true - IMS beside Voucher: the GST portal's Invoice Management
@@ -67,7 +71,9 @@ export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', f
   const [historyRefresh, setHistoryRefresh] = useState(0)
   const { tally = true, ...historyOptions } = history
   const { sharedInvoices = false, aiVoucher = null, ...voucherOptions } = vouchers
-  const addModes = [...(sharedInvoices ? ['shared'] : []), ...(aiVoucher ? ['ai'] : [])]
+  const userType = useSelector(selectUserType)
+  const { known: userTypeKnown } = useModuleVisibility()
+  const addModes = [...(sharedInvoices ? ['shared'] : []), ...(aiVoucher && !isMsmeType(userType) ? ['ai'] : [])]
   // The screen usually appears the moment the company list arrives - inside
   // that request's handler, where a store update renders synchronously. The
   // heading shows then; the form and its preview (hundreds of elements) are
@@ -119,8 +125,12 @@ export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', f
 
       {voucherOpened ? (
         <div hidden={view !== 'voucher'}>
-          {addModes.length ? (
+          {!userTypeKnown ? (
+            <ListSkeleton rows={6} />
+          ) : addModes.length ? (
             <VoucherModes
+              // Another user type's ways to add one: none of the last one's stays open.
+              key={addModes.join()}
               company={company}
               parties={flow?.parties}
               options={voucherOptions}

@@ -56,7 +56,23 @@
  * ------------------------------------------------------------------
  * Both copy across only the values the source actually HAS. An empty one
  * leaves the field as it is, so choosing a ledger with no phone number does
- * not wipe the number already typed. Everything stays editable afterwards.
+ * not wipe the number already typed. Everything stays editable afterwards,
+ * but for what the next note locks.
+ *
+ * ------------------------------------------------------------------
+ * A VERIFIED VENDOR KEEPS ITS NAME AND EMAIL
+ * ------------------------------------------------------------------
+ * When the ACTIVE company's entry says the vendor is verified
+ * (isVendorVerified), Vendor Name and Email are read-only - the values can
+ * still be selected and copied - and are saved exactly as they were. Every
+ * other field follows its usual rules. With no status to read, nothing is
+ * locked.
+ *
+ * It goes by the vendor Save would CHANGE: the one being edited, or the found
+ * one set on an Add form - which is a PUT too, and would otherwise be a way
+ * round the lock. Its status is read from the company's list, where it is
+ * looked up by its identifier, since a search reply need not carry one; only
+ * a vendor the list does not have is judged by the reply itself.
  *
  * ------------------------------------------------------------------
  * THE RATINGS ARE STARS; THE OVERALL RATING IS THEIR AVERAGE
@@ -76,6 +92,8 @@
  *   open, onOpenChange   controlled by the list, the same as Modal
  *   vendor               the vendor being edited as the backend sent it, or
  *                        null to add one
+ *   vendors              the active company's vendors as last loaded - where
+ *                        the verification status is read from
  *   companyId            the active company - never typed
  *   ledgers              the company's ledgers, for the Ledger Name dropdown
  *   ledgersStatus        'idle' | 'loading' | 'succeeded' | 'failed'
@@ -112,6 +130,8 @@ import { cn } from '@/Library/utils'
 import { isValidGstNumber } from '@/Services/Gst/gstService'
 import {
   createVendor,
+  getVendorId,
+  isVendorVerified,
   searchVendor,
   updateVendor,
   vendorCompanyDetails,
@@ -142,6 +162,8 @@ const PHONE_PATTERN = /^\+?\d{10,14}$/
 
 const SEARCH_REQUIRED = 'Please enter GST No., PAN No., or Email.'
 const RATING_REQUIRED = 'Please rate every category.'
+/** Why Vendor Name and Email cannot be typed in - shown on hover. */
+const VERIFIED_LOCK = 'This vendor is verified, so its name and email cannot be changed.'
 
 /** A saved value as a form value - null becomes '', numbers become text. */
 const textOf = (value) => (value === null || value === undefined ? '' : String(value))
@@ -260,10 +282,21 @@ const placeOptions = (names, held) => {
   return !held || names.some((name) => sameName(name, held)) ? options : [{ value: held, label: held }, ...options]
 }
 
+/**
+ * A vendor as the list last loaded it, or as it was handed over when the list
+ * does not have it (or it has no identifier to look for).
+ */
+const latestOf = (vendor, vendors) => {
+  const id = getVendorId(vendor)
+  if (id === null) return vendor
+  return vendors.find((row) => String(getVendorId(row)) === String(id)) ?? vendor
+}
+
 export default function VendorFormModal({
   open,
   onOpenChange,
   vendor,
+  vendors,
   companyId,
   ledgers,
   ledgersStatus,
@@ -276,7 +309,9 @@ export default function VendorFormModal({
 
   /* ---------------- The vendor form ---------------- */
   const [initial] = useState(() => initialForm(vendor, companyId))
-  const [form, setForm] = useState(initial)
+  // What has been entered. Read `form` below, never this: a verified vendor's
+  // name and email are not taken from here.
+  const [entered, setForm] = useState(initial)
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
 
@@ -288,6 +323,22 @@ export default function VendorFormModal({
   const [searching, setSearching] = useState(false)
   const [searchResult, setSearchResult] = useState(null)
   const [selectedExisting, setSelectedExisting] = useState(null)
+
+  /* ---------------- The verified lock ----------------
+     Worked out on every render from the vendor Save would change and the
+     active company, so it follows a company switch, a reloaded list, and a
+     found vendor being set or removed. While it is on, the two values ARE the
+     saved ones: whatever was entered before it came on is neither shown nor
+     sent, and is back if it goes off. See the note at the top. */
+  const savedVendor = latestOf(editing ? vendor : selectedExisting, vendors)
+  const locked = isVendorVerified(savedVendor, companyId)
+  const form = locked
+    ? {
+        ...entered,
+        ledger_name: textOf(vendorCompanyDetails(savedVendor, companyId)?.ledger_name),
+        email: textOf(savedVendor.email),
+      }
+    : entered
 
   // One handler for every field; editing a field clears its error.
   const setField = (field, value) => {
@@ -515,7 +566,9 @@ export default function VendorFormModal({
   const validate = () => {
     const found = {}
 
-    if (!form.ledger_name) found.ledger_name = 'Please select a ledger'
+    // Not asked of a locked name or email (below): the user could not correct
+    // one, and would be kept from saving the fields that are still editable.
+    if (!locked && !form.ledger_name) found.ledger_name = 'Please select a ledger'
 
     if (!form.contact.trim()) found.contact = 'Contact number is required'
     else if (!PHONE_PATTERN.test(cleanPhone(form.contact))) found.contact = 'Enter a valid contact number'
@@ -525,8 +578,8 @@ export default function VendorFormModal({
     }
 
     const email = form.email.trim()
-    if (!email) found.email = 'Email is required'
-    else if (!EMAIL_PATTERN.test(email)) found.email = 'Enter a valid email address'
+    if (!locked && !email) found.email = 'Email is required'
+    else if (!locked && !EMAIL_PATTERN.test(email)) found.email = 'Enter a valid email address'
 
     // Optional, so each is checked for shape only when it has something in it.
     const gst = form.gst_no.trim()
@@ -779,27 +832,44 @@ export default function VendorFormModal({
           {/* Every ledger of this company, from the ledger list - labelled by
               name, valued by `ledger_obj_id`. Picking one fills in the contact
               details where the ledger has them. Searchable, because a company
-              can have a great many ledgers. */}
-          <SelectField
-            id="vendor_ledger_name"
-            label="Vendor Name"
-            required
-            icon={Building2}
-            // The saved name while it matches no ledger - see "Ledger Name"
-            // above. (A second `placeholder` here used to override this one,
-            // so such a vendor opened on an empty-looking box.)
-            placeholder={ledgerPlaceholder}
-            value={selectedLedger ? String(getLedgerId(selectedLedger)) : ''}
-            error={errors.ledger_name}
-            disabled={submitting || loadingLedgers || ledgers.length === 0}
-            searchable
-            searchPlaceholder="Search Vendor..."
-            onValueChange={selectLedger}
-            options={ledgerOptions}
-            size="sm"
-            // className={cn(COMPACT.className, 'sm:col-span-3')}
-            // className={cn(COMPACT.className, 'sm:col-span-3')}
-          />
+              can have a great many ledgers.
+
+              A verified vendor's is a read-only box instead of a disabled
+              dropdown, whose text could not be selected to copy. */}
+          {locked ? (
+            <Field
+              id="vendor_ledger_name"
+              label="Vendor Name"
+              required
+              readOnly
+              icon={Building2}
+              value={form.ledger_name}
+              title={VERIFIED_LOCK}
+              disabled={submitting}
+              inputClassName={COMPACT.inputClassName}
+            />
+          ) : (
+            <SelectField
+              id="vendor_ledger_name"
+              label="Vendor Name"
+              required
+              icon={Building2}
+              // The saved name while it matches no ledger - see "Ledger Name"
+              // above. (A second `placeholder` here used to override this one,
+              // so such a vendor opened on an empty-looking box.)
+              placeholder={ledgerPlaceholder}
+              value={selectedLedger ? String(getLedgerId(selectedLedger)) : ''}
+              error={errors.ledger_name}
+              disabled={submitting || loadingLedgers || ledgers.length === 0}
+              searchable
+              searchPlaceholder="Search Vendor..."
+              onValueChange={selectLedger}
+              options={ledgerOptions}
+              size="sm"
+              // className={cn(COMPACT.className, 'sm:col-span-3')}
+              // className={cn(COMPACT.className, 'sm:col-span-3')}
+            />
+          )}
 
           {/* ---- Contact | WhatsApp | Email ---- */}
           <Field
@@ -837,7 +907,9 @@ export default function VendorFormModal({
             type="email"
             icon={Mail}
             value={form.email}
-            error={errors.email}
+            error={locked ? undefined : errors.email}
+            readOnly={locked}
+            title={locked ? VERIFIED_LOCK : undefined}
             disabled={submitting}
             onChange={(event) => setField('email', event.target.value)}
             {...COMPACT}

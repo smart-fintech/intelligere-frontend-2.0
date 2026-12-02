@@ -30,7 +30,8 @@ import { skuAttributes } from '@/Utils/skuAttributes'
  *                     from the product list (the SKU's details on hover); HSN/SAC,
  *                     quantity, discount, GST %, rate, unit and amount typed over
  *                     in place
- *   Service Details   the service lines, each with its ledger
+ *   Service Details   the service lines, each with its ledger - the ledger a
+ *                     service is named by, so in edit mode one chosen names it
  *   Charges           Other Charges, discount, TCS, round off - one row each:
  *                     Document Date | its ledger, chosen from the ledger list
  *                     (Ledger Details) when it is there | its amount (editable)
@@ -51,7 +52,10 @@ import { skuAttributes } from '@/Utils/skuAttributes'
  * read-only (its value still shown and sent). A Product / SKU or party ledger
  * that is not matched yet stays choosable, so any voucher can be completed.
  * In EDIT mode (`editing` - a PDF-uploaded voucher's Edit) everything opens,
- * except a merged GST row's total (its slabs are saved apart).
+ * the product and service lines' tax amounts too, except a merged GST row's
+ * total (its slabs are saved apart). A line read with no GST gets the boxes of
+ * the taxes the other lines have - CGST, SGST and IGST when none has any. No
+ * line is added or removed (invoice/edit-document/ only changes them).
  *
  * The voucher's own values are what the boxes start with; what is typed over
  * them is kept as typed (`edits`) and sent as typed - nothing is worked out
@@ -62,7 +66,7 @@ import { skuAttributes } from '@/Utils/skuAttributes'
  *   voucher      readVoucher's - the voucher as it came
  *   mapping      resolveVoucher's - for these choices (mapping.voucher is the
  *                voucher with the edits)
- *   edits        what has been typed: { lines: { [index]: { field: text } },
+ *   edits        what has been typed: { lines: { [line.key]: { field: text } },
  *                charges: { [key]: text }, gst: { [key]: text } }
  *   ledgers      { options } - the company's ledgers
  *   accountLedgers   the same, with only the options the account ledger may be
@@ -74,11 +78,12 @@ import { skuAttributes } from '@/Utils/skuAttributes'
  *                the names of this document type's voucher_group (the options), and
  *                the default name of this document type and whether it is among them
  *   editing      edit mode - every field open
+ *   saving       the edit is being saved - its fields are locked until it is
  *   footer       drawn at the bottom of the card - the voucher's actions
- *   onChoose(change)   change: { account } | { party } | { line: [index, value] } - a service's
+ *   onChoose(change)   change: { account } | { party } | { line: [line.key, value] } - a service's
  *                      ledger id, or a product's { productKey, skuValue } |
  *                      { charge: [key, ledgerId] } | { narration } | { voucherType } |
- *                      { mode } | { edit: ['lines', index, field, text] | ['charges' | 'gst', key, text] }
+ *                      { mode } | { edit: ['lines', line.key, field, text] | ['charges' | 'gst', key, text] }
  */
 
 const resolved = (status) => status === MAPPING_STATUS.MATCHED || status === MAPPING_STATUS.SELECTED
@@ -116,6 +121,8 @@ const taxColumnsOf = (lines) => {
   const kinds = new Set(lines.map(lineTaxKind).filter(Boolean))
   return [...(kinds.has('cgst_sgst') ? TAX_COLUMNS.cgst_sgst.map((column) => ({ ...column, kind: 'cgst_sgst' })) : []), ...(kinds.has('igst') ? TAX_COLUMNS.igst.map((column) => ({ ...column, kind: 'igst' })) : [])]
 }
+/** Edit mode's tax columns for lines none of which charges GST - whichever the document should have had. */
+const ALL_TAX_COLUMNS = Object.entries(TAX_COLUMNS).flatMap(([kind, columns]) => columns.map((column) => ({ ...column, kind })))
 
 /** The tax column's heading - what the lines actually carry. */
 const taxHeading = (rows) => {
@@ -191,7 +198,7 @@ function ReadOnly({ id, label, value, className, inputClassName }) {
 }
 
 /** A value typed over in a table cell - a number keeps to digits and one point. Read-only while `locked`. */
-function CellInput({ id, label, value, onChange, numeric = false, locked = false, title, className }) {
+function CellInput({ id, label, value, onChange, numeric = false, locked = false, title, placeholder, className }) {
   return (
     <Input
       id={id}
@@ -199,6 +206,7 @@ function CellInput({ id, label, value, onChange, numeric = false, locked = false
       value={value}
       readOnly={locked}
       title={title}
+      placeholder={placeholder}
       inputMode={numeric ? 'decimal' : undefined}
       onChange={(event) => onChange(numeric ? toDecimalInput(event.target.value) : event.target.value)}
       className={cn('h-8 px-2 text-xs md:text-xs', numeric && 'text-right tabular-nums', locked && 'cursor-default bg-muted/40 focus-visible:ring-0', className)}
@@ -320,7 +328,7 @@ function SkuChoice({ id, slot, allSkus, onChoose, disabled = false }) {
   )
 }
 
-export default function VoucherCard({ voucher, mapping, edits, ledgers, accountLedgers = ledgers, products, labels, voucherTypes, editing = false, footer = null, onChoose }) {
+export default function VoucherCard({ voucher, mapping, edits, ledgers, accountLedgers = ledgers, products, labels, voucherTypes, editing = false, saving = false, footer = null, onChoose }) {
   const key = `voucher-${voucher.id ?? voucher.documentNo}`
   // Every SKU of the product list, each with its product - for a line whose product is not found.
   const allSkus = useMemo(() => allSkusOf(products.list ?? []), [products.list])
@@ -333,22 +341,83 @@ export default function VoucherCard({ voucher, mapping, edits, ledgers, accountL
     : mapping.products.some(({ product, variant, reason }) => (product ? isSkuManaged(product) && !variant : reason === 'sku'))
   // CGST / SGST and / or IGST - as the voucher's lines are taxed (lineTaxKind, on the values it
   // came with, so a rate typed over never moves the columns), never a zero field shown as a tax.
-  const taxColumns = taxColumnsOf(voucher.products)
+  const productTaxes = taxColumnsOf(voucher.products)
+  const serviceTaxes = taxColumnsOf(voucher.services)
+  // Edit mode: lines read with no GST take the taxes the voucher's other lines have - any tax when none has one.
+  const otherTaxes = productTaxes.length > 0 ? productTaxes : serviceTaxes.length > 0 ? serviceTaxes : ALL_TAX_COLUMNS
+  const openTaxes = (columns) => (editing && columns.length === 0 ? otherTaxes : columns)
+  const taxColumns = openTaxes(productTaxes)
+  const serviceTaxColumns = openTaxes(serviceTaxes)
   const serviceTax = taxHeading(voucher.services)
+  // Typed only in edit mode - and not while the edit is being saved.
+  const locked = !editing || saving
   // product_type "Service": no account row, and no account ledger asked for (resolveVoucher).
   const serviceVoucher = isServiceVoucher(voucher)
 
   /** What a product box shows: what was typed, else the voucher's own value. */
   const lineBox = (line, field) => {
-    const typed = edits.lines?.[line.index]?.[field]
+    const typed = edits.lines?.[line.key]?.[field]
     if (typed !== undefined) return typed
     if (field === 'gstRate') return boxNumber(gstRateOf(line))
     if (field === 'cgst' || field === 'sgst' || field === 'igst') return boxNumber(line[field])
-    if (field === 'rate' || field === 'amount') return boxNumber(line[field], 2)
+    if (field === 'rate' || field === 'amount' || field.endsWith('Amount')) return boxNumber(line[field], 2)
     if (field === 'quantity' || field === 'discount') return boxNumber(line[field])
     return line[field] ?? ''
   }
-  const editLine = (line, field) => (value) => onChoose({ edit: ['lines', line.index, field, value] })
+  const editLine = (line, field) => (value) => onChoose({ edit: ['lines', line.key, field, value] })
+  /** A line's box for one of its fields - `name` is what it is called for a screen reader. */
+  const lineInput = (line, name, field, label, options = {}) => (
+    <CellInput id={`${key}-line-${line.index}-${field}`} label={`${label} - ${name}`} value={lineBox(line, field)} onChange={editLine(line, field)} locked={locked} {...options} />
+  )
+  /** A line's cells under `columns` - only the tax it is charged with (a line with none: any, in edit mode); the others do not apply to it. */
+  const taxCells = (line, name, columns, kind) =>
+    columns.map((column) =>
+      column.kind === kind || (editing && !kind) ? (
+        <td key={column.field} className={cn(tdBox, 'min-w-24')}>
+          {lineInput(line, name, column.field, `${column.label} %`, { numeric: true })}
+          {editing ? (
+            <>
+              <span className="mt-1 block text-right text-[11px] text-muted-foreground" aria-hidden="true">
+                {column.label} amount
+              </span>
+              {lineInput(line, name, column.amount, `${column.label} amount`, { numeric: true })}
+            </>
+          ) : (
+            <span className="mt-0.5 block text-right text-[11px] text-muted-foreground tabular-nums" data-testid={`${key}-line-${line.index}-${column.field}-amount`}>
+              {amountText(line[column.amount])}
+            </span>
+          )}
+        </td>
+      ) : (
+        <td key={column.field} className={cn(td, num, 'text-muted-foreground')}>
+          --
+        </td>
+      ),
+    )
+  const taxHeads = (columns) =>
+    columns.map((column) => (
+      <th key={column.field} className={cn(th, num)}>
+        {column.label}
+      </th>
+    ))
+  /**
+   * A service is named by its ledger, and saved by that name alone. So in edit
+   * mode its ledger is always the one of its name: a ledger chosen earlier
+   * gives way to a name typed, and choosing one gives the service its name.
+   */
+  const nameService = (slot, name) => {
+    editLine(slot.line, 'name')(name)
+    if (slot.status === MAPPING_STATUS.SELECTED) onChoose({ line: [slot.line.key, ''] })
+  }
+  const chooseServiceLedger = (slot, ledgerId) => {
+    if (!editing) {
+      onChoose({ line: [slot.line.key, ledgerId] })
+      return
+    }
+    // Radix can report '' on its own, and re-choosing the same ledger changes nothing.
+    const name = ledgers.byId.get(ledgerId)?.ledger_name
+    if (name && ledgerId !== slot.ledgerId) nameService(slot, name)
+  }
   const amountBox = (section, entryKey, amount) => edits[section]?.[entryKey] ?? boxNumber(amount, 2)
 
   return (
@@ -404,7 +473,7 @@ export default function VoucherCard({ voucher, mapping, edits, ledgers, accountL
           ledgers={ledgers}
           onChange={(value) => onChoose({ party: value })}
           // Locked once matched (open in edit mode, or while it still needs choosing).
-          disabled={!editing && resolved(mapping.party.status)}
+          disabled={saving || (!editing && resolved(mapping.party.status))}
           missingText={voucher.party.name ? `"${voucher.party.name}" is not in the ledger list - select the ${labels.party.toLowerCase()} ledger.` : `Select the ${labels.party.toLowerCase()} ledger.`}
         />
         <ReadOnly
@@ -479,11 +548,7 @@ export default function VoucherCard({ voucher, mapping, edits, ledgers, accountL
                   <th className={cn(th, num)}>Qty</th>
                   <th className={cn(th, num)}>Disc %</th>
                   {taxColumns.length > 0 ? (
-                    taxColumns.map((column) => (
-                      <th key={column.field} className={cn(th, num)}>
-                        {column.label}
-                      </th>
-                    ))
+                    taxHeads(taxColumns)
                   ) : (
                     <th className={cn(th, num)}>GST</th>
                   )}
@@ -495,17 +560,13 @@ export default function VoucherCard({ voucher, mapping, edits, ledgers, accountL
               <tbody>
                 {mapping.products.map((slot) => {
                   const line = slot.sourceLine
-                  // The line as shown and sent - its taxes as sent, or as typed over.
-                  const shown = slot.line
-                  const kind = lineTaxKind(voucher.products.find((entry) => entry.index === line.index) ?? shown)
-                  const choose = (choice) => onChoose({ line: [line.index, choice] })
-                  const box = (field, label, options = {}) => (
-                    <CellInput id={`${key}-line-${line.index}-${field}`} label={`${label} - ${line.name}`} value={lineBox(line, field)} onChange={editLine(line, field)} locked={!editing} {...options} />
-                  )
+                  const kind = lineTaxKind(voucher.products.find((entry) => entry.key === line.key) ?? line)
+                  const choose = (choice) => onChoose({ line: [line.key, choice] })
+                  const box = (field, label, options) => lineInput(line, line.name, field, label, options)
                   // Product and SKU: locked once both are matched - open in edit mode, or while still to choose.
-                  const productLocked = !editing && isProductMapped(slot)
+                  const productLocked = saving || (!editing && isProductMapped(slot))
                   return (
-                    <tr key={line.index} className="border-t border-border">
+                    <tr key={line.key} className="border-t border-border">
                       <td className={cn(tdBox, 'min-w-48')}>
                         <ProductChoice id={`${key}-line-${line.index}-product`} slot={slot} products={products} onChoose={choose} disabled={productLocked} />
                       </td>
@@ -518,21 +579,7 @@ export default function VoucherCard({ voucher, mapping, edits, ledgers, accountL
                       <td className={cn(tdBox, 'min-w-20')}>{box('quantity', 'Quantity', { numeric: true })}</td>
                       <td className={cn(tdBox, 'min-w-20')}>{box('discount', 'Discount %', { numeric: true })}</td>
                       {taxColumns.length > 0 ? (
-                        taxColumns.map((column) =>
-                          // Only the tax this line is charged with; the other is not applicable to it.
-                          column.kind === kind ? (
-                            <td key={column.field} className={cn(tdBox, 'min-w-24')}>
-                              {box(column.field, `${column.label} %`, { numeric: true })}
-                              <span className="mt-0.5 block text-right text-[11px] text-muted-foreground tabular-nums" data-testid={`${key}-line-${line.index}-${column.field}-amount`}>
-                                {amountText(shown[column.amount])}
-                              </span>
-                            </td>
-                          ) : (
-                            <td key={column.field} className={cn(td, num, 'text-muted-foreground')}>
-                              --
-                            </td>
-                          ),
-                        )
+                        taxCells(line, line.name, taxColumns, kind)
                       ) : (
                         <td className={cn(td, num, 'text-muted-foreground')}>--</td>
                       )}
@@ -553,54 +600,78 @@ export default function VoucherCard({ voucher, mapping, edits, ledgers, accountL
         <section className="space-y-1.5 border-t border-border pt-3" aria-label="Service Details">
           <SectionTitle count={voucher.services.length}>Service Details</SectionTitle>
           <div className="overflow-x-auto rounded-md border border-border">
-            <table className="w-full min-w-[640px] border-collapse">
+            <table className={cn('w-full border-collapse', editing ? 'min-w-[1040px]' : 'min-w-[640px]')}>
               <thead className="bg-brand-soft/60">
                 <tr>
                   <th className={th}>Service Name</th>
                   <th className={th}>HSN/SAC</th>
                   <th className={cn(th, num)}>Qty</th>
                   <th className={cn(th, num)}>Disc %</th>
-                  <th className={cn(th, num)}>{serviceTax}</th>
+                  {editing ? taxHeads(serviceTaxColumns) : <th className={cn(th, num)}>{serviceTax}</th>}
                   <th className={cn(th, num)}>Rate</th>
                   <th className={cn(th, num)}>Amount</th>
                   <th className={cn(th, 'min-w-48')}>Service Ledger</th>
                 </tr>
               </thead>
               <tbody>
-                {mapping.services.map((slot) => (
-                  <tr key={slot.line.index} className="border-t border-border">
-                    <td className={cn(td, 'max-w-44')}>
-                      <span className="block truncate font-medium" title={slot.line.name}>
-                        {slot.line.name || '--'}
-                      </span>
-                      {slot.line.description ? (
-                        <span className="block truncate text-[11px] text-muted-foreground" title={slot.line.description}>
-                          {slot.line.description}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className={td}>{slot.line.hsn || '--'}</td>
-                    <td className={cn(td, num)}>{numberText(slot.line.quantity)}</td>
-                    <td className={cn(td, num)}>{percentText(slot.line.discount)}</td>
-                    <td className={cn(td, num, 'whitespace-nowrap')}>{taxText(slot.line)}</td>
-                    <td className={cn(td, num)}>{amountText(slot.line.rate)}</td>
-                    <td className={cn(td, num)}>{amountText(slot.line.amount)}</td>
-                    <td className={slot.status === MAPPING_STATUS.MATCHED ? td : tdBox}>
-                      {slot.status === MAPPING_STATUS.MATCHED ? (
-                        <Found title={slot.ledgerName}>{slot.ledgerName}</Found>
+                {mapping.services.map((slot) => {
+                  const { line } = slot
+                  // As it came - what is typed over it moves no column and renames no box.
+                  const own = voucher.services.find((entry) => entry.key === line.key) ?? line
+                  const box = (field, label, options) => lineInput(line, own.name, field, label, options)
+                  return (
+                    <tr key={line.key} className="border-t border-border">
+                      {editing ? (
+                        <>
+                          <td className={cn(tdBox, 'min-w-48 space-y-1')}>
+                            {box('name', 'Service Name', { onChange: (name) => nameService(slot, name) })}
+                            {box('description', 'Description', { placeholder: 'Description' })}
+                          </td>
+                          <td className={cn(tdBox, 'min-w-24')}>{box('hsn', 'HSN/SAC')}</td>
+                          <td className={cn(tdBox, 'min-w-20')}>{box('quantity', 'Quantity', { numeric: true })}</td>
+                          <td className={cn(tdBox, 'min-w-20')}>{box('discount', 'Discount %', { numeric: true })}</td>
+                          {taxCells(line, own.name, serviceTaxColumns, lineTaxKind(own))}
+                          <td className={cn(tdBox, 'min-w-24')}>{box('rate', 'Rate', { numeric: true })}</td>
+                          <td className={cn(tdBox, 'min-w-28')}>{box('amount', 'Amount', { numeric: true })}</td>
+                        </>
                       ) : (
-                        <LedgerChoice
-                          id={`${key}-service-${slot.line.index}`}
-                          slot={slot}
-                          ledgers={ledgers}
-                          onChange={(value) => onChoose({ line: [slot.line.index, value] })}
-                          disabled={!editing && resolved(slot.status)}
-                          missingText={`Ledger "${slot.line.name}" is not in the ledger list - select one.`}
-                        />
+                        <>
+                          <td className={cn(td, 'max-w-44')}>
+                            <span className="block truncate font-medium" title={line.name}>
+                              {line.name || '--'}
+                            </span>
+                            {line.description ? (
+                              <span className="block truncate text-[11px] text-muted-foreground" title={line.description}>
+                                {line.description}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className={td}>{line.hsn || '--'}</td>
+                          <td className={cn(td, num)}>{numberText(line.quantity)}</td>
+                          <td className={cn(td, num)}>{percentText(line.discount)}</td>
+                          <td className={cn(td, num, 'whitespace-nowrap')}>{taxText(line)}</td>
+                          <td className={cn(td, num)}>{amountText(line.rate)}</td>
+                          <td className={cn(td, num)}>{amountText(line.amount)}</td>
+                        </>
                       )}
-                    </td>
-                  </tr>
-                ))}
+                      <td className={slot.status === MAPPING_STATUS.MATCHED && !editing ? td : tdBox}>
+                        {slot.status === MAPPING_STATUS.MATCHED && !editing ? (
+                          <Found title={slot.ledgerName}>{slot.ledgerName}</Found>
+                        ) : (
+                          <LedgerChoice
+                            id={`${key}-service-${line.index}`}
+                            ariaLabel={editing ? `Service Ledger - ${own.name}` : undefined}
+                            slot={slot}
+                            ledgers={ledgers}
+                            onChange={(value) => chooseServiceLedger(slot, value)}
+                            disabled={saving || (!editing && resolved(slot.status))}
+                            missingText={`Ledger "${line.name}" is not in the ledger list - select one.`}
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -656,7 +727,7 @@ export default function VoucherCard({ voucher, mapping, edits, ledgers, accountL
                         id={`${key}-charge-amount-${idPart(slot.charge.key)}`}
                         label={`Amount - ${slot.charge.label} ${slot.charge.ledgerName}`}
                         numeric
-                        locked={!editing}
+                        locked={locked}
                         className="font-semibold text-brand"
                         value={amountBox('charges', slot.charge.key, slot.charge.amount)}
                         onChange={(value) => onChoose({ edit: ['charges', slot.charge.key, value] })}
@@ -719,7 +790,7 @@ export default function VoucherCard({ voucher, mapping, edits, ledgers, accountL
                           label={`Tax amount - ${sources}`}
                           numeric
                           // A merged row's total is its slabs' amounts, saved slab by slab - not typed as one.
-                          locked={!editing || group.slots.length > 1}
+                          locked={locked || group.slots.length > 1}
                           title={editing && group.slots.length > 1 ? 'The total of several slabs on one ledger - it cannot be edited as one amount' : undefined}
                           value={amountBox('gst', group.key, group.amount)}
                           onChange={(value) => onChoose({ edit: ['gst', group.key, value] })}

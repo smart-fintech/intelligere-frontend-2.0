@@ -73,6 +73,13 @@ export const getVendorId = (vendor) => vendor?.vendor_id ?? vendor?.id ?? null
  */
 export const vendorCompanyDetails = (vendor, companyId) => vendor?.company_details?.[companyId] ?? null
 
+/**
+ * Whether a vendor is verified FOR ONE COMPANY: only when that company's own
+ * entry says exactly `is_verified: true`. No entry, or no flag, is not
+ * verified - and what another company's entry says never counts.
+ */
+export const isVendorVerified = (vendor, companyId) => vendorCompanyDetails(vendor, companyId)?.is_verified === true
+
 /** The scores one company has given a vendor, or null when it has given none. */
 export const vendorRating = (vendor, companyId) => vendor?.rating?.[companyId] ?? null
 

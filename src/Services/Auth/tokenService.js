@@ -16,12 +16,10 @@
  * The REFRESH TOKEN itself is still saved at sign-in - `useraccount/logout/`
  * needs it to end the session on the server. See logout() at the bottom.
  *
- * Nothing here imports the shared axios instance. logout() uses a bare axios
- * call on purpose: the shared instance would react to a 401 by clearing the
- * session mid-logout, which is the very thing logout is doing anyway.
+ * Nothing here imports the shared axios instance. logout() uses fetch on
+ * purpose: its request has to outlive the page (see logout() at the bottom),
+ * which an axios request does not.
  */
-
-import axios from 'axios'
 
 import { ENV } from '@/Config/env'
 import { ROUTES } from '@/Constants/routes'
@@ -31,6 +29,7 @@ import {
   clearAll,
   getItem,
   isAdmin,
+  resetCustomFieldFlag,
   setItem,
 } from '@/Library/secureStorage'
 
@@ -109,6 +108,9 @@ export const saveSession = (data) => {
     const value = data[field]
     if (value !== undefined && value !== null) setItem(key, value)
   })
+
+  // Every sign-in starts with Sequence Fields and Add Custom Field off.
+  resetCustomFieldFlag()
 
   return true
 }
@@ -266,38 +268,43 @@ export const forceLogout = () => {
 /* ------------------------------------------------------------------ */
 
 /**
- * Signs the user out properly: tells the server, then clears everything.
+ * Signs the user out properly: tells the server, clears everything, and goes
+ * to the login page - all in the click itself.
+ *
+ * It must NOT wait for the server's reply before clearing. Waiting left the
+ * whole session in localStorage until the reply came (API_TIMEOUT: minutes),
+ * and a reload or a closed tab in that time threw the waiting code away: the
+ * storage was never cleared and the user was still signed in.
+ *
+ * `keepalive` is what makes that safe: the browser finishes the request even
+ * though its page is gone, so the server still ends the session.
  *
  * This lives here rather than in authService because signing out is not
  * really an API call - it is the end of the session, and the session is
  * what this file manages. authService holds the api setup and nothing else.
  *
- * Bare axios again, for the reason at the top of this file: a 401 from the
- * shared instance would clear the session and redirect on its own, in the
- * middle of the request that is meant to end it.
- *
  * Storage is cleared even when the server call fails - the user asked to
  * leave, so they leave either way.
  */
-export const logout = async () => {
+export const logout = () => {
+  // Read BEFORE forceLogout clears them. A second click finds no refresh
+  // token, so the server is only told once.
   const refresh = getRefreshToken()
   const access = getAccessToken()
 
-  try {
-    if (refresh) {
-      await axios.post(
-        `${ENV.API_BASE_URL}useraccount/logout/`,
-        { refresh },
-        {
-          timeout: ENV.API_TIMEOUT,
-          headers: access ? { Authorization: `Bearer ${access}` } : {},
-        },
-      )
-    }
-  } catch (error) {
-    console.error('[tokenService] logout request failed', error)
-  } finally {
-    // Clears localStorage, stops both timers, and redirects to login.
-    forceLogout()
+  if (refresh) {
+    fetch(`${ENV.API_BASE_URL}useraccount/logout/`, {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(access ? { Authorization: `Bearer ${access}` } : {}),
+      },
+      body: JSON.stringify({ refresh }),
+    }).catch((error) => console.error('[tokenService] logout request failed', error))
   }
+
+  // Clears localStorage, stops the inactivity timer, and redirects to login.
+  forceLogout()
 }

@@ -449,7 +449,7 @@ export default function Header({ onToggleSidebar }) {
           />
         )}
         {/* Light / dark mode, for everybody. The choice is saved in this
-            browser and survives logout - see Library/theme.js. */}
+            browser until logout - see Library/theme.js. */}
         <ThemeToggle />
 
         {/* A thin divider so the account area reads as its own group. */}
@@ -475,7 +475,7 @@ export default function Header({ onToggleSidebar }) {
         </div>
 
         {/* ---------------- Logout ----------------
-            logout() tells the server, clears the saved tokens, and then
+            logout() tells the server, clears localStorage, and then
             sends the browser back to the login page. The same IconAction
             as Refresh and the bell, so every header button matches. */}
         <IconAction label="Logout" icon={LogOut} onClick={logout} />

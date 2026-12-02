@@ -26,6 +26,7 @@ import {
   canEditVoucher,
   readVoucher,
   resolveVoucher,
+  withSavedLines,
 } from '@/Modules/SalesInvoice/Voucher/voucherModel'
 import {
   DEFAULT_VOUCHER_TYPE_OF,
@@ -77,11 +78,12 @@ import { selectIsErpKnown, selectIsTallyErp } from '@/Store/Slices/profileSlice'
  * Preview is pressed, then the voucher's doc_pdf.
  *
  * EDIT (a PDF-uploaded voucher only - upload_type "pdf"): Edit opens every
- * field of that voucher; what it held then is kept (`editing.before`), so Save
- * Changes sends invoice/edit-document/ only what changed since
- * (buildVoucherEditPayload) - once at a time; on success edit mode ends with
- * the new values on screen (the list is not read again), on failure the
- * edits stay to correct and retry. Cancel puts the voucher back as it was;
+ * field of that voucher - its product and service lines too; what it held then
+ * is kept (`editing.before`), so Save Changes sends invoice/edit-document/ only
+ * what changed since (buildVoucherEditPayload) - once at a time, its fields
+ * locked meanwhile; on success edit mode ends with the new values on screen -
+ * the saved lines put in the list held (the list is not read again) - on
+ * failure the edits stay to correct and retry. Cancel puts the voucher back as it was;
  * leaving it (another page or document type) with changes not saved asks
  * first. Send / Verified / Delete wait while it is being edited.
  *
@@ -145,7 +147,7 @@ const applyChoice = (current, change) => {
   if ('voucherType' in change) return { ...current, voucherType: change.voucherType }
   if ('mode' in change) return { ...current, mode: change.mode }
   if (change.edit) {
-    // ['lines', index, field, text] | ['charges' | 'gst', key, text] - kept as typed.
+    // ['lines', line.key, field, text] | ['charges' | 'gst', key, text] - kept as typed.
     const [section, entryKey, ...rest] = change.edit
     const edits = current.edits ?? EMPTY_CHOICES.edits
     const value = section === 'lines' ? { ...edits.lines?.[entryKey], [rest[0]]: rest[1] } : rest[0]
@@ -289,7 +291,7 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
     if (!editingThis || savingRef.current) return
     const { payload, missingIds } = editChanges
     if (missingIds.length > 0) {
-      toast.error(`Product line ${missingIds.join(', ')} has no product_id, so its changes cannot be saved.`)
+      toast.error(`Line ${missingIds.join(', ')} has no product_id, so its changes cannot be saved.`)
       return
     }
     if (!payload) {
@@ -303,7 +305,13 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
       const reply = await editVoucherDocument(payload)
       if (reply && typeof reply === 'object' && reply.success === false) throw new Error(reply.message || reply.msg || 'The changes could not be saved.')
       toast.success(reply?.msg || reply?.message || `${voucher.documentNo || 'The voucher'} was updated.`)
-      // The new values are already on screen (the voucher's choices) - only edit mode ends.
+      // The saved lines are the voucher's own values now - no longer something typed over them, which
+      // would hide a later change. Everything else is on screen already (the voucher's choices).
+      if (payload.product_data) {
+        const { key } = editing
+        vouchers.updateVoucher(voucher.id, (row) => withSavedLines(row, payload.product_data))
+        setChoices((all) => (all[key] ? { ...all, [key]: { ...all[key], edits: { ...all[key].edits, lines: {} } } } : all))
+      }
       setEditing(null)
     } catch (failure) {
       // The edits stay, to correct and save again.
@@ -488,6 +496,7 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
                   labels={labels}
                   voucherTypes={voucherTypes}
                   editing={editingThis}
+                  saving={editingThis && saving}
                   onChoose={(change) => choose(voucher, change)}
                   footer={
                     <div className="space-y-2" aria-label="Voucher actions and status">

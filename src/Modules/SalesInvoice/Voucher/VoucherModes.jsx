@@ -24,7 +24,8 @@ import TallyVouchers from '@/Modules/SalesInvoice/Voucher/TallyVouchers'
  * choice made.
  *
  *   company, parties, options   what TallyVouchers takes (`options` its types and labels)
- *   addModes        ['shared', 'ai'] (Purchase Invoice) or ['ai'] (Sales Invoice)
+ *   addModes        ['shared', 'ai'] (Purchase Invoice) or ['ai'] (Sales Invoice) -
+ *                   ['shared'] for an MSME, who never has AI Voucher
  *   aiDocumentType  AI Voucher's document_type - 'Purchase Invoice' | 'Sales Invoice'
  *   active          the voucher view is on screen (AI Voucher's progress is asked for only then)
  *   selection       the times the Voucher view was chosen - TallyVouchers reads the latest each time

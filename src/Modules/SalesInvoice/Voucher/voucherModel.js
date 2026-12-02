@@ -135,9 +135,21 @@ export const skuDetailsText = (value) => {
   return typeof value === 'string' && !value.trim().startsWith('{') ? textOf(value) : ''
 }
 
-const readLine = (row, index) => ({
-  // Its place in product_data - what a choice made for it is kept under.
+/**
+ * What a choice or an edit made for a line is kept under: its own product_id,
+ * never its place - the server sends a document's lines in no fixed order, and
+ * one just edited can come back in another place. Its place only when it has
+ * no product_id of its own.
+ */
+const lineKeyOf = (row, index, rows) => {
+  const id = textOf(row.product_id)
+  return id && rows.filter((other) => textOf(other.product_id) === id).length === 1 ? `id:${id}` : `at:${index}`
+}
+
+const readLine = (row, index, rows) => ({
+  // Its place in product_data - the order it is sent in.
   index,
+  key: lineKeyOf(row, index, rows),
   service: sameText(row.product_type, SERVICE_PRODUCT_TYPE),
   name: textOf(row['Product Name'] ?? row.product_name),
   description: textOf(row.Description ?? row.description),
@@ -290,7 +302,7 @@ export const INVOICE_MODE = Object.freeze({ ITEM: 'item', ACCOUNTING: 'accountin
  * edited" (the voucher's own narration stands); `voucherType` is a
  * voucher_type_name of the company's list; `mode` Item Invoice; `edits` the
  * values typed over the voucher's own:
- *   { lines: { [index]: { [field]: text } }, charges: { [key]: text }, gst: { [key]: text } }
+ *   { lines: { [line.key]: { [field]: text } }, charges: { [key]: text }, gst: { [key]: text } }
  */
 export const EMPTY_CHOICES = Object.freeze({
   account: '',
@@ -304,18 +316,21 @@ export const EMPTY_CHOICES = Object.freeze({
 })
 
 /**
- * The product fields that can be typed over - each as the line holds it. The
- * name and SKU code are not typed: they are CHOSEN from the product list
- * (choices.lines - see mappedLine).
+ * The line fields that can be typed over - each as the line holds it. A
+ * product's name and SKU code are not typed: they are CHOSEN from the product
+ * list (choices.lines - see mappedLine). A service's name and description are.
  */
-export const EDITABLE_LINE_FIELDS = Object.freeze(['hsn', 'quantity', 'discount', 'gstRate', 'cgst', 'sgst', 'igst', 'rate', 'unit', 'amount'])
-const NUMBER_FIELDS = new Set(['quantity', 'discount', 'rate', 'amount', 'cgst', 'sgst', 'igst'])
+export const EDITABLE_LINE_FIELDS = Object.freeze([
+  'name', 'description', 'hsn', 'quantity', 'discount', 'gstRate',
+  'cgst', 'sgst', 'igst', 'cgstAmount', 'sgstAmount', 'igstAmount', 'rate', 'unit', 'amount',
+])
+const NUMBER_FIELDS = new Set(['quantity', 'discount', 'rate', 'amount', 'cgst', 'sgst', 'igst', 'cgstAmount', 'sgstAmount', 'igstAmount'])
 
 /**
  * A line with what was typed over it. Nothing is worked out again (no
  * amount from the rate, no tax from the amount): each value is what was
- * typed. CGST %, SGST % and IGST % are each the rate typed (their amounts
- * stay as sent). "GST %" is the line's whole rate - its IGST, or CGST + SGST halved
+ * typed. CGST %, SGST % and IGST % are each the rate typed, and their amounts
+ * the amounts typed (neither changes the other). "GST %" is the line's whole rate - its IGST, or CGST + SGST halved
  * (`split`: whether the voucher is taxed CGST + SGST when the line carried
  * neither).
  */
@@ -331,6 +346,8 @@ const editedLine = (line, edits, split) => {
       next.cgst = halves ? (rate === null ? null : rate / 2) : null
       next.sgst = halves ? (rate === null ? null : rate / 2) : null
     } else next[field] = NUMBER_FIELDS.has(field) ? numberOrNull(value) : textOf(value)
+    // A service's new name is its ledger's - not the ledger its old name had.
+    if (field === 'name') next.ledgerId = ''
   })
   return next
 }
@@ -342,7 +359,8 @@ export const editedVoucher = (voucher, edits) => {
   const amountOf = (entry, value) => (value === undefined ? entry : { ...entry, amount: numberOrNull(value) })
   return {
     ...voucher,
-    products: voucher.products.map((line) => editedLine(line, typed.lines?.[line.index], split)),
+    products: voucher.products.map((line) => editedLine(line, typed.lines?.[line.key], split)),
+    services: voucher.services.map((line) => editedLine(line, typed.lines?.[line.key], split)),
     charges: voucher.charges.map((charge) => amountOf(charge, typed.charges?.[charge.key])),
     gstLedgers: voucher.gstLedgers.map((entry) => amountOf(entry, typed.gst?.[entry.key])),
   }
@@ -470,7 +488,7 @@ const mappedLine = (line, slot) => {
  * What choosing a product for a line keeps: the product, and - when it is
  * kept by SKU - the SKU of exactly the code the line already shows, if it
  * has one; otherwise its SKU is left to choose (none is picked for the user).
- * -> { productKey, skuValue }, the value of choices.lines[index].
+ * -> { productKey, skuValue }, the value of choices.lines[line.key].
  */
 export const productChoice = (product, skuCode) => {
   if (!product) return { productKey: '', skuValue: '' }
@@ -560,7 +578,7 @@ export const groupGstByLedger = (gst, gstEdits = {}) => {
  *              none is ever picked for the user
  *   problems   what still stops Send to Tally / Verified, in words - [] when nothing
  *
- *   choices    { account, party, lines: { [index]: ledgerId | { productKey, skuValue } },
+ *   choices    { account, party, lines: { [line.key]: ledgerId | { productKey, skuValue } },
  *                charges: { [key]: ledgerId }, narration, voucherType, mode, edits }
  *   refs       { ledgers, products, accountLabel, voucherTypes, defaultVoucherType } -
  *              voucherTypes every voucher_type_name of tally/voucher-list/ (null
@@ -583,11 +601,11 @@ export const resolveVoucher = (sourceVoucher, choices, { ledgers, products, acco
   const party = ledgerSlot(ledgers, picked.party, edited.party)
   // Each product line found (or chosen) in the product list, and shown / sent as it maps (mappedLine).
   const productRows = edited.products.map((line) => {
-    const slot = productSlot(products, line, picked.lines?.[line.index])
+    const slot = productSlot(products, line, picked.lines?.[line.key])
     return { ...slot, line: mappedLine(line, slot), sourceLine: line }
   })
   const voucher = { ...edited, products: productRows.map((row) => row.line) }
-  const services = voucher.services.map((line) => ({ line, ...ledgerSlot(ledgers, picked.lines?.[line.index], { id: line.ledgerId, name: line.name }) }))
+  const services = voucher.services.map((line) => ({ line, ...ledgerSlot(ledgers, picked.lines?.[line.key], { id: line.ledgerId, name: line.name }) }))
   const charges = voucher.charges.map((charge) => ({ charge, ...ledgerSlot(ledgers, picked.charges?.[charge.key], { name: charge.ledgerName }) }))
   const gst = voucher.gstLedgers.map((entry) => ({ entry, ...ledgerSlot(ledgers, picked.charges?.[entry.key], { name: entry.ledgerName }) }))
   const gstGroups = groupGstByLedger(gst, picked.edits?.gst)
@@ -632,11 +650,13 @@ export const resolveVoucher = (sourceVoucher, choices, { ledgers, products, acco
 export const canEditVoucher = (voucher) => voucher?.source?.upload_type === 'pdf'
 
 /**
- * A product field: the line's name for it, and the key product_data sends it
- * under (the row's own key when it has one of the names, else the first).
+ * A product's or service's field: the line's name for it, and the key
+ * product_data sends it under (the row's own key when it has one of the names,
+ * else the first).
  */
-const PRODUCT_EDIT_FIELDS = [
+const LINE_EDIT_FIELDS = [
   ['name', ['Product Name', 'product_name']],
+  ['description', ['Description', 'description']],
   ['skuCode', ['sku_code']],
   ['skuDetails', ['sku_details']],
   ['hsn', ['hsn_sac_code']],
@@ -645,6 +665,9 @@ const PRODUCT_EDIT_FIELDS = [
   ['cgst', ['cgst']],
   ['sgst', ['sgst']],
   ['igst', ['igst']],
+  ['cgstAmount', ['cgst_amount']],
+  ['sgstAmount', ['sgst_amount']],
+  ['igstAmount', ['igst_amount']],
   ['rate', ['Selling Rate']],
   ['unit', ['Per Unit']],
   ['amount', ['product_amount']],
@@ -710,15 +733,18 @@ const gstChargesAfter = (mapping) => {
  *                      each charge under the ledger now mapped, with its amount
  *   gst_charges        the whole object, when a GST ledger or amount changed -
  *                      slab-wise as the voucher sent it, each tax under its ledger
- *   product_data       [{ product_id, ...changed fields }] - only the lines that
- *                      changed, each named by its own product_id and carrying
- *                      only its changed fields, under product_data's own keys
- *                      ("Product Name", sku_code, sku_details, hsn_sac_code,
- *                      Quantity, discount, cgst, sgst, igst, "Selling Rate",
- *                      "Per Unit", product_amount)
+ *   product_data       [{ product_id, ...changed fields }] - only the product and
+ *                      service lines that changed, each named by its own
+ *                      product_id and carrying only its changed fields, under
+ *                      product_data's own keys ("Product Name" - a service's is
+ *                      its ledger's name - Description, sku_code, sku_details,
+ *                      hsn_sac_code, Quantity, discount, cgst, sgst, igst and
+ *                      their _amount, "Selling Rate", "Per Unit", product_amount).
+ *                      The API changes the lines a document has; it adds and
+ *                      removes none
  *
  * -> { payload, missingIds }: payload null when nothing changed; missingIds the
- *    product line numbers that changed but have no product_id to name them by
+ *    line numbers that changed but have no product_id to name them by
  *    (such a voucher cannot be saved).
  */
 export const buildVoucherEditPayload = ({ voucher, before, after }) => {
@@ -743,22 +769,22 @@ export const buildVoucherEditPayload = ({ voucher, before, after }) => {
   })
   if (gstChanged) payload.gst_charges = gstChargesAfter(after)
 
-  const rows = listOf(voucher.source.product_data).filter((row) => row && typeof row === 'object')
   const missingIds = []
   const productDetails = []
-  after.products.forEach((slot, index) => {
-    const was = before.products[index]?.line ?? slot.sourceLine
-    const now = slot.line
-    const row = rows[slot.sourceLine.index] ?? {}
+  // A line before and after, by its own key - the list may have been read again since, in another order.
+  const beforeLines = new Map([...before.products, ...before.services].map(({ line }) => [line.key, line]))
+  ;[...after.products, ...after.services].forEach(({ line: now, sourceLine = now }) => {
+    const was = beforeLines.get(now.key) ?? sourceLine
+    const row = now.source
     const changed = {}
-    PRODUCT_EDIT_FIELDS.forEach(([field, keys]) => {
+    LINE_EDIT_FIELDS.forEach(([field, keys]) => {
       if (sameValue(now[field], was[field])) return
       const key = keys.find((name) => name in row) ?? keys[0]
       changed[key] = field === 'skuDetails' ? now[field] ?? null : likeSent(row[key], now[field])
     })
     if (Object.keys(changed).length === 0) return
     if (row.product_id === undefined || row.product_id === null || textOf(row.product_id) === '') {
-      missingIds.push(slot.sourceLine.index + 1)
+      missingIds.push(now.index + 1)
       return
     }
     productDetails.push({ product_id: row.product_id, ...changed })
@@ -767,6 +793,21 @@ export const buildVoucherEditPayload = ({ voucher, before, after }) => {
 
   return { payload: Object.keys(payload).length > 1 ? payload : null, missingIds }
 }
+
+/**
+ * A voucher as the server sent it, with the lines an edit saved (its payload's
+ * product_data) - what was saved is shown without reading the list again. A
+ * value emptied is as the server keeps it: "" for text, 0 for a number.
+ */
+export const withSavedLines = (row, savedLines) => ({
+  ...row,
+  product_data: listOf(row.product_data).map((line) => {
+    const saved = line && savedLines.find((entry) => textOf(entry.product_id) === textOf(line.product_id))
+    if (!saved) return line
+    const emptied = (key) => (typeof line[key] === 'string' ? '' : key === 'sku_details' ? {} : 0)
+    return { ...line, ...Object.fromEntries(Object.entries(saved).map(([key, value]) => [key, value ?? emptied(key)])) }
+  }),
+})
 
 /* ------------------------------------------------------------------ */
 /* The Send to Tally payload                                          */

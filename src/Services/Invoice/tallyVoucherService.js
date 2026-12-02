@@ -51,6 +51,15 @@ export const voucherGroupsOf = (reply) => {
   )
 }
 
+/** The same answer, in whichever shape it came, with the voucher of `documentId` changed by update(voucher). */
+export const replaceVoucherIn = (reply, documentId, update) => {
+  if (Array.isArray(reply)) return reply.map((row) => (isRecord(row) && text(row.document_id) === text(documentId) ? update(row) : row))
+  if (!isRecord(reply)) return reply
+  return Object.fromEntries(
+    Object.entries(reply).map(([key, value]) => [key, Array.isArray(value) || key === 'data' ? replaceVoucherIn(value, documentId, update) : value]),
+  )
+}
+
 /** One document type's vouchers out of the groups - its name matched case and outer spaces aside; [] when there are none. */
 export const vouchersOfType = (groups, documentType) => {
   const wanted = text(documentType).toLowerCase()

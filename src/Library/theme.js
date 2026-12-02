@@ -13,7 +13,8 @@
  *     decryption key) has loaded, so the page is painted in the right theme
  *     from the first frame instead of flashing white;
  *   - it is not sensitive - it is only "light" or "dark".
- * secureStorage.clearAll() keeps this key, so logging out does not reset it.
+ * Logging out clears it with everything else in localStorage (clearAll() in
+ * secureStorage), so the app is back in light mode after a logout.
  *
  * Nothing saved yet -> light (DEFAULT_THEME). The OS setting is ignored on
  * purpose: Intelligere opens in light mode until the user switches it, from

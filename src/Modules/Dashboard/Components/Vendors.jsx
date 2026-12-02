@@ -278,9 +278,9 @@ export default function Vendors() {
                 <SortableHead view={view} field="ledger_name" width={180}>
                   Vendor Name
                 </SortableHead>
-                <SortableHead view={view} field="company_name" width={140}>
+                {/* <SortableHead view={view} field="company_name" width={140}>
                   Company
-                </SortableHead>
+                </SortableHead> */}
                 <SortableHead view={view} field="contact" width={140}>
                   Contact
                 </SortableHead>
@@ -305,9 +305,9 @@ export default function Vendors() {
                 <SortableHead view={view} field="verified_label" width={135}>
                   Verification
                 </SortableHead>
-                <SortableHead view={view} field="status_label" width={95}>
+                {/* <SortableHead view={view} field="status_label" width={95}>
                   Status
-                </SortableHead>
+                </SortableHead> */}
                 <PlainHead width={72} className="text-right">
                   Actions
                 </PlainHead>
@@ -319,7 +319,7 @@ export default function Vendors() {
                 <TableCell className="font-medium" title={row.ledger_name}>
                   {orDash(row.ledger_name)}
                 </TableCell>
-                <TableCell title={row.company_name}>{orDash(row.company_name)}</TableCell>
+                {/* <TableCell title={row.company_name}>{orDash(row.company_name)}</TableCell> */}
                 <TableCell>{orDash(row.contact)}</TableCell>
                 <TableCell title={row.email}>{orDash(row.email)}</TableCell>
                 <TableCell>{orDash(row.gst_no)}</TableCell>
@@ -332,9 +332,9 @@ export default function Vendors() {
                 <TableCell>
                   <YesNo value={row.is_verified} yes="Verified" no="Unverified" />
                 </TableCell>
-                <TableCell>
+                {/* <TableCell>
                   <YesNo value={!row.is_deleted} yes="Active" no="Deleted" />
-                </TableCell>
+                </TableCell> */}
                 <TableCell className="text-right">
                   {/* Edit alone, in the look RowActions gives it - see the
                       note at the top on why there is no Delete beside it. */}
@@ -398,6 +398,9 @@ export default function Vendors() {
           if (!next) closeDialog()
         }}
         vendor={dialog.vendor}
+        // The rows as last loaded: whether a vendor is verified is read from
+        // these, so a reload that arrives while the dialog is open counts.
+        vendors={current.rows}
         companyId={companyId}
         ledgers={ledgers}
         // Until this company's ledgers have arrived the dropdown is loading -
