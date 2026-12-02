@@ -29,6 +29,7 @@ import {
 } from '@/Modules/SalesInvoice/History/soProcess'
 import { getProgressReport, saveProgressReport } from '@/Services/Invoice/documentHistoryService'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * A BOOKED SALES ORDER'S PROCESS - Book Process / Show Process in the
  * Inventory Sales Order history (the earlier screen's SO Process, in this
@@ -300,6 +301,7 @@ function ProcessStock({ soNo, entries, onDone, onCancel }) {
 }
 
 export default function SalesOrderProcessModal({ companyName, order, onClose, onSaved }) {
+  const createAction = useModuleAction('create')
   const soNo = order.soNo
   // { status: 'loading' | 'ready' | 'failed', error }
   const [load, setLoad] = useState({ status: 'loading', error: null })
@@ -496,7 +498,7 @@ export default function SalesOrderProcessModal({ companyName, order, onClose, on
         autoFocus={false}
         footer={
           load.status === 'ready' && rows.length > 0 ? (
-            <Button type="button" icon={Send} loading={phase === 'saving' || phase === 'finishing'} disabled={phase !== 'idle'} onClick={submit}>
+            <Button type="button" icon={Send} loading={phase === 'saving' || phase === 'finishing'} title={createAction.title} disabled={phase !== 'idle' || !createAction.allowed} onClick={submit}>
               {submitLabel}
             </Button>
           ) : null

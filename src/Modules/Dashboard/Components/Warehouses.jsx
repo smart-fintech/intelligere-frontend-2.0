@@ -64,6 +64,7 @@ import { selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { orDash } from '@/Utils/display'
 import WarehouseFormModal from './WarehouseFormModal'
 
+import { selectIsSubUser } from '@/Store/Slices/profileSlice'
 const SEARCH_FIELDS = ['name', 'warehouse_address', 'contact', 'email', 'pincode', 'state_name', 'contact_person_name']
 const FILTER_FIELDS = {
   state_name: 'State',
@@ -73,6 +74,9 @@ const FILTER_FIELDS = {
 export default function Warehouses() {
   const { activeCompany, activeCompanyId: companyId } = useActiveCompany()
   const companyStatus = useSelector(selectCompanyStatus)
+  // A sub user sees their own warehouses (useWarehouses) and changes none:
+  // no Create, no Edit, no Delete - and the form never opens.
+  const subUser = useSelector(selectIsSubUser)
 
   // The company's Master Details - their `business_type` decides which
   // fields the warehouse form has. Asked for as this tab opens, so they are
@@ -121,6 +125,7 @@ export default function Warehouses() {
   const [dialog, setDialog] = useState({ open: false, warehouse: null, session: 0 })
 
   const openDialog = (warehouse) =>
+    !subUser &&
     setDialog((previous) => ({ open: true, warehouse, session: previous.session + 1 }))
 
   const closeDialog = () => setDialog((previous) => ({ ...previous, open: false }))
@@ -140,7 +145,7 @@ export default function Warehouses() {
     Boolean(confirming) && getWarehouseId(confirming) === getWarehouseId(warehouse)
 
   const handleDelete = async () => {
-    if (!confirming || deleting) return
+    if (!confirming || deleting || subUser) return
 
     setDeleting(true)
 
@@ -172,8 +177,9 @@ export default function Warehouses() {
       type="button"
       size="sm"
       icon={Plus}
+      title={subUser ? "You don't have permission to create warehouses." : undefined}
       onClick={() => openDialog(null)}
-      disabled={!companyId || atLimit}
+      disabled={!companyId || atLimit || subUser}
     >
       Create Warehouse
     </Button>
@@ -294,8 +300,8 @@ export default function Warehouses() {
                       beside the button asks first. */}
                   <RowActions
                     label={warehouse.name}
-                    onEdit={() => openDialog(warehouse)}
-                    deleteConfirm={{
+                    onEdit={subUser ? undefined : () => openDialog(warehouse)}
+                    deleteConfirm={subUser ? undefined : {
                       open: isConfirming(warehouse),
                       onOpenChange: (next) => {
                         // One delete at a time: no other row can be opened
@@ -349,7 +355,7 @@ export default function Warehouses() {
         {renderList()}
       </Panel>
 
-      <WarehouseFormModal
+      {subUser ? null : <WarehouseFormModal
         key={dialog.session}
         open={dialog.open}
         onOpenChange={(next) => {
@@ -359,7 +365,7 @@ export default function Warehouses() {
         companyId={companyId}
         masterDetails={masterDetails}
         onSaved={handleSaved}
-      />
+      />}
     </>
   )
 }

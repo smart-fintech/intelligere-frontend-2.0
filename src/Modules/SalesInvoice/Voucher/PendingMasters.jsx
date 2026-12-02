@@ -27,6 +27,7 @@ import {
   isProductAlreadyExists,
 } from '@/Services/Product/productService'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * LEDGERS AND STOCK ITEMS TO CREATE - the old Intelligere ERP's step before
  * the Sales and Purchase vouchers (InvoiceQRCode / ImportInvoiceQRCreate),
@@ -100,6 +101,7 @@ function Head({ columns }) {
 }
 
 export default function PendingMasters({ side, pending, companyId, companyName, isTally, erpKnown, onLedgersCreated, onStockCreated }) {
+  const createAction = useModuleAction('create')
   const purchase = side === 'purchase'
   const groupChoices = LEDGER_GROUP_CHOICES[purchase ? 'purchase' : 'sales']
 
@@ -301,7 +303,7 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
             title="Ledger"
             count={pending.ledgers.length}
             action={
-              <Button type="button" size="sm" icon={Plus} loading={running === 'ledger'} disabled={locked} onClick={() => askCreate('ledger')}>
+              <Button type="button" size="sm" icon={Plus} loading={running === 'ledger'} title={createAction.title} disabled={locked || !createAction.allowed} onClick={() => askCreate('ledger')}>
                 {running === 'ledger' ? busyLabel('ledger') : 'Create Ledger'}
               </Button>
             }
@@ -357,7 +359,7 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
             title="Stock Item"
             count={pending.stock.length}
             action={
-              <Button type="button" size="sm" icon={Plus} loading={running === 'stock'} disabled={locked} onClick={() => askCreate('stock')}>
+              <Button type="button" size="sm" icon={Plus} loading={running === 'stock'} title={createAction.title} disabled={locked || !createAction.allowed} onClick={() => askCreate('stock')}>
                 {running === 'stock' ? busyLabel('stock') : 'Create Stock Item'}
               </Button>
             }

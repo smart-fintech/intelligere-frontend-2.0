@@ -6,12 +6,14 @@ import { DataTable, PlainHead } from '@/Components/Common/TableTools'
 import { Button } from '@/Components/ui/button'
 import { TableCell, TableRow } from '@/Components/ui/table'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * Mapping Ledger: a keyword found in a narration gives the entry a ledger -
  * "UPI/SWIGGY" -> Staff Welfare. The keywords are kept per bank account, and
  * every entry on the page is matched again as soon as one is added.
  */
 export default function KeywordMapping({ statement, ledgerOptions }) {
+  const createAction = useModuleAction('create')
   const [keyword, setKeyword] = useState('')
   const [ledger, setLedger] = useState('')
   const keywords = Object.entries(statement.mappings)
@@ -46,7 +48,7 @@ export default function KeywordMapping({ statement, ledgerOptions }) {
           onValueChange={setLedger}
           onClear={() => setLedger('')}
         />
-        <Button type="submit" loading={statement.savingKeyword} disabled={!keyword.trim() || !ledger}>
+        <Button type="submit" loading={statement.savingKeyword} title={createAction.title} disabled={!keyword.trim() || !ledger || !createAction.allowed}>
           Submit
         </Button>
       </form>

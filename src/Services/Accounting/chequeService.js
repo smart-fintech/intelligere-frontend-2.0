@@ -35,6 +35,7 @@ import { api } from '@/Services/Global/apiService'
 import { fileUrlOf } from '@/Services/Global/apiHelpers'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
 
+import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
 const PRINT_URL = 'cheque/cheque_print/'
 const DETAILS_URL = 'cheque/cheque_details/'
 const IMAGE_FOLDER = 'media/processed_cheques/'
@@ -73,7 +74,7 @@ export const printChequesFromCsv = ({ companyId, file }) => {
 export const getChequeDetails = (companyId, type) => api.post(DETAILS_URL, { company_id: companyId, type })
 
 /** Records a cheque's voucher: its ledger, bank and narration, and that it is verified (toChequeVerifyBody). */
-export const updateCheque = (body) => api.put(DETAILS_URL, body)
+export const updateCheque = (body) => api.put(DETAILS_URL, withAppPlatform(body))
 
 export const deleteCheque = (id) => api.delete(DETAILS_URL, { data: { id } })
 

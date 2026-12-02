@@ -9,6 +9,7 @@ import { invalidateQueries } from '@/Library/queryCache'
 import { toList } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
 
+import { isSubUserSession } from '@/Library/secureStorage'
 /*
  * ONE URL, FOUR JOBS - AND THE LIST IS A **POST**, as with the ledgers:
  *
@@ -73,15 +74,26 @@ export const getWarehouses = async (companyId) => {
   return toList(await api.post(WAREHOUSE_URL, { company_id: companyId }))
 }
 
+/**
+ * A sub user never creates or changes warehouses or Master Details - the
+ * screens offer neither, and this stops any other path. The backend must
+ * refuse the same.
+ */
+const refuseSubUser = (what) =>
+  isSubUserSession() ? Promise.reject(new Error(`Sub users cannot change ${what}.`)) : null
+
 /** Adds a warehouse. `payload` is the form plus the active company's `company_id`. */
-export const createWarehouse = (payload) => changesWarehouses(api.post(WAREHOUSE_URL, payload))
+export const createWarehouse = (payload) =>
+  refuseSubUser('warehouses') ?? changesWarehouses(api.post(WAREHOUSE_URL, payload))
 
 /** Changes a warehouse. `payload` is the form plus its `warehouse_obj_id`. */
-export const updateWarehouse = (payload) => changesWarehouses(api.put(WAREHOUSE_URL, payload))
+export const updateWarehouse = (payload) =>
+  refuseSubUser('warehouses') ?? changesWarehouses(api.put(WAREHOUSE_URL, payload))
 
 /**
  * Removes a warehouse - only its id goes up. A DELETE with a body has to be
  * put under `data` for axios to send it, hence the wrapper here.
  */
 export const deleteWarehouse = (warehouseId) =>
+  refuseSubUser('warehouses') ??
   changesWarehouses(api.delete(WAREHOUSE_URL, { data: { warehouse_obj_id: warehouseId } }))

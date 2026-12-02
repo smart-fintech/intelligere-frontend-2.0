@@ -25,6 +25,7 @@ import {
 } from '@/Services/Accounting/chequeService'
 import { downloadTextFile } from '@/Utils/fileDownload'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * Making cheques: the form or the CSV on the left, what came back on the right.
  *
@@ -38,6 +39,7 @@ import { downloadTextFile } from '@/Utils/fileDownload'
  * saved the rows before it.
  */
 export default function ChequeEntry({ companyId }) {
+  const createAction = useModuleAction('create')
   const banks = useBankOptions(companyId)
 
   const [entry, setEntry] = useState(CHEQUE_ENTRY.FORM)
@@ -181,7 +183,7 @@ export default function ChequeEntry({ companyId }) {
                 </FormGrid>
 
                 <div className="mt-4 flex justify-end">
-                  <Button type="button" variant="secondary" loading={generating} onClick={submitForm}>
+                  <Button type="button" variant="secondary" loading={generating} title={createAction.title} disabled={!createAction.allowed} onClick={submitForm}>
                     {generating ? 'Generating...' : 'Generate Cheque'}
                   </Button>
                 </div>
@@ -230,7 +232,7 @@ export default function ChequeEntry({ companyId }) {
             ) : null}
 
             <div className="flex justify-end">
-              <Button type="button" variant="secondary" loading={generating} disabled={!file} onClick={submitFile}>
+              <Button type="button" variant="secondary" loading={generating} title={createAction.title} disabled={!file || !createAction.allowed} onClick={submitFile}>
                 {generating ? 'Generating...' : 'Generate Cheques'}
               </Button>
             </div>

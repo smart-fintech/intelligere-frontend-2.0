@@ -1,4 +1,3 @@
-import { useSelector } from 'react-redux'
 
 import { Modal } from '@/Components/Common/Modal'
 import useProductGroups from '@/Hooks/useProductGroups'
@@ -6,8 +5,8 @@ import useProductUnits from '@/Hooks/useProductUnits'
 import useVendorOptions from '@/Hooks/useVendorOptions'
 import BasicProductForm from '@/Modules/Dashboard/Components/BasicProductForm'
 import { BASIC_PRODUCT_ERP } from '@/Services/Product/productService'
-import { selectIsTallyErp } from '@/Store/Slices/profileSlice'
 
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * CREATE the stock item a product line needs - the Product page's form
  * (BasicProductForm) in a dialog, filled in from the line: its name, HSN and
@@ -18,7 +17,8 @@ import { selectIsTallyErp } from '@/Store/Slices/profileSlice'
  *              line then matches the new stock item
  */
 export default function CreateProductModal({ product, companyName, onClose, onCreated }) {
-  const isTally = useSelector(selectIsTallyErp)
+  // A new product goes to Tally only with Send to Tally (useTallyWrite).
+  const isTally = useTallyWrite().toTally
   const erp = isTally ? BASIC_PRODUCT_ERP.TALLY : BASIC_PRODUCT_ERP.INTELLIGERE
   const groups = useProductGroups(Boolean(product))
   const units = useProductUnits()

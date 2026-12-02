@@ -27,14 +27,16 @@ import useProductUnits from '@/Hooks/useProductUnits'
 import useVendorOptions from '@/Hooks/useVendorOptions'
 import { offersVendors } from '@/Services/Inventory/inventoryService'
 import { BASIC_PRODUCT_ERP } from '@/Services/Product/productService'
-import { selectIsAccountingProfessional, selectIsTallyErp } from '@/Store/Slices/profileSlice'
+import { selectIsAccountingProfessional } from '@/Store/Slices/profileSlice'
 import BasicProductForm from './BasicProductForm'
 
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /** The form and what its dropdowns are made of - mounted only while the dialog is open. */
 function StockCreationForm({ onCreated, onCancel }) {
   const { activeCompany, activeCompanyName: companyName } = useActiveCompany()
   const professional = useSelector(selectIsAccountingProfessional)
-  const isTally = useSelector(selectIsTallyErp)
+  // A new product goes to Tally only with Send to Tally (useTallyWrite).
+  const isTally = useTallyWrite().toTally
   const erp = isTally ? BASIC_PRODUCT_ERP.TALLY : BASIC_PRODUCT_ERP.INTELLIGERE
 
   const groups = useProductGroups()

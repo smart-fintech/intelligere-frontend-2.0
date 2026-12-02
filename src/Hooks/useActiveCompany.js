@@ -8,8 +8,8 @@
  * truth; it never fetches. The list is loaded by AppLayout and reloaded by
  * whatever changes it, and every component using this hook re-renders with
  * the new values when that happens. Whether the active company is the
- * is_active one (Silver and others) or the one a Gold user picked is decided
- * in the store, not here.
+ * is_active one (Silver and others) or the one a sub user or Gold user picked
+ * is decided in the store, not here.
  */
 
 import { useEffect } from 'react'
@@ -32,8 +32,8 @@ export const useActiveCompany = () => useSelector(selectActiveCompanyInfo)
  *   - logs what was decided, and why, to the browser console
  *   - for the is_active rule only, mirrors the active company_id into secure
  *     storage, which authService sends as the `activecompanyid` header.
- *     For Gold nothing is written here: only the user's pick writes storage,
- *     so a reload or a list refresh can never replace it.
+ *     For Gold and sub users nothing is written here: their pick is the
+ *     store's to write (selectStoredCompany, fetchCompanies).
  */
 export const useActiveCompanyStorageSync = () => {
   const info = useActiveCompany()

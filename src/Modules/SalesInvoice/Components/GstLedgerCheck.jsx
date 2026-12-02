@@ -10,9 +10,9 @@ import LedgerForm from '@/Modules/Dashboard/Components/LedgerForm'
 import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
 import { fetchBankOptions, selectBankNames } from '@/Store/Slices/bankSlice'
 import { fetchLedgerGroups, fetchLedgers, selectLedgerGroups } from '@/Store/Slices/ledgerSlice'
-import { selectIsTallyErp } from '@/Store/Slices/profileSlice'
 import { missingGstTypes } from '@/Utils/gstLedgers'
 
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * What stands between the document and Save when a GST ledger it needs is
  * missing - and the way to fix it:
@@ -37,7 +37,8 @@ export default function GstLedgerCheck({ check, companyId, companyName, disabled
   const dispatch = useDispatch()
   const groups = useSelector(selectLedgerGroups)
   const bankNames = useSelector(selectBankNames)
-  const isTally = useSelector(selectIsTallyErp)
+  // A new ledger goes to Tally only with Send to Tally (useTallyWrite).
+  const isTally = useTallyWrite().toTally
   const canCreate = useSectionAccess(ACCESS_SECTIONS.LEDGER).create
   // The missing tax ({ tax, rates, suggestedName }) the open dialog creates a ledger for, or null.
   const [creating, setCreating] = useState(null)

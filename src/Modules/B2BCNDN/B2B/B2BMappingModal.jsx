@@ -19,6 +19,7 @@ import {
   taxMappingFor,
 } from '@/Modules/B2BCNDN/shared/ledgerMapping'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * B2B LEDGER MAPPING - the b2b mapping (keyword_b2b/, source b2b) in three tabs:
  *
@@ -81,6 +82,7 @@ const EMPTY_FORM = {
 }
 
 export default function B2BMappingModal({ open, onOpenChange, mapping, flat, ledgers, parties, initial, onSaved }) {
+  const createAction = useModuleAction('create')
   const [tab, setTab] = useState(initial?.tab ?? TAB.PURCHASE)
   const [form, setForm] = useState(() => ({
     ...EMPTY_FORM,
@@ -226,7 +228,7 @@ export default function B2BMappingModal({ open, onOpenChange, mapping, flat, led
           ) : null}
 
           {ledgerField}
-          <Button type="button" className="sm:mt-5" icon={Plus} loading={mapping.saving} onClick={save}>
+          <Button type="button" className="sm:mt-5" icon={Plus} loading={mapping.saving} title={createAction.title} disabled={!createAction.allowed} onClick={save}>
             Save
           </Button>
         </div>

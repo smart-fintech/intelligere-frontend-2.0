@@ -13,6 +13,7 @@ import {
   fetchProfile,
   // selectIsMsme,
   // selectOthersDetails,
+  selectIsSubUser,
   selectPaymentDetails,
   selectProfile,
   selectProfileDetails,
@@ -31,6 +32,9 @@ import {
 import { formatDate } from '@/Utils/date'
 import { api } from '@/Services/Global/apiService'
 import { downloadFileFromUrl } from '@/Utils/fileDownload'
+
+/** Not shown to a sub user: copies of the owner's, and none of it is theirs (selectIsSubUser). */
+const SUB_USER_HIDDEN_FIELDS = ['user_type', 'erp', 'tally_category']
 
 function ProfileFieldItem({
   item,
@@ -139,6 +143,7 @@ export default function Profile() {
   const status = useSelector(selectProfileStatus)
   const error = useSelector(selectProfileError)
   const savingField = useSelector(selectSavingField)
+  const subUser = useSelector(selectIsSubUser)
 
   const details = useSelector(selectProfileDetails) || {}
   const payment = useSelector(selectPaymentDetails) || {}
@@ -282,6 +287,8 @@ export default function Profile() {
 
   // Filter: Show field if it has valid data OR if it is editable (so user can click the pencil to fill it)
   const visibleFields = allFieldDefinitions.filter((item) => {
+    if (subUser && SUB_USER_HIDDEN_FIELDS.includes(item.field)) return false
+
     const hasData =
       item.raw !== null &&
       item.raw !== undefined &&

@@ -19,6 +19,7 @@ import { deleteDocument, getDocuVaultDocuments, markDocumentDownloaded } from '@
 import { orDash } from '@/Utils/display'
 import { saveFileFromUrl } from '@/Utils/fileDownload'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * ONE USER'S DOCUMENTS - the same screen for the Owner looking at a sub user and
  * for a sub user looking at their own. `email` says whose; the data is in the
@@ -47,6 +48,7 @@ function DownloadBadge({ downloaded }) {
 }
 
 export default function DocuVaultDocuments({ companyName, email, title, storageStatus, onBack }) {
+  const createAction = useModuleAction('create')
   const myEmail = getEmail()
   const list = useQuery({
     key: documentsKey(companyName, email),
@@ -234,7 +236,7 @@ export default function DocuVaultDocuments({ companyName, email, title, storageS
           >
             Refresh
           </Button>
-          <Button type="button" size="sm" icon={Upload} onClick={handleUploadClick}>
+          <Button type="button" size="sm" icon={Upload} title={createAction.title} disabled={!createAction.allowed} onClick={handleUploadClick}>
             Upload
           </Button>
         </div>

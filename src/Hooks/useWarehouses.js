@@ -24,15 +24,26 @@
  */
 
 import { MASTER_DATA_STALE_MS, QUERY } from '@/Constants/queryKeys'
+import { useMemo } from 'react'
+import { useSelector } from 'react-redux'
+
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { useQuery } from '@/Library/queryCache'
-import { getWarehouses } from '@/Services/Inventory/warehouseService'
+import { getAssignedWarehouseIds } from '@/Services/Auth/accessService'
+import { findCompanyById } from '@/Services/Company/companyService'
+import { getWarehouseId, getWarehouses } from '@/Services/Inventory/warehouseService'
+import { selectIsSubUser } from '@/Store/Slices/profileSlice'
 
 const NO_WAREHOUSES = []
 
 export default function useWarehouses(enabled = true, forCompanyId) {
-  const { activeCompanyId } = useActiveCompany()
+  const { activeCompanyId, allCompanies } = useActiveCompany()
   const companyId = forCompanyId ?? activeCompanyId
+  // A sub user sees only the warehouses that company's record gives them -
+  // that company's, never the active one's (forCompanyId may be another).
+  const subUser = useSelector(selectIsSubUser)
+  const assignedIds = subUser ? getAssignedWarehouseIds(findCompanyById(allCompanies, companyId)) : null
+  const assignedKey = assignedIds ? assignedIds.join(',') : null
 
   const query = useQuery({
     // As text: one company's list is one entry, whether its id came as 5 or "5".
@@ -42,9 +53,16 @@ export default function useWarehouses(enabled = true, forCompanyId) {
     enabled,
   })
 
+  const data = query.data ?? NO_WAREHOUSES
+  const warehouses = useMemo(() => {
+    if (assignedKey === null) return data
+    const allowed = new Set(assignedKey ? assignedKey.split(',') : [])
+    return data.filter((warehouse) => allowed.has(String(getWarehouseId(warehouse))))
+  }, [data, assignedKey])
+
   return {
     status: !enabled || !companyId ? 'idle' : query.status,
-    warehouses: query.data ?? NO_WAREHOUSES,
+    warehouses,
     error: query.status === 'failed' ? query.error : null,
     reload: query.reload,
   }

@@ -36,6 +36,7 @@ import { deleteErpEntry, getErpLedgers } from '@/Services/Accounting/ledgerExpor
 import { formatIndianCurrency } from '@/Utils/currency'
 import { downloadTextFile } from '@/Utils/fileDownload'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * LEDGER EXPORT FOR A USER ON ANOTHER ERP - every ledger for a financial year,
  * each opening out into its rows, the balances as the backend worked them out.
@@ -226,6 +227,7 @@ function LedgerRows({ ledgerName, rows, showDetails, onEdit, onDelete, deleting 
 }
 
 export default function ErpLedgerList({ companyName, companyId, companyAddress }) {
+  const createAction = useModuleAction('create')
   const [financialYear, setFinancialYear] = useState(() => currentFinancialYear())
 
   const erp = useQuery({
@@ -342,7 +344,7 @@ export default function ErpLedgerList({ companyName, companyId, companyAddress }
               {showing ? 'Hide All Details' : 'Show All Details'}
             </Button>
           ) : null}
-          <Button type="button" variant="outline" size="sm" icon={Plus} onClick={() => setOpening(ledger.name)}>
+          <Button type="button" variant="outline" size="sm" icon={Plus} title={createAction.title} disabled={!createAction.allowed} onClick={() => setOpening(ledger.name)}>
             Opening Balance
           </Button>
           <Button type="button" variant="outline" size="sm" icon={Landmark} onClick={() => setBanking(ledger.name)}>

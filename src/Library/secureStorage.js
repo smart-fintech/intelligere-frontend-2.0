@@ -239,6 +239,12 @@ export const getUuid = () => getItem(STORAGE_KEYS.UUID)
 // session that began before it was kept, until the next sign-in.
 export const getRole = () => getItem(STORAGE_KEYS.ROLE)
 
+/** The `role` a sub user signs in with (and is registered with). */
+export const SUB_USER_ROLE = 'SubUser'
+
+/** True when the signed-in user is a sub user, by the role saved at sign-in. */
+export const isSubUserSession = () => getRole() === SUB_USER_ROLE
+
 /* ------------------------------------------------------------------ */
 /* The company being worked in                                        */
 /* ------------------------------------------------------------------ */
@@ -252,8 +258,9 @@ export const getRole = () => getItem(STORAGE_KEYS.ROLE)
  * The id itself IS kept, for two readers:
  *   - authService, which sends it as the `activecompanyid` header on every
  *     request, from plain JavaScript with no access to the store
- *   - companySlice, for Tally Gold users only: the company they picked is
- *     the active company, and this is where that pick survives a reload
+ *   - companySlice, for sub users and Tally Gold users: the company they
+ *     picked is the active company, and this is where that pick survives a
+ *     reload
  *
  * It is written as { company_id } rather than a bare number on purpose.
  * Earlier builds stored a bare value that was sometimes the company's row

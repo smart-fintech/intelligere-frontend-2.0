@@ -20,6 +20,10 @@
  *   Accounting Professional                                   simple - always.
  *       Such a user cannot manage Inventory Management, so the company's
  *       plan is not even looked at.
+ *   a sub user                                                the company's
+ *       plan alone: full when the active company's `premium_modules` - what
+ *       they were given in it - lists it, simple when not. They have no user
+ *       type (selectIsSubUser), so the profile is not waited for.
  *
  * Both halves are read from where the app already keeps them, never asked
  * for again: who the user is from the profile in the store
@@ -36,24 +40,27 @@ import { useSelector } from 'react-redux'
 
 import { hasInventoryManagement } from '@/Services/Inventory/inventoryService'
 import { selectActiveCompany, selectCompanyStatus } from '@/Store/Slices/companySlice'
-import { selectIsMsme, selectProfile, selectProfileStatus } from '@/Store/Slices/profileSlice'
+import { selectIsMsme, selectIsSubUser, selectProfile, selectProfileStatus } from '@/Store/Slices/profileSlice'
 
 export default function useInventoryAccess() {
   const profile = useSelector(selectProfile)
   const profileStatus = useSelector(selectProfileStatus)
   const isMsme = useSelector(selectIsMsme)
+  const subUser = useSelector(selectIsSubUser)
 
   const company = useSelector(selectActiveCompany)
   const companyStatus = useSelector(selectCompanyStatus)
 
-  // Who the user is: known once the profile is in, or has failed to arrive.
-  const profileSettled = Boolean(profile) || profileStatus === 'failed'
-  if (!profileSettled) return { known: false, full: false }
+  if (!subUser) {
+    // Who the user is: known once the profile is in, or has failed to arrive.
+    const profileSettled = Boolean(profile) || profileStatus === 'failed'
+    if (!profileSettled) return { known: false, full: false }
 
-  // Not an MSME: the plan is not consulted, so there is nothing to wait for.
-  if (!isMsme) return { known: true, full: false }
+    // Not an MSME: the plan is not consulted, so there is nothing to wait for.
+    if (!isMsme) return { known: true, full: false }
+  }
 
-  // An MSME's answer is its company's plan, so the companies have to be in.
+  // An MSME's answer, and a sub user's, is its company's plan, so the companies have to be in.
   const companiesSettled = companyStatus === 'succeeded' || companyStatus === 'failed'
   if (!companiesSettled) return { known: false, full: false }
 

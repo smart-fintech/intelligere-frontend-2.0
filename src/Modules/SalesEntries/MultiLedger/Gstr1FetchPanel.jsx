@@ -5,11 +5,13 @@ import { SelectField } from '@/Components/Common/FormFields'
 import { GstPortalAuthDialogs } from '@/Components/Common/GstPortalAuthDialogs'
 import { Button } from '@/Components/ui/button'
 import { GSTR_1_FETCH_SECTIONS } from '@/Constants/salesEntries'
+import { useFeatureAccess } from '@/Hooks/useModuleAccess'
 import { cn } from '@/Library/utils'
 import { GSTR_1_OUTCOME } from '@/Modules/SalesEntries/MultiLedger/gstr1Reply'
 import { EntrySource } from '@/Modules/SalesEntries/shared/GetEntriesPanel'
 import { plural } from '@/Modules/SalesEntries/shared/ledgerLists'
 import { MONTH_OPTIONS } from '@/Modules/SalesInvoice/History/historyHelpers'
+import { FEATURE_PERMISSIONS, noFeatureMessage } from '@/Services/Auth/accessService'
 
 /**
  * FETCH FROM GSTR-1 - as the old screen, in the selection card itself: the
@@ -25,6 +27,8 @@ import { MONTH_OPTIONS } from '@/Modules/SalesInvoice/History/historyHelpers'
  *   total   the entries there now
  *   className  the view keeps it mounted, hidden, while the source is a file -
  *              a sign-in under way is not cut short by switching
+ *
+ * A sub user may Fetch only with GSTR1 in the active company (useFeatureAccess).
  */
 
 /** The month GSTR-1 is usually fetched for: the one before this. */
@@ -83,6 +87,7 @@ export default function Gstr1FetchPanel({ gstr1, total, companyName, disabled, c
   const years = yearOptions()
   // While the portal is read, or asks for the username / OTP, the period stays as it is.
   const locked = gstr1.fetching || gstr1.portal.step !== null
+  const allowed = useFeatureAccess(FEATURE_PERMISSIONS.GSTR1)
 
   const setPart = (field) => (value) => value && setPeriod((previous) => ({ ...previous, [field]: value }))
 
@@ -102,7 +107,8 @@ export default function Gstr1FetchPanel({ gstr1, total, companyName, disabled, c
             type="button"
             icon={CloudDownload}
             loading={gstr1.fetching}
-            disabled={locked || disabled || !period.month || !period.year}
+            title={allowed.known && !allowed.allowed ? noFeatureMessage('GSTR-1') : undefined}
+            disabled={locked || disabled || !allowed.allowed || !period.month || !period.year}
             onClick={fetchNow}
           >
             {gstr1.fetching ? 'Fetching...' : total > 0 ? 'Fetch and replace' : 'Fetch'}

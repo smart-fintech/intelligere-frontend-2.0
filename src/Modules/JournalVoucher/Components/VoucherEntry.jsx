@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { CheckCircle2, Download, FileSpreadsheet, Save, Send, Trash2, X } from 'lucide-react'
-import { useSelector } from 'react-redux'
 
 import { CsvUploadButton } from '@/Components/Common/CsvUploadButton'
 import { InlineAlert, RetryButton, StateMessage } from '@/Components/Common/DataList'
@@ -17,10 +16,10 @@ import { toast } from '@/Library/toast'
 import VoucherEditor from '@/Modules/JournalVoucher/Components/VoucherEditor'
 import { checkVoucher, toVoucherPayload, voucherFromTemplate, voucherFromUpload } from '@/Modules/JournalVoucher/journalVoucher'
 import { exportJvTemplate, readJvVoucherExcel, saveJvVouchers } from '@/Services/Accounting/journalVoucherService'
-import { selectIsErpKnown, selectIsTallyErp } from '@/Store/Slices/profileSlice'
 import { downloadFileFromUrl } from '@/Utils/fileDownload'
 import { safeFileName } from '@/Utils/pdf'
 
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * Vouchers from one template - typed in, or read from its Excel.
  *
@@ -99,8 +98,10 @@ function PreviewCard({ preview, errors, ledgers, isTally, saving, disabled, busy
 }
 
 export default function VoucherEntry({ companyId, template, ledgers, tally, onClose }) {
-  const isTally = useSelector(selectIsTallyErp)
-  const isErpKnown = useSelector(selectIsErpKnown)
+  // Send to Tally needs the permission; without it a Tally sub user saves (platform "app").
+  const tallyWrite = useTallyWrite()
+  const isTally = tallyWrite.toTally
+  const isErpKnown = tallyWrite.known
 
   const [entry, setEntry] = useState(JV_VOUCHER_ENTRY.FORM)
   const [voucher, setVoucher] = useState(() => voucherFromTemplate(template))

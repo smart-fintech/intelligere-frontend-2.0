@@ -3,6 +3,7 @@ import { AlertCircle, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import { ConfirmPopover } from '@/Components/Common/ConfirmPopover'
 import { Button } from '@/Components/ui/button'
 import { Skeleton } from '@/Components/ui/skeleton'
+import useModuleAccess from '@/Hooks/useModuleAccess'
 import { cn } from '@/Library/utils'
 
 /**
@@ -138,10 +139,16 @@ export function RetryButton({ onClick, label = 'Retry' }) {
  *     }}
  *   />
  */
-export function RowActions({ label, onEdit, onDelete, deleteConfirm }) {
+export function RowActions({ label, onEdit: givenEdit, onDelete, deleteConfirm }) {
+  // Inside a product module, a sub user's Edit and Delete permissions there
+  // (useModuleAccess) take the buttons away too; elsewhere `access` is null.
+  const access = useModuleAccess()
+  const onEdit = access && !access.edit ? undefined : givenEdit
+  const mayDelete = !access || access.delete
+
   // Either button is left out when it is not given - a user who may not
   // edit, or not delete, is not shown it (see useSectionAccess).
-  const canDelete = Boolean(deleteConfirm || onDelete)
+  const canDelete = mayDelete && Boolean(deleteConfirm || onDelete)
 
   const deleteButton = (
     <Button

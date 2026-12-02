@@ -13,8 +13,8 @@ import StatementSummary from '@/Modules/BankStatement/Components/StatementSummar
 import StatementUpload from '@/Modules/BankStatement/Components/StatementUpload'
 import useBankStatement from '@/Modules/BankStatement/useBankStatement'
 import { selectLedgers, selectLedgersCompanyId } from '@/Store/Slices/ledgerSlice'
-import { selectIsIntelligereErp, selectIsTallyErp } from '@/Store/Slices/profileSlice'
 
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 const VIEW = { STATEMENT: 'statement', MAPPING: 'mapping' }
 
 const VIEWS = [
@@ -28,8 +28,10 @@ const VIEWS = [
  * for a new company or Start over, so it always begins empty.
  */
 export default function BankStatementScreen({ company, companyId, banks, onRestart }) {
-  const isTally = useSelector(selectIsTallyErp)
-  const isIntelligere = useSelector(selectIsIntelligereErp)
+  // Send to Tally needs the permission; without it a Tally sub user verifies (platform "app").
+  const tallyWrite = useTallyWrite()
+  const isTally = tallyWrite.toTally
+  const isIntelligere = tallyWrite.intelligere
   const allLedgers = useSelector(selectLedgers)
   const ledgersFor = useSelector(selectLedgersCompanyId)
 

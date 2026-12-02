@@ -26,6 +26,7 @@ import {
 import useProductOptions, { useCompanyVendors } from '@/Modules/Procurement/useProductOptions'
 import { cancelEvent, getEvents } from '@/Services/Procurement/procurementAutomationService'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * The module's screen: Bids or Pre Bids, by stage, and everything done to one
  * of them - view, create, edit, cancel, a Pre Bid's chat, and the Bid created
@@ -45,6 +46,7 @@ const KIND_OPTIONS = [
 ]
 
 export default function ProcurementScreen({ companyId, companyName }) {
+  const createAction = useModuleAction('create')
   const [kind, setKind] = useState(EVENT_KIND.BID)
   const [stage, setStage] = useState(EVENT_STAGE.ONGOING)
   // { mode: 'view' | 'edit' | 'chat' | 'cancel' | 'createBid', id } or { mode: 'create' }
@@ -184,7 +186,7 @@ export default function ProcurementScreen({ companyId, companyName }) {
             >
               Refresh
             </Button>
-            <Button type="button" size="sm" icon={Plus} loading={checking} onClick={handleAdd}>
+            <Button type="button" size="sm" icon={Plus} loading={checking} title={createAction.title} disabled={!createAction.allowed} onClick={handleAdd}>
               Add {label}
             </Button>
           </div>

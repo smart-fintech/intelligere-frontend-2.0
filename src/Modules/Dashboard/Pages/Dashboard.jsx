@@ -14,7 +14,8 @@ import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import ModuleLayout from '@/Modules/Dashboard/Components/ModuleLayout'
 import { cn } from '@/Library/utils'
-import { hasActiveModule } from '@/Services/Auth/accessService'
+import useModuleAccess from '@/Hooks/useModuleAccess'
+import { NO_VIEW_MESSAGE, hasActiveModule } from '@/Services/Auth/accessService'
 
 /**
  * Modules & Features - the landing page after signing in, and the first tab
@@ -41,7 +42,11 @@ import { hasActiveModule } from '@/Services/Auth/accessService'
 function FeatureCard({ module, company }) {
   const Icon = module.icon
   const released = module.status === MODULE_STATUS.AVAILABLE
-  const open = released && hasActiveModule(company, module.key)
+  // A sub user also needs it in this company, and View (useModuleAccess).
+  const access = useModuleAccess(module.key)
+  const has = access.subUser ? access.available : hasActiveModule(company, module.key)
+  const viewable = access.known && access.view
+  const open = released && has && viewable
   // The lift and the brand colours are for a card that does something.
   const available = open
 
@@ -91,7 +96,15 @@ function FeatureCard({ module, company }) {
 
   return (
     // The app's shared tooltip, the same one the header buttons use.
-    <Tooltip text={released && !open ? `${module.name} is not active for this company` : module.description}>
+    <Tooltip
+      text={
+        released && !open
+          ? has && access.known && !viewable
+            ? NO_VIEW_MESSAGE
+            : `${module.name} is not active for this company`
+          : module.description
+      }
+    >
       {open ? (
         <Link
           to={module.path}

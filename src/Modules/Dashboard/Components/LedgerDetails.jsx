@@ -91,6 +91,7 @@ import { orDash } from '@/Utils/display'
 import LedgerCsvUpload from './LedgerCsvUpload'
 import LedgerForm from './LedgerForm'
 
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * Safety net for Sync Now: the longest the loader waits for Tally's
  * stop_loader. A large company can take a while, so this is generous - it
@@ -147,6 +148,9 @@ export default function LedgerDetails() {
   const activeCompanyName = useSelector(selectActiveCompanyName)
   // Sync Now fetches from Tally, so only Tally users get it.
   const isTally = useSelector(selectIsTallyErp)
+  // Saving a ledger is a write: to Tally only with Send to Tally (useTallyWrite).
+  // Fetching from Tally below is a read, and keeps the ERP.
+  const writesToTally = useTallyWrite().toTally
 
   // True from the click until the reloaded list is on screen.
   const [syncing, setSyncing] = useState(false)
@@ -590,7 +594,7 @@ export default function LedgerDetails() {
               <LedgerCsvUpload
                 companyId={companyId}
                 companyName={company?.comp_name}
-                isTally={isTally}
+                isTally={writesToTally}
                 onImported={reload}
               />
             ) : null}
@@ -607,7 +611,7 @@ export default function LedgerDetails() {
               bankNames={bankNames}
               onSaved={handleSaved}
               onCancel={() => setEditing(null)}
-              isTally={isTally}
+              isTally={writesToTally}
               onRefresh={reload}
             />
           </div>

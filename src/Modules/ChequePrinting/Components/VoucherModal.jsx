@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSelector } from 'react-redux'
 
 import { InlineAlert, RetryButton } from '@/Components/Common/DataList'
 import { Field, FormGrid, SelectField } from '@/Components/Common/FormFields'
@@ -14,11 +13,12 @@ import { useBankOptions, useLedgerOptions } from '@/Modules/ChequePrinting/useCh
 import useTallyExchange from '@/Modules/GstCompare/useTallyExchange'
 import { BANK_STATEMENT_SOCKET_MODULE, buildBankStatementSocketMessage } from '@/Services/Accounting/bankStatementService'
 import { updateCheque } from '@/Services/Accounting/chequeService'
-import { selectIsErpKnown, selectIsIntelligereErp } from '@/Store/Slices/profileSlice'
 import { formatIndianCurrency } from '@/Utils/currency'
 import { formatDate } from '@/Utils/date'
 import { orDash } from '@/Utils/display'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * Posting one cheque's voucher: Dr the payee's ledger, Cr the bank.
  *
@@ -38,8 +38,11 @@ import { orDash } from '@/Utils/display'
  * bank's name, as the cheque has it. A ref stops a double click posting twice.
  */
 export default function VoucherModal({ cheque, companyName, companyId, alreadyPosted, onClose }) {
-  const isIntelligere = useSelector(selectIsIntelligereErp)
-  const isErpKnown = useSelector(selectIsErpKnown)
+  const createAction = useModuleAction('create')
+  // Send to Tally needs the permission; without it a Tally sub user posts (platform "app").
+  const tallyWrite = useTallyWrite()
+  const isIntelligere = tallyWrite.intelligere
+  const isErpKnown = tallyWrite.known
   const banks = useBankOptions(companyId)
   const ledgers = useLedgerOptions(companyId)
 
@@ -138,7 +141,7 @@ export default function VoucherModal({ cheque, companyName, companyId, alreadyPo
           <Button type="button" variant="outline" disabled={posting} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="button" variant="secondary" loading={posting} disabled={!isErpKnown} onClick={post}>
+          <Button type="button" variant="secondary" loading={posting} title={createAction.title} disabled={!isErpKnown || !createAction.allowed} onClick={post}>
             {tally.busy ? 'Waiting for Tally...' : isIntelligere || !isErpKnown ? 'Post Voucher' : 'Send to Tally'}
           </Button>
         </>

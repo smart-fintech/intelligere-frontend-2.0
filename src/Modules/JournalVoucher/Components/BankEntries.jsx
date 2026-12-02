@@ -15,6 +15,7 @@ import VoucherEditor from '@/Modules/JournalVoucher/Components/VoucherEditor'
 import { checkVoucher, toVoucherPayload, voucherFromBankEntry } from '@/Modules/JournalVoucher/journalVoucher'
 import { deleteJvBankEntries, saveJvVouchers } from '@/Services/Accounting/journalVoucherService'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * THE BANK ENTRIES - bank statement entries verified against a JV ledger that
  * is in exactly one template, by template. Each is that template's voucher
@@ -35,6 +36,7 @@ import { deleteJvBankEntries, saveJvVouchers } from '@/Services/Accounting/journ
 const isClean = (errors) => Object.keys(errors).length === 0
 
 export default function BankEntries({ companyId, bankEntries, ledgers, onOpenDetect }) {
+  const createAction = useModuleAction('create')
   const groups = bankEntries.data?.single ?? []
   const waiting = bankEntries.data?.multi.length ?? 0
 
@@ -165,7 +167,7 @@ export default function BankEntries({ companyId, bankEntries, ledgers, onOpenDet
           <p className="text-sm text-muted-foreground">
             Showing <span className="font-medium text-brand">{activeGroup.template}</span> entries
           </p>
-          <Button type="button" size="sm" icon={Save} loading={busy === 'all'} disabled={faulty > 0 || locked} onClick={() => post('all', entries)}>
+          <Button type="button" size="sm" icon={Save} loading={busy === 'all'} title={createAction.title} disabled={faulty > 0 || locked || !createAction.allowed} onClick={() => post('all', entries)}>
             Save All {entries.length}
           </Button>
         </div>
@@ -195,7 +197,8 @@ export default function BankEntries({ companyId, bankEntries, ledgers, onOpenDet
                         size="sm"
                         icon={Save}
                         loading={busy === `save:${entry.key}`}
-                        disabled={!isClean(errors) || locked}
+                        title={createAction.title}
+                        disabled={!isClean(errors) || locked || !createAction.allowed}
                         onClick={() => post(`save:${entry.key}`, [entry])}
                       >
                         Save

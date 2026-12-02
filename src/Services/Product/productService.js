@@ -60,6 +60,7 @@ import { api } from '@/Services/Global/apiService'
 import { changesProducts } from '@/Services/Product/productCache'
 import { toList } from '@/Services/Global/apiHelpers'
 
+import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
 const PRODUCT_URL = 'inventory/intelligere_product_create/'
 const PRODUCT_GROUP_URL = 'inventory/product_group_list/'
 const PRODUCT_UNITS_URL = 'inventory/product_units/'
@@ -144,7 +145,7 @@ export const getProductGroups = async (companyName) => {
  * { "msg": "Product group created" }.
  */
 export const createProductGroup = (companyName, groupName) =>
-  api.post(PRODUCT_GROUP_URL, { company_name: companyName, group_name: groupName })
+  api.post(PRODUCT_GROUP_URL, withAppPlatform({ company_name: companyName, group_name: groupName }))
 
 /**
  * The units one company's products can be counted in - a plain list of
@@ -243,7 +244,7 @@ export const buildIntelligereProductPayload = (companyName, form, vendors = []) 
 })
 
 /** Adds a product. `payload` is buildIntelligereProductPayload's. */
-export const createIntelligereProduct = (payload) => changesProducts(api.post(PRODUCT_URL, payload))
+export const createIntelligereProduct = (payload) => changesProducts(api.post(PRODUCT_URL, withAppPlatform(payload)))
 
 /**
  * Changes a product. The backend identifies it by `id` - the product's own,
@@ -251,7 +252,7 @@ export const createIntelligereProduct = (payload) => changesProducts(api.post(PR
  * be changed. `payload` is the same body a create sends.
  */
 export const updateIntelligereProduct = (id, payload) =>
-  changesProducts(api.put(PRODUCT_URL, { product_id: id, ...payload }))
+  changesProducts(api.put(PRODUCT_URL, withAppPlatform({ product_id: id, ...payload })))
 
 /**
  * Whether a reply to "add this product" is the backend declining because
@@ -302,7 +303,7 @@ export const importProductCsv = ({ companyId, erpType, file }) => {
   body.append('user_erp_type', erpType)
 
   return changesProducts(
-    api.post(PRODUCT_CSV_IMPORT_URL, body, {
+    api.post(PRODUCT_CSV_IMPORT_URL, withAppPlatform(body), {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
   )

@@ -67,7 +67,17 @@
  *                             Inventory (canAssignRole)
  *   anyone else               as before
  *
- * Every helper that depends on it takes the user type as `userType`.
+ * A SUB USER creating sub users has no user type. Theirs is a rule of its own,
+ * read from the company's record, which is already what they were given in it:
+ *
+ *   modules          the company's own active and premium modules
+ *   Send to Tally    offered only where they hold it themselves. Where they do
+ *                    not, another sub user's saved value is left as it is
+ *   role             where the company has Multi Department AND Purchase
+ *                    Inventory
+ *
+ * Every helper that depends on it takes the user type as `userType` - which
+ * is SUB_USER_ROLE when the parent is a sub user.
  *
  * ------------------------------------------------------------------
  * CHANGING ONE
@@ -101,7 +111,6 @@ import {
   isAccountingProfessionalType,
   isModuleNamed,
   isMsmeType,
-  listsModule,
 } from '@/Services/Auth/accessService'
 import { api } from '@/Services/Global/apiService'
 import { findCompanyById } from '@/Services/Company/companyService'
@@ -168,6 +177,9 @@ export const PROFESSIONAL_SUB_USER_MODULES = [
  */
 const PRODUCT_DETAILS_PERMISSION = 'Product Details'
 
+/** Whether `userType` stands for a parent who is a sub user - see the top of this file. */
+const isSubUserParent = (userType) => userType === SUB_USER_ROLE
+
 /** A company's module list, always as an array of names. */
 const toModuleList = (modules) =>
   Array.isArray(modules) ? modules.filter((name) => typeof name === 'string' && name) : []
@@ -198,11 +210,13 @@ export const getCompanyModules = (company, userType) => {
  * The permissions offered for one company, in the usual order: Product
  * Details only for a company with Inventory Management - never an Accounting
  * Professional's, as it goes up with a premium module - and Send to Tally
- * only for an MSME.
+ * only for an MSME, or a sub user who holds it in this company.
  */
 export const getCompanyPermissions = (company, userType) => {
   const withProductDetails = !isAccountingProfessionalType(userType) && hasInventoryManagement(company)
-  const withSendToTally = isMsmeType(userType)
+  const withSendToTally = isSubUserParent(userType)
+    ? company?.Permissions?.[SEND_TO_TALLY_PERMISSION] === true
+    : isMsmeType(userType)
   return SUB_USER_PERMISSIONS.filter(
     (name) =>
       (name !== PRODUCT_DETAILS_PERMISSION || withProductDetails) &&
@@ -247,11 +261,10 @@ const hasFeature = (company, feature) =>
  * The entry in a company's `active_modules` that is its Purchase Inventory -
  * matched as listsModule does (case, spaces and punctuation aside).
  */
-const COMPANY_MODULE_PURCHASE_INVENTORY = 'Purchase Inventory'
+const COMPANY_FEATURE_PURCHASE_INVENTORY = 'Purchase Inventory'
 
-/** Whether a company's `active_modules` lists Purchase Inventory. */
-export const hasPurchaseInventory = (company) =>
-  listsModule(company?.active_modules, [COMPANY_MODULE_PURCHASE_INVENTORY])
+/** Whether a company's `features` (tally/user-companies-list/) lists Purchase Inventory. */
+export const hasPurchaseInventory = (company) => hasFeature(company, COMPANY_FEATURE_PURCHASE_INVENTORY)
 
 /**
  * Whether the company has roles at all: only a company with "Multi
@@ -261,19 +274,21 @@ export const hasPurchaseInventory = (company) =>
 export const hasRoles = (company) => hasFeature(company, COMPANY_FEATURE_MULTI_DEPARTMENT)
 
 /**
- * Whether the form shows Role Name at all for this company: never to an
- * Accounting Professional, otherwise only where the company has roles.
+ * Whether roles exist for this company at all - the Role Name field in the
+ * sub user form, and the Role view (Create Role, Edit, Delete): never for an
+ * Accounting Professional; otherwise only where the company has roles
+ * (hasRoles) AND Purchase Inventory in its `features`. Without either there
+ * is nothing about roles on screen - no field, no message - and none is sent.
  */
-export const showsRoleField = (company, userType) => !isAccountingProfessionalType(userType) && hasRoles(company)
+export const showsRoleField = (company, userType) =>
+  !isAccountingProfessionalType(userType) && hasRoles(company) && hasPurchaseInventory(company)
 
 /**
- * Whether a sub user can be given a ROLE in this company: Role Name is shown
- * (showsRoleField), and for an MSME the company also has Purchase Inventory.
- * Where this is false no role is asked for and none is sent; an MSME's
- * company that has roles but not Purchase Inventory shows Role Name disabled.
+ * Whether a sub user can be given a ROLE in this company - exactly where Role
+ * Name is shown (showsRoleField). Where it is false no role is asked for and
+ * no Role Name is sent, on a create or an edit.
  */
-export const canAssignRole = (company, userType) =>
-  showsRoleField(company, userType) && (!isMsmeType(userType) || hasPurchaseInventory(company))
+export const canAssignRole = (company, userType) => showsRoleField(company, userType)
 
 /**
  * The company's user plan as its `features` name it - "Single User",
@@ -436,7 +451,7 @@ export const buildSubUserUpdatePayload = ({ subUser, assignments, kept = [], use
       return [
         original?.key ?? String(company.comp_name),
         {
-          ...block,
+          ...withoutRoleName(block),
           ...(canAssignRole(company, userType) ? { 'Role Name': config.roleName } : {}),
           Permissions: toPermissionsBlock(company, config.permissions, readDetails(block.Permissions), userType),
           warehouse_id: config.warehouseIds.map(toWarehouseId),
@@ -448,6 +463,13 @@ export const buildSubUserUpdatePayload = ({ subUser, assignments, kept = [], use
     }),
   ]),
 })
+
+/** A stored block without its Role Name - a company that cannot give roles sends none back. */
+const withoutRoleName = (block) => {
+  const rest = { ...block }
+  delete rest['Role Name']
+  return rest
+}
 
 /** Saves the changes to a sub user. */
 export const updateSubUser = (payload) => api.put(SUB_USER_LIST_URL, payload)
@@ -557,7 +579,8 @@ const toFormPermission = (key) => SUB_USER_PERMISSIONS.find((name) => permission
  * company offers (getCompanyPermissions), true or false; one it does not
  * offer is left out. Over `stored` (a block's own, when it is changed), each
  * goes under the key it was stored under, and keys the form does not know
- * stay as they were.
+ * stay as they were - as does Send to Tally when a sub user who does not hold
+ * it makes the change.
  */
 const toPermissionsBlock = (company, selected, stored = {}, userType) => {
   const offered = getCompanyPermissions(company, userType)
@@ -566,6 +589,7 @@ const toPermissionsBlock = (company, selected, stored = {}, userType) => {
     const storedKeys = Object.keys(stored).filter((key) => toFormPermission(key) === name)
 
     if (!offered.includes(name)) {
+      if (name === SEND_TO_TALLY_PERMISSION && isSubUserParent(userType)) return
       storedKeys.forEach((key) => delete block[key])
       return
     }

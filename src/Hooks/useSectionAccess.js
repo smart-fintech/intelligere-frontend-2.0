@@ -19,22 +19,22 @@
  * several sections at once (see useModuleNav).
  */
 
-import { useState } from 'react'
 import { useSelector } from 'react-redux'
 
-import { getRole } from '@/Library/secureStorage'
-import { FULL_ACCESS, NO_ACCESS, getSectionAccess, isSubUserRole } from '@/Services/Auth/accessService'
+import { FULL_ACCESS, NO_ACCESS, getSectionAccess } from '@/Services/Auth/accessService'
 import { selectActiveCompany, selectCompanyStatus } from '@/Store/Slices/companySlice'
+import { selectIsSubUser } from '@/Store/Slices/profileSlice'
 
 /** { known, subUser, company } - what getSectionAccess is asked with. */
 export function useAccessScope() {
-  // Read once per screen: the role only changes with a new sign-in.
-  const [subUser] = useState(() => isSubUserRole(getRole()))
+  // The role saved at sign-in, as the store keeps it (selectIsSubUser).
+  const subUser = useSelector(selectIsSubUser)
   const company = useSelector(selectActiveCompany)
   const companyStatus = useSelector(selectCompanyStatus)
 
   // A sub user's answer is the company's record, so the companies must be in.
-  const known = !subUser || companyStatus === 'succeeded' || companyStatus === 'failed'
+  // One already in is used while the list reloads, so nothing flickers.
+  const known = !subUser || Boolean(company) || companyStatus === 'succeeded' || companyStatus === 'failed'
 
   return { known, subUser, company }
 }

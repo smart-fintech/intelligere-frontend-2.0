@@ -12,6 +12,7 @@ import { toast } from '@/Library/toast'
 import { fetchCompanies, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { fetchProfile } from '@/Store/Slices/profileSlice'
 
+import { useTallyWriteSync } from '@/Hooks/useModuleAccess'
 /**
  * The app shell - the frame that stays on screen while pages change.
  *
@@ -76,6 +77,9 @@ export default function AppLayout() {
   // `activecompanyid` request header in step with it (not for Gold users,
   // whose pick is the only thing that writes it). Mounted here, once.
   useActiveCompanyStorageSync()
+  // Keeps the services told where a sub user's writes go (Tally, or the
+  // Intelligere API with platform "app") - see useTallyWrite.
+  useTallyWriteSync()
 
   /* ---------------- The companies ----------------
      Loaded here for the same reason and in the same way: the company the

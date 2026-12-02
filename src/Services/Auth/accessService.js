@@ -18,6 +18,13 @@
  *   2. the action's permission is true            Permissions["View"]
  *   3. the company is entitled to the section     SECTION_ENTITLEMENTS below
  *
+ * PRODUCT MODULES follow the same pattern (getModuleAccess): an action on a
+ * module needs the module in the company's `active_modules` or
+ * `premium_modules`, AND the general permission for the action. A FEATURE
+ * (E-Invoice, GSTR1, Send to Tally, ...) needs its own permission
+ * (canUseFeature). A sub user sees only their own warehouses
+ * (getAssignedWarehouseIds).
+ *
  * Every check is `=== true`: a permission that is missing, false, or anything
  * else is a no. The permissions are always the ACTIVE company's own record,
  * so moving to another company changes the answer with it.
@@ -31,10 +38,11 @@
  */
 
 import { B2B_CNDN_MODULE, B2B_MODULE_NAMES, CNDN_MODULE_NAMES } from '@/Constants/b2bCndn'
+import { SUB_USER_ROLE } from '@/Library/secureStorage'
 import { hasInventoryManagement } from '@/Services/Inventory/inventoryService'
 
-/** The `role` a sub user signs in with (and is registered with). */
-export const SUB_USER_ROLE = 'SubUser'
+// Kept beside the saved role it is compared with; offered here with the rules.
+export { SUB_USER_ROLE }
 
 /** What a link to a section the user may not view says, on hover and focus. */
 export const NO_VIEW_MESSAGE = "You don't have permission to view this module."
@@ -45,6 +53,30 @@ export const ACCESS_SECTIONS = {
   LEDGER: 'Ledger Details',
   BANK: 'Bank Details',
 }
+
+/**
+ * The features with a permission of their own - spelt exactly as the backend
+ * sends it. Used where the feature lives, through canUseFeature.
+ */
+export const FEATURE_PERMISSIONS = {
+  E_INVOICE: 'E-Invoice',
+  E_WAY_BILL: 'E-WayBill',
+  GSTR1: 'GSTR1',
+  IMS: 'IMS',
+  SEND_TO_TALLY: 'Send to Tally',
+  ACCEPT_X_TO_Y: 'Accept X to Y Invoice',
+}
+
+/** What a sub user is told about an action they may not take. */
+export const NO_ACTION_MESSAGES = {
+  view: NO_VIEW_MESSAGE,
+  create: "You don't have permission to create here.",
+  edit: "You don't have permission to edit here.",
+  delete: "You don't have permission to delete here.",
+}
+
+/** What a feature the user may not use says, on hover. */
+export const noFeatureMessage = (feature) => `You don't have permission to use ${feature}.`
 
 /** The actions, by their permission key, and the name each has in an answer. */
 const ACTIONS = {
@@ -203,9 +235,52 @@ export const NO_ACCESS = Object.freeze({ view: false, create: false, edit: false
 export const getSectionAccess = ({ subUser, company }, section) => {
   if (!subUser) return FULL_ACCESS
   if (!hasPermission(company, section) || !isEntitled(company, section)) return NO_ACCESS
+  return getActionAccess(company)
+}
 
+/** The four general permissions of a company record, as an answer. */
+const getActionAccess = (company) => {
   const access = Object.fromEntries(
     Object.entries(ACTIONS).map(([action, key]) => [action, hasPermission(company, key)]),
   )
   return { ...access, any: Object.values(access).some(Boolean) }
+}
+
+/* ------------------------------------------------------------------ */
+/* Product modules, features and warehouses                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Whether the company - for a sub user, what they were given in it - has a
+ * product module, in its `active_modules` OR its `premium_modules`, under
+ * any name the module goes by (BACKEND_MODULE_NAMES, MODULE_LIST_NAMES).
+ */
+export const hasCompanyModule = (company, moduleKey) => {
+  const names = namesOfModule(moduleKey)
+  return listsModule(company?.active_modules, names) || listsModule(company?.premium_modules, names)
+}
+
+/**
+ * What the user may do with one product module (PRODUCT_MODULES, by key):
+ *
+ *   { available, view, create, edit, delete, any }
+ *
+ * A sub user: `available` when the company has the module (hasCompanyModule),
+ * and each action only when it is available AND its general permission is
+ * true. Anyone else: everything - whether the company has the module is the
+ * module page's own question, as it always was.
+ */
+export const getModuleAccess = ({ subUser, company }, moduleKey) => {
+  if (!subUser) return { ...FULL_ACCESS, available: true }
+  if (!company || !hasCompanyModule(company, moduleKey)) return { ...NO_ACCESS, available: false }
+  return { ...getActionAccess(company), available: true }
+}
+
+/** Whether the user may use a feature (FEATURE_PERMISSIONS). Anyone but a sub user may. */
+export const canUseFeature = ({ subUser, company }, feature) => !subUser || hasPermission(company, feature)
+
+/** A sub user's own warehouses in a company - its record's `warehouse_id`, as text. */
+export const getAssignedWarehouseIds = (company) => {
+  const ids = company?.warehouse_id
+  return (Array.isArray(ids) ? ids : ids !== null && ids !== undefined && ids !== '' ? [ids] : []).map(String)
 }

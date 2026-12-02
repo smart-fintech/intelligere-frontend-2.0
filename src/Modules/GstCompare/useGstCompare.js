@@ -62,10 +62,13 @@ import {
 } from '@/Services/Gst/gstCompareService'
 import { downloadFileFromUrl } from '@/Utils/fileDownload'
 
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 export const LEDGER_SOURCE = Object.freeze({ UPLOAD: 'upload', TALLY: 'tally', INTELLIGERE: 'intelligere', PAST: 'past' })
 export const PORTAL_SOURCE = Object.freeze({ UPLOAD: 'upload', API: 'api' })
 
 export default function useGstCompare({ companyName, companyId }) {
+  // Writing the vouchers to Tally needs Send to Tally (useTallyWrite).
+  const tallyWrite = useTallyWrite()
   const [ledgerSource, setLedgerSource] = useState(LEDGER_SOURCE.UPLOAD)
   const [portalSource, setPortalSource] = useState(PORTAL_SOURCE.UPLOAD)
 
@@ -294,6 +297,13 @@ export default function useGstCompare({ companyName, companyId }) {
     if (rows.length === 0) {
       if (hasEdits) toast.success('Data updated successfully.')
       else toast.info('There are no changes to update.')
+      return
+    }
+    // Without Send to Tally (a Tally sub user) the changes stay saved here, and
+    // nothing is written to Tally.
+    if (tallyWrite.inApp) {
+      if (hasEdits) toast.success('Data updated successfully.')
+      toast.info("The vouchers were not written to Tally - you don't have permission to send to Tally.")
       return
     }
     sentRows.current = rows

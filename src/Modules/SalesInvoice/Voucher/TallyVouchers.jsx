@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from 'react'
-import { useSelector } from 'react-redux'
 import { AlertCircle, BadgeCheck, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Eye, FileText, Pencil, RefreshCw, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react'
 
 import { ActionDropdown } from '@/Components/Common/ActionDropdown'
@@ -38,8 +37,9 @@ import {
   voucherTypesOfGroup,
   vouchersOfType,
 } from '@/Services/Invoice/tallyVoucherService'
-import { selectIsErpKnown, selectIsTallyErp } from '@/Store/Slices/profileSlice'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * VOUCHER - the company's Tally vouchers (invoice/tally-vouchers/), read
  * through the one shared answer per company (useTallyVouchers), one document
@@ -159,6 +159,8 @@ const applyChoice = (current, change) => {
 }
 
 export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, parties, labels = SALES_LABELS, selection = 0 }) {
+  const createAction = useModuleAction('create')
+  const editAction = useModuleAction('edit')
   const companyId = company.company_id
   // `selection`: the times the screen's Voucher view was chosen - each asks for the latest (useTallyVouchers).
   const vouchers = useTallyVouchers(companyId, true, selection)
@@ -170,8 +172,11 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
   const voucherTypeList = useVoucherTypes(company.comp_name)
   const tally = useVoucherTallySend(companyId)
   // The ERP decides Send to Tally or Verified - not pressable until it is known.
-  const isTally = useSelector(selectIsTallyErp)
-  const erp = { known: useSelector(selectIsErpKnown), isTally }
+  // Send to Tally needs the permission; without it a Tally sub user verifies
+  // (platform "app"), and any missing masters are made through the Intelligere API.
+  const tallyWrite = useTallyWrite()
+  const isTally = tallyWrite.toTally
+  const erp = { known: tallyWrite.known, isTally }
 
   const [type, setType] = useState(types[0])
   const rows = useMemo(() => uniqueVouchers(vouchersOfType(vouchers.groups, type).map(readVoucher)), [vouchers.groups, type])
@@ -550,21 +555,21 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
                               <Button type="button" variant="outline" size="sm" icon={X} disabled={saving} onClick={discardEdit}>
                                 Cancel
                               </Button>
-                              <Button type="button" size="sm" icon={Save} loading={saving} onClick={saveEdit}>
+                              <Button type="button" size="sm" icon={Save} loading={saving} title={editAction.title} disabled={!editAction.allowed} onClick={saveEdit}>
                                 Save Changes
                               </Button>
                             </>
                           ) : canEditVoucher(voucher) ? (
-                            <Button type="button" variant="outline" size="sm" icon={Pencil} disabled={sending} onClick={startEdit}>
+                            <Button type="button" variant="outline" size="sm" icon={Pencil} title={editAction.title} disabled={sending || !editAction.allowed} onClick={startEdit}>
                               Edit
                             </Button>
                           ) : null}
                           {erp.isTally ? (
-                            <Button type="button" size="sm" icon={Send} loading={sending} disabled={!erp.known || tally.sendingId !== null || editingThis} title={editingThis ? 'Save or cancel the changes first' : undefined} onClick={() => act(voucher, 'send')}>
+                            <Button type="button" size="sm" icon={Send} loading={sending} disabled={!erp.known || tally.sendingId !== null || editingThis || !createAction.allowed} title={editingThis ? 'Save or cancel the changes first' : createAction.title} onClick={() => act(voucher, 'send')}>
                               Send to Tally
                             </Button>
                           ) : (
-                            <Button type="button" size="sm" icon={BadgeCheck} loading={sending} disabled={!erp.known || tally.sendingId !== null || editingThis} title={editingThis ? 'Save or cancel the changes first' : undefined} onClick={() => act(voucher, 'verify')}>
+                            <Button type="button" size="sm" icon={BadgeCheck} loading={sending} disabled={!erp.known || tally.sendingId !== null || editingThis || !createAction.allowed} title={editingThis ? 'Save or cancel the changes first' : createAction.title} onClick={() => act(voucher, 'verify')}>
                               Verified
                             </Button>
                           )}

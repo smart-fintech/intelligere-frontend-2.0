@@ -100,6 +100,7 @@ import BasicProductForm from './BasicProductForm'
 import ProductCsvUpload from './ProductCsvUpload'
 import ProductTable from './ProductTable'
 
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * Safety net for Sync Now: the longest the loader waits for Tally's
  * stop_loader. A large company can take a while, so this is generous - it
@@ -114,7 +115,10 @@ export default function BasicProducts() {
 
   // Tally, or - for everyone else - Intelligere. See "Which ERP" at the top.
   const isTally = useSelector(selectIsTallyErp)
-  const erp = isTally ? BASIC_PRODUCT_ERP.TALLY : BASIC_PRODUCT_ERP.INTELLIGERE
+  // Saving a product, or a file of them, is a write: to Tally only with Send to
+  // Tally (useTallyWrite). The list and Fetch from Tally keep the ERP.
+  const writesToTally = useTallyWrite().toTally
+  const erp = writesToTally ? BASIC_PRODUCT_ERP.TALLY : BASIC_PRODUCT_ERP.INTELLIGERE
 
   /* ---------------- The list ----------------
      The one product list every user has (useProducts - POST inventory/product/
@@ -160,7 +164,7 @@ export default function BasicProducts() {
   // No vendors at all for an Accounting Professional without Inventory
   // Management (Simple Inventory - see offersVendors): no field, no request.
   const withVendors = offersVendors(professional, activeCompany)
-  const vendors = useVendorOptions(!isTally && withVendors)
+  const vendors = useVendorOptions(!writesToTally && withVendors)
 
   /* ---------------- Sync Now (Tally) ---------------- */
 
@@ -352,7 +356,7 @@ export default function BasicProducts() {
         <ProductCsvUpload
           companyId={companyId}
           companyName={companyName}
-          isTally={isTally}
+          isTally={writesToTally}
           onImported={() => {
             reload()
             groups.reload()

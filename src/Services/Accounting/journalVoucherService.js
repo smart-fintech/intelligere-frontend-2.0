@@ -53,6 +53,7 @@ import { hasActiveModule } from '@/Services/Auth/accessService'
 import { api } from '@/Services/Global/apiService'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
 
+import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
 const LEDGERS_URL = 'journal_vouchers/jv-ledgers/'
 const TEMPLATES_URL = 'journal_vouchers/jv-templates/'
 const TEMPLATE_EXPORT_URL = 'journal_vouchers/jv-templates-export/'
@@ -126,7 +127,7 @@ export const readJvVoucherExcel = (companyId, templateName, file) => {
 export const getJvVouchers = (companyId) => api.post(VOUCHERS_URL, { company_id: companyId })
 
 /** Each voucher is { template_name, voucher_date: 'YYYY-MM-DD', narration, dr, cr }. */
-export const saveJvVouchers = (companyId, vouchers) => api.post(VOUCHERS_URL, { company_id: companyId, vouchers })
+export const saveJvVouchers = (companyId, vouchers) => api.post(VOUCHERS_URL, withAppPlatform({ company_id: companyId, vouchers }))
 
 /** `id` counts within its template, so both are needed. */
 export const deleteJvVoucher = (companyId, templateName, id) =>

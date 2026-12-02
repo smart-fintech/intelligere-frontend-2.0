@@ -58,6 +58,7 @@ import {
 } from '@/Modules/Procurement/vendorCurrency'
 import { createEvent, updateEvent } from '@/Services/Procurement/procurementAutomationService'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * Create a Bid or a Pre Bid, or edit one.
  *
@@ -472,6 +473,7 @@ function SavedFiles({ urls }) {
 
 export default function EventFormModal({ kind, event = null, fromPreBid = null, companyId, companyName, onClose }) {
   const editing = Boolean(event)
+  const saveAction = useModuleAction(editing ? 'edit' : 'create')
   const preBid = kind === EVENT_KIND.PRE_BID
   // Create Bid: a new Bid prefilled from a Pre Bid whose technical bid has closed.
   const createBid = !editing && !preBid && Boolean(fromPreBid)
@@ -673,7 +675,7 @@ export default function EventFormModal({ kind, event = null, fromPreBid = null, 
           <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="button" icon={Save} loading={saving} onClick={handleSave}>
+          <Button type="button" icon={Save} loading={saving} title={saveAction.title} disabled={!saveAction.allowed} onClick={handleSave}>
             {editing ? 'Update' : createBid ? 'Create Financial Bid' : 'Save'}
           </Button>
         </>

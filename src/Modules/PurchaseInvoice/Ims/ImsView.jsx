@@ -12,11 +12,12 @@ import { Card, CardContent } from '@/Components/ui/card'
 import { Checkbox } from '@/Components/ui/checkbox'
 import { TableCell, TableRow } from '@/Components/ui/table'
 import { ROUTES } from '@/Constants/routes'
+import { useFeatureAccess } from '@/Hooks/useModuleAccess'
 import { useListView } from '@/Hooks/useListView'
 import { cn } from '@/Library/utils'
 import { ACTION_FIELD, actionOf, changeCount, IMS_ACTIONS, IMS_SECTIONS, imsColumns, STATUS_FIELD } from '@/Modules/PurchaseInvoice/Ims/imsModel'
 import useIms, { imsRowKey } from '@/Modules/PurchaseInvoice/Ims/useIms'
-import { listsModule } from '@/Services/Auth/accessService'
+import { FEATURE_PERMISSIONS, listsModule } from '@/Services/Auth/accessService'
 import { IMS_PREMIUM } from '@/Services/Gst/gstReturnService'
 
 /**
@@ -33,10 +34,28 @@ import { IMS_PREMIUM } from '@/Services/Gst/gstReturnService'
  * other sees that IMS is a premium feature, with the way to buy it: the
  * premium recharge page (ROUTES.PREMIUM_PAYMENT), where IMS is sold - and
  * nothing of IMS is asked for.
+ *
+ * A sub user also needs the IMS permission in the active company
+ * (useFeatureAccess); without it nothing of IMS is asked for either.
  */
 export default function ImsView({ company }) {
+  const access = useFeatureAccess(FEATURE_PERMISSIONS.IMS)
   if (!listsModule(company?.premium_modules, [IMS_PREMIUM])) return <ImsPremiumLocked />
+  if (!access.known) return null
+  if (!access.allowed) return <ImsNoPermission />
   return <ImsWorkspace company={company} />
+}
+
+function ImsNoPermission() {
+  return (
+    <Card className="border-border/70 py-3 shadow-sm" data-testid="ims-no-permission">
+      <CardContent className="px-3">
+        <StateMessage icon={Lock} title="No access to IMS">
+          Your account has not been given IMS in this company. Ask the account owner if you need it.
+        </StateMessage>
+      </CardContent>
+    </Card>
+  )
 }
 
 function ImsPremiumLocked() {

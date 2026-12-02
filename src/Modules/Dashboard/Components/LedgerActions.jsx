@@ -75,13 +75,13 @@ import useSectionAccess from '@/Hooks/useSectionAccess'
 import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
 import { hasInventoryManagement } from '@/Services/Inventory/inventoryService'
 import { markProductsChanged } from '@/Services/Product/productCache'
-import { selectIsTallyErp } from '@/Store/Slices/profileSlice'
 import { fetchLedgerGroups, fetchLedgers, selectLedgerGroups } from '@/Store/Slices/ledgerSlice'
 import LedgerForm from './LedgerForm'
 import LedgerGroupModal from './LedgerGroupModal'
 import StockCreationModal from './StockCreationModal'
 import StockGroupModal from './StockGroupModal'
 
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /** What the dropdown reports back - see onSelect below. */
 const ADD_LEDGER = 'ledger_creation'
 const ADD_LEDGER_GROUP = 'ledger_group'
@@ -106,7 +106,10 @@ export default function LedgerActions() {
   const activeCompanyName = useSelector(selectActiveCompanyName)
   const groups = useSelector(selectLedgerGroups)
   const bankNames = useSelector(selectBankNames)
-  const isTally = useSelector(selectIsTallyErp)
+  // Every option here writes: to Tally only with Send to Tally - a Tally sub
+  // user without it gets the Intelligere forms (platform "app"), and no Tally
+  // ledger group.
+  const isTally = useTallyWrite().toTally
   const inventory = useInventoryAccess()
   const canCreateLedger = useSectionAccess(ACCESS_SECTIONS.LEDGER).create
   const canCreateProduct = useSectionAccess(ACCESS_SECTIONS.PRODUCT).create

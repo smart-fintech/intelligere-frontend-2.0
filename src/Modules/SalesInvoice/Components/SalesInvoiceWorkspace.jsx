@@ -106,10 +106,12 @@ import { findBuyerCompany, getAllCompanies } from '@/Services/Invoice/invoiceSha
 import { getLedgerId } from '@/Services/Ledger/ledgerService'
 import { getCountries, getStates } from '@/Services/Global/locationService'
 import { fetchCompanies } from '@/Store/Slices/companySlice'
-import { selectIsIntelligereErp, selectIsTallyErp, selectUserType } from '@/Store/Slices/profileSlice'
+import { selectUserType } from '@/Store/Slices/profileSlice'
 import { formatDate, isDateText } from '@/Utils/date'
 import { missingGstLedgers, missingGstTypes, resolveGstLedgers } from '@/Utils/gstLedgers'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * Makes sure the preview has drawn the latest state before it is captured:
  * the sheets are re-paginated in a layout effect, so two frames is enough.
@@ -511,9 +513,10 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
      Missing, it blocks the save either way; the ERP (the profile in the
      store) says what is offered - Add SAC on Intelligere, what to do in Tally
      on Tally. null until the profile says which. */
-  const isTallyErp = useSelector(selectIsTallyErp)
-  const isIntelligereErp = useSelector(selectIsIntelligereErp)
-  const erp = isTallyErp ? 'tally' : isIntelligereErp ? 'intelligere' : null
+  // Both are writes - the SAC is added in Tally only with Send to Tally; without
+  // it a Tally sub user adds it through the Intelligere API (useTallyWrite).
+  const tallyWrite = useTallyWrite()
+  const erp = tallyWrite.known ? (tallyWrite.toTally ? 'tally' : 'intelligere') : null
   const alterTallyLedger = useTallyLedgerAlter()
   const chargeSacRule = useMemo(() => (flow.chargeLedgerSac ? { erp } : null), [flow.chargeLedgerSac, erp])
 
@@ -993,7 +996,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
         // country (see useTallyLedgerAlter). The EXE finds it by its GUID.
         // Only while the footer's Tally check found this company connected -
         // otherwise nothing is sent to Tally, and the API update alone saves it.
-        if (isTallyErp && textOf(ledger.ledger_guid) && isTallyConnectedFor(company.comp_name)) {
+        if (tallyWrite.toTally && textOf(ledger.ledger_guid) && isTallyConnectedFor(company.comp_name)) {
           if (!(await alterTallyLedger(company.comp_name, { ...payload, ledger_guid: ledger.ledger_guid }))) return false
         } else {
           await saveBuyerLedger(payload)
@@ -1411,6 +1414,8 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
     goTo(0)
   }
 
+  const createAction = useModuleAction('create')
+  const saveAction = useModuleAction(editing ? 'edit' : 'create')
   const saveWord = `${editing ? 'Update' : 'Save'} ${isInvoice ? 'Invoice' : (documentType?.label ?? 'Document')}`
   // A saved Sales Order whose booking was refused: Save books it.
   const bookingPending = Boolean(saved) && saved.booked === false
@@ -1454,10 +1459,10 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
             <InlineAlert
               action={
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" disabled={busy} onClick={() => save(copiesRef.current)}>
+                  <Button type="button" size="sm" disabled={busy || !saveAction.allowed} onClick={() => save(copiesRef.current)}>
                     Book Inventory
                   </Button>
-                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => save(copiesRef.current, { skipBooking: true })}>
+                  <Button type="button" variant="outline" size="sm" disabled={busy || !saveAction.allowed} onClick={() => save(copiesRef.current, { skipBooking: true })}>
                     Skip booking
                   </Button>
                 </div>
@@ -1468,7 +1473,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
           ) : saved ? (
             <InlineAlert
               action={
-                <Button type="button" variant="outline" size="sm" icon={FilePlus} disabled={busy} onClick={() => startNew()}>
+                <Button type="button" variant="outline" size="sm" icon={FilePlus} title={createAction.title} disabled={busy || !createAction.allowed} onClick={() => startNew()}>
                   Start new
                 </Button>
               }
@@ -1581,7 +1586,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
               {/* Leaves the document being edited, unsaved, for a new one - or, saved here, for the next one. */}
               {editing && !saved ? (
                 editing.afterSave ? (
-                  <Button type="button" variant="outline" icon={FilePlus} disabled={busy} onClick={() => startNew()}>
+                  <Button type="button" variant="outline" icon={FilePlus} title={createAction.title} disabled={busy || !createAction.allowed} onClick={() => startNew()}>
                     New Document
                   </Button>
                 ) : (
@@ -1600,7 +1605,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
                 </Button>
               ) : null}
               {lastStep || saved ? (
-                <Button type="button" variant="secondary" icon={saved ? RefreshCw : Save} loading={busy} disabled={Boolean(pendingEdit)} onClick={onSaveClick}>
+                <Button type="button" variant="secondary" icon={saved ? RefreshCw : Save} loading={busy} title={saveAction.title} disabled={Boolean(pendingEdit) || !saveAction.allowed} onClick={onSaveClick}>
                   {saveLabel}
                 </Button>
               ) : (
@@ -1642,7 +1647,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
             <Button
               type="button"
               icon={Save}
-              disabled={copyDialog.copies.length === 0}
+              disabled={copyDialog.copies.length === 0 || !saveAction.allowed}
               onClick={() => {
                 const copies = ALL_COPIES.filter((value) => copyDialog.copies.includes(value))
                 setCopyDialog((previous) => ({ ...previous, open: false }))

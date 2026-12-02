@@ -20,8 +20,10 @@ import {
   tallySocket,
 } from '@/Services/Tally/tallyConnectionService'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
+import { useFeatureAccess } from '@/Hooks/useModuleAccess'
 import { useSelector } from 'react-redux'
-import { selectIsGoldTally, selectIsTallyErp } from '@/Store/Slices/profileSlice'
+import { FEATURE_PERMISSIONS } from '@/Services/Auth/accessService'
+import { selectIsGoldTally, selectIsSubUser, selectIsTallyErp } from '@/Store/Slices/profileSlice'
 import { selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { ENV } from '@/Config/env'
 import { Button } from '../ui/button'
@@ -118,8 +120,13 @@ export default function Footer() {
   // tally/user-companies-list/.
   const { activeCompanyName, allCompanies } = useActiveCompany()
   const isGoldTally = useSelector(selectIsGoldTally)
-  // The Tally check and its UI exist for Tally ERP users only.
-  const isTally = useSelector(selectIsTallyErp)
+  // The Tally check and its UI exist for Tally ERP users only - and for a
+  // sub user, only where the active company gives them Send to Tally, whatever
+  // the ERP. A move to a company without it hides the check at once.
+  const isTallyErp = useSelector(selectIsTallyErp)
+  const subUser = useSelector(selectIsSubUser)
+  const sendToTally = useFeatureAccess(FEATURE_PERMISSIONS.SEND_TO_TALLY)
+  const isTally = subUser ? sendToTally.known && sendToTally.allowed : isTallyErp
   const companyStatus = useSelector(selectCompanyStatus)
 
   const [checking, setChecking] = useState(false)

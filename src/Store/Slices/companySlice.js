@@ -19,6 +19,10 @@
  *                     company_id is kept in secure storage (and mirrored in
  *                     `storedCompanyId` below so screens re-render); the
  *                     API's is_active is ignored.
+ *   every sub user    the same, whatever their ERP or plan. Their pick is
+ *                     also settled as each list arrives: an only company is
+ *                     picked for them, and one they no longer have is
+ *                     forgotten (findSubUserActiveCompany)
  *   everyone else     the company the API marks is_active === true
  *   (Silver too)
  *
@@ -28,15 +32,17 @@
  *
  * For the is_active rule, storage only mirrors the active company_id for
  * authService's `activecompanyid` request header (useActiveCompanyStorageSync).
- * For Gold, only the user's pick writes it.
+ * For Gold, only the user's pick writes it; for a sub user, their pick and
+ * the settling above.
  */
 
 import { createAsyncThunk, createSelector, createSlice } from '@reduxjs/toolkit'
 
 import { ENV } from '@/Config/env'
-import { getActiveCompanyId } from '@/Library/secureStorage'
+import { getActiveCompanyId, isSubUserSession } from '@/Library/secureStorage'
 import {
   ACTIVE_COMPANY_RULE,
+  findSubUserActiveCompany,
   getActiveCompanyInfo,
   getUserCompanies,
   rememberSelectedCompany,
@@ -44,6 +50,7 @@ import {
 import {
   selectErp,
   selectIsGoldTally,
+  selectIsSubUser,
   selectProfile,
   selectProfileStatus,
   selectTallyCategory,
@@ -76,7 +83,7 @@ const companyDebug = (...args) => {
  */
 export const fetchCompanies = createAsyncThunk(
   'company/fetch',
-  async (_, { rejectWithValue }) => {
+  async (_, { getState, requestId, rejectWithValue, fulfillWithValue }) => {
     try {
       const companies = await getUserCompanies()
       debug('Response:', companies)
@@ -84,9 +91,19 @@ export const fetchCompanies = createAsyncThunk(
       // The active company is NOT decided here: it depends on the profile
       // (Gold or not), which may still be loading. The selectors below work
       // it out, and useActiveCompanyStorageSync logs it whenever it changes.
-      // Nothing is written to storage here either, so a reload can never
-      // overwrite a Gold user's pick.
-      return companies
+      // Nothing is written to storage here for a main user either, so a
+      // reload can never overwrite a Gold user's pick.
+      //
+      // A sub user's rule needs no profile, so theirs IS settled here. Storage
+      // (the request header) is written before the list reaches the store, and
+      // the store takes the list and the id in one step - so no screen can see
+      // the new company and send a request for the old one.
+      const superseded = getState().company.latestRequestId !== requestId
+      if (!isSubUserSession() || superseded) return companies
+
+      const company = findSubUserActiveCompany(companies, getState().company.storedCompanyId)
+      rememberSelectedCompany(company)
+      return fulfillWithValue(companies, { storedCompanyId: company?.company_id ?? null })
     } catch (error) {
       // `error.message` is already the backend's own text (see authService).
       console.error('[Company List] Failed:', error)
@@ -94,10 +111,15 @@ export const fetchCompanies = createAsyncThunk(
     }
   },
   {
+    // Who is signed in, read from storage as each load starts.
+    getPendingMeta: () => ({ subUser: isSubUserSession() }),
     condition: (arg, { getState }) => {
       if (arg?.force) return true
 
-      const { status } = getState().company
+      const { status, subUser } = getState().company
+      // Somebody else signed in over this session, without a page reload, and
+      // only one of the two is a sub user: the list and its rule are not theirs.
+      if (subUser !== isSubUserSession()) return true
       return status !== 'loading' && status !== 'succeeded'
     },
   },
@@ -111,10 +133,14 @@ export const fetchCompanies = createAsyncThunk(
 const createInitialState = () => ({
   // Every company the user has, as the API returned them. Empty until loaded.
   companies: [],
-  // The company_id a Gold user picked - read from secure storage on start
-  // (so a reload restores it), and updated with storage by
-  // selectStoredCompany. Only the Gold rule reads it.
+  // The company_id a sub user or Gold user picked - read from secure storage
+  // on start (so a reload restores it), and updated with storage by
+  // selectStoredCompany (and, for a sub user, fetchCompanies). Only the
+  // STORED rule reads it.
   storedCompanyId: getActiveCompanyId(),
+  // Whether the signed-in user is a sub user - the role saved at sign-in,
+  // read again as each load starts (a sign-in does not reload the page).
+  subUser: isSubUserSession(),
   // 'idle' | 'loading' | 'succeeded' | 'failed'
   status: 'idle',
   // The message to display when status is 'failed'.
@@ -172,11 +198,21 @@ const companySlice = createSlice({
         state.status = 'loading'
         state.error = null
         state.latestRequestId = action.meta.requestId
+        // Into or out of a sub user's session (see the condition above):
+        // nothing of the last one is kept. A main user's stored id is left to
+        // the main user's own rules.
+        if (state.subUser !== action.meta.subUser) {
+          state.subUser = action.meta.subUser
+          state.companies = []
+          if (action.meta.subUser) state.storedCompanyId = null
+        }
       })
       .addCase(fetchCompanies.fulfilled, (state, action) => {
         if (action.meta.requestId !== state.latestRequestId) return
         state.status = 'succeeded'
         state.companies = action.payload
+        // A sub user's only - see fetchCompanies.
+        if (action.meta.storedCompanyId !== undefined) state.storedCompanyId = action.meta.storedCompanyId
       })
       .addCase(fetchCompanies.rejected, (state, action) => {
         if (action.meta.requestId !== state.latestRequestId) return
@@ -191,7 +227,7 @@ export const { markActiveCompany, storedCompanyChanged, removeCompany, clearComp
 export default companySlice.reducer
 
 /**
- * A Gold Tally user picked a company in the header.
+ * A sub user or a Gold Tally user picked a company in the header.
  *
  * Replaces the id in secure storage (there is only ever one), then tells the
  * store - so every screen reading the active company moves to it at once, and
@@ -218,17 +254,20 @@ export const selectCompanyError = (state) => state.company.error
 /** Every company, exactly as the API returned them. */
 export const selectAllCompanies = (state) => state.company.companies
 
-/** The company_id a Gold user picked (from secure storage), or null. */
+/** The company_id a sub user or Gold user picked (from secure storage), or null. */
 export const selectStoredCompanyId = (state) => state.company.storedCompanyId
 
 /**
  * Which rule decides the active company - see ACTIVE_COMPANY_RULE.
  *
- * UNKNOWN only while the profile is still on its way: a Gold user must not be
+ * A sub user's rule comes from their role alone, so it is known at once.
+ *
+ * Otherwise UNKNOWN only while the profile is still on its way: a Gold user must not be
  * shown the is_active company first. If the profile could not be loaded, the
  * is_active rule is used, as before.
  */
 export const selectActiveCompanyRule = (state) => {
+  if (selectIsSubUser(state)) return ACTIVE_COMPANY_RULE.STORED
   if (selectIsGoldTally(state)) return ACTIVE_COMPANY_RULE.STORED
   if (selectProfile(state)) return ACTIVE_COMPANY_RULE.IS_ACTIVE
 

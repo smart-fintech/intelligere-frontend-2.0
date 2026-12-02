@@ -29,6 +29,7 @@ import {
   clearAll,
   getItem,
   isAdmin,
+  removeItem,
   resetCustomFieldFlag,
   setItem,
 } from '@/Library/secureStorage'
@@ -108,6 +109,11 @@ export const saveSession = (data) => {
     const value = data[field]
     if (value !== undefined && value !== null) setItem(key, value)
   })
+
+  // The role decides what the user may do, so it is never inherited: signing
+  // in over a sub user's session with an account that has no role must not
+  // leave "SubUser" behind.
+  if (!data.role) removeItem(STORAGE_KEYS.ROLE)
 
   // Every sign-in starts with Sequence Fields and Add Custom Field off.
   resetCustomFieldFlag()

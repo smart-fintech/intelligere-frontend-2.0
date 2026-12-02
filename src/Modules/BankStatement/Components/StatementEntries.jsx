@@ -10,11 +10,13 @@ import { Button } from '@/Components/ui/button'
 import EntryCard from '@/Modules/BankStatement/Components/EntryCard'
 import { VOUCHER_TYPES } from '@/Modules/BankStatement/bankStatementModel'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /** Cards drawn at a time - a statement of another ERP comes as one page of thousands. */
 const CARDS_PAGE = 50
 
 /** Send all, and the next batch - in the panel's header. */
 function Actions({ statement, isTally }) {
+  const createAction = useModuleAction('create')
   const [confirmingNext, setConfirmingNext] = useState(false)
   const { visible } = statement
 
@@ -23,7 +25,8 @@ function Actions({ statement, isTally }) {
       <Button
         size="sm"
         icon={Send}
-        disabled={!statement.canSendAll || statement.sending}
+        title={createAction.title}
+        disabled={!statement.canSendAll || statement.sending || !createAction.allowed}
         onClick={() => statement.send(visible)}
       >
         {isTally ? `Send ${visible.length} to Tally` : `Verify ${visible.length}`}

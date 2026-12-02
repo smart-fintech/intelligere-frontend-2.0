@@ -7,9 +7,11 @@ import IconAction from '@/Components/Layout/IconAction'
 import Logo from '@/Components/Layout/Logo'
 import ThemeToggle from '@/Components/Layout/ThemeToggle'
 import CompanySwitcher from '@/Modules/Company/Components/CompanySwitcher'
+import SubUserCompanySwitcher from '@/Modules/Company/Components/SubUserCompanySwitcher'
 import LedgerActions from '@/Modules/Dashboard/Components/LedgerActions'
 import { ENV } from '@/Config/env'
 import { ROUTES } from '@/Constants/routes'
+import { isSubUserSession } from '@/Library/secureStorage'
 // import { STORAGE_KEYS, getItem } from '@/Library/secureStorage'
 import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
@@ -66,7 +68,8 @@ const debug = (...args) => {
  *
  * The company picker and its Add company button appear for Intelligere
  * users only. That rule lives inside CompanySwitcher, which renders nothing
- * at all for anyone else, so nothing here has to ask.
+ * at all for anyone else, so nothing here has to ask. A sub user, on any ERP
+ * or plan, gets SubUserCompanySwitcher in its place.
  *
  * `onToggleSidebar` is handed down from AppLayout, which owns whether the
  * sidebar is open. The header only asks for the flip; it does not track it.
@@ -82,6 +85,8 @@ export default function Header({ onToggleSidebar }) {
   const [refreshing, setRefreshing] = useState(false)
 
   const dispatch = useDispatch()
+  // Read once: the role only changes with a new sign-in.
+  const [subUser] = useState(isSubUserSession)
   // The shared company data - the header never works it out itself.
   const { activeCompanyName } = useActiveCompany()
 
@@ -100,7 +105,8 @@ export default function Header({ onToggleSidebar }) {
   const [preparing, setPreparing] = useState(false)
   const [recentCompanies, setRecentCompanies] = useState(null)
   const [deletingRecent, setDeletingRecent] = useState(false)
-  const companyLabel = isSilver ? activeCompanyName.trim() : ''
+  // A sub user's own switcher already shows the name.
+  const companyLabel = isSilver && !subUser ? activeCompanyName.trim() : ''
   // The company being worked in - what the Refresh message is about.
   // const selectedCompany = useSelector(selectActiveCompany)
 
@@ -389,7 +395,7 @@ export default function Header({ onToggleSidebar }) {
         {/* The company picker (and, for Intelligere, its Add button). It
             draws itself only for Intelligere and Tally Gold users - see
             CompanySwitcher, which holds that rule so this bar does not. */}
-        <CompanySwitcher />
+        {subUser ? <SubUserCompanySwitcher /> : <CompanySwitcher />}
 
         {/* Refresh is for everybody. It asks the backend to re-read the
             company the user is working in, which every ERP has - and an

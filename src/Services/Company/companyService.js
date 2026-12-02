@@ -15,9 +15,10 @@
  * Where the selected company lives:
  *   Redux (companySlice)     the list, and which company is active
  *                            (getActiveCompanyInfo): is_active === true, or
- *                            for Tally Gold the company_id the user picked
- *   secureStorage            that company_id alone - the Gold pick itself,
- *                            and the request header for everyone - see
+ *                            for a sub user or Tally Gold the company_id the
+ *                            user picked
+ *   secureStorage            that company_id alone - that pick itself, and
+ *                            the request header - see
  *                            setActiveCompanyId
  * Nothing else about a company is written to the browser.
  */
@@ -135,10 +136,10 @@ export const findActiveCompany = (companies = []) =>
  * How the active company is chosen. Decided from the profile (companySlice's
  * selectActiveCompanyRule) - never mixed:
  *
- *   IS_ACTIVE   Silver, Intelligere, anyone not Gold: the company the API
- *               marks is_active === true
- *   STORED      Tally + Gold: the company_id the user picked, kept in
- *               secure storage. is_active is ignored - it may be false for
+ *   IS_ACTIVE   a main user who is not Gold (Silver, Intelligere): the
+ *               company the API marks is_active === true
+ *   STORED      every sub user, and Tally + Gold: the company_id the user
+ *               picked, kept in secure storage. is_active is ignored - it may be false for
  *               every company.
  *   UNKNOWN     the profile has not arrived yet, so neither rule can be
  *               trusted: no active company until it does
@@ -157,6 +158,18 @@ export const findCompanyById = (companies = [], companyId) => {
   if (companyId === null || companyId === undefined || companyId === '') return null
   return companies.find((company) => String(company.company_id) === String(companyId)) ?? null
 }
+
+/**
+ * The company a SUB USER is in once their list has arrived, or null when they
+ * have to pick one:
+ *
+ *   exactly one company   that one - there is nothing to pick
+ *   several               the one they picked before, if it is still theirs
+ *
+ * is_active is not read: it is the OWNER's current company, not theirs.
+ */
+export const findSubUserActiveCompany = (companies = [], storedCompanyId = null) =>
+  companies.length === 1 ? companies[0] : findCompanyById(companies, storedCompanyId)
 
 /**
  * The ONE place the active company is worked out from the company list:
@@ -198,8 +211,8 @@ export const getActiveCompanyInfo = (
 /**
  * Writes the chosen company to storage - the ONE place that does.
  *
- * Only its `company_id` is saved. authService sends it as the
- * `activecompanyid` header on every request. For Tally Gold users it is also
+ * Only its `company_id` is saved. apiService sends it as the
+ * `activecompanyid` header. For sub users and Tally Gold users it is also
  * THE active company (read back on start - see companySlice); for everyone
  * else it only mirrors the is_active company. Nothing else is stored.
  *

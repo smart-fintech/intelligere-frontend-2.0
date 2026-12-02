@@ -11,6 +11,7 @@ import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import { deleteJvTemplates } from '@/Services/Accounting/journalVoucherService'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * The left of the Journal Entries view: the way to the bank entries and the
  * JV ledgers, and the saved templates - each with Voucher (make vouchers from
@@ -19,6 +20,7 @@ import { deleteJvTemplates } from '@/Services/Accounting/journalVoucherService'
  * `workspace` is what the right shows ({ kind, name }), so its row is marked.
  */
 export default function TemplateList({ companyId, templates, workspace, bankCount, onOpen, onDeleted }) {
+  const createAction = useModuleAction('create')
   const [confirming, setConfirming] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const rows = templates.data ?? []
@@ -58,7 +60,7 @@ export default function TemplateList({ companyId, templates, workspace, bankCoun
           icon={LayoutTemplate}
           title="No templates yet"
           action={
-            <Button type="button" size="sm" icon={Plus} onClick={() => onOpen({ kind: JV_WORKSPACE.TEMPLATE })}>
+            <Button type="button" size="sm" icon={Plus} title={createAction.title} disabled={!createAction.allowed} onClick={() => onOpen({ kind: JV_WORKSPACE.TEMPLATE })}>
               Add Template
             </Button>
           }
@@ -86,6 +88,7 @@ export default function TemplateList({ companyId, templates, workspace, bankCoun
                 icon={FilePlus}
                 tooltip="Make vouchers from this template"
                 aria-label={`Make vouchers from ${template.name}`}
+                disabled={!createAction.allowed}
                 onClick={() => onOpen({ kind: JV_WORKSPACE.VOUCHER, name: template.name })}
               >
                 Voucher
@@ -141,7 +144,7 @@ export default function TemplateList({ companyId, templates, workspace, bankCoun
       title="Saved Templates"
       meta={templates.data ? ` (${rows.length})` : undefined}
       actions={
-        <Button type="button" size="sm" icon={Plus} onClick={() => onOpen({ kind: JV_WORKSPACE.TEMPLATE })}>
+        <Button type="button" size="sm" icon={Plus} title={createAction.title} disabled={!createAction.allowed} onClick={() => onOpen({ kind: JV_WORKSPACE.TEMPLATE })}>
           Add
         </Button>
       }

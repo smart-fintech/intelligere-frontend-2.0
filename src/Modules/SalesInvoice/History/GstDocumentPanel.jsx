@@ -6,6 +6,8 @@ import { GstPortalAuthDialogs } from '@/Components/Common/GstPortalAuthDialogs'
 import { Modal } from '@/Components/Common/Modal'
 import { Button } from '@/Components/ui/button'
 import { Card, CardContent } from '@/Components/ui/card'
+import { useFeatureAccess } from '@/Hooks/useModuleAccess'
+import { FEATURE_PERMISSIONS, noFeatureMessage } from '@/Services/Auth/accessService'
 
 const LABEL = { einvoice: 'E-Invoice', ewaybill: 'E-Way Bill', gstr1: 'GSTR-1' }
 const ICON = { einvoice: FileCheck2, ewaybill: Truck, gstr1: FileUp }
@@ -15,19 +17,28 @@ const ICON = { einvoice: FileCheck2, ewaybill: Truck, gstr1: FileUp }
  * (useGstDocumentActions): the actions; once one is pressed, its Generate (or
  * File) button, with how many are ticked, and Cancel in their place. `size` is
  * the buttons' - the size of the buttons they stand beside.
+ *
+ * A sub user may press each only with its own permission in the active
+ * company (E-Invoice, E-WayBill, GSTR1 - useFeatureAccess); without it the
+ * button is shown disabled, and says why.
  */
 export function GstToolbarActions({ gst, rows, disabled, size }) {
+  const einvoice = useFeatureAccess(FEATURE_PERMISSIONS.E_INVOICE)
+  const ewaybill = useFeatureAccess(FEATURE_PERMISSIONS.E_WAY_BILL)
+  const gstr1 = useFeatureAccess(FEATURE_PERMISSIONS.GSTR1)
+  const deniedTitle = (access, feature) => (access.known && !access.allowed ? noFeatureMessage(feature) : undefined)
+
   if (!gst.mode) {
     return (
       <div className="flex flex-wrap gap-2" role="group" aria-label="E-Invoice, E-Way Bill and GSTR-1">
-        <Button type="button" variant="outline" size={size} icon={FileCheck2} disabled={disabled || gst.busy} onClick={() => gst.start('einvoice')}>
+        <Button type="button" variant="outline" size={size} icon={FileCheck2} title={deniedTitle(einvoice, 'E-Invoice')} disabled={disabled || gst.busy || !einvoice.allowed} onClick={() => gst.start('einvoice')}>
           E-Invoice
         </Button>
-        <Button type="button" variant="outline" size={size} icon={Truck} disabled={disabled || gst.busy} onClick={() => gst.start('ewaybill')}>
+        <Button type="button" variant="outline" size={size} icon={Truck} title={deniedTitle(ewaybill, 'E-Way Bill')} disabled={disabled || gst.busy || !ewaybill.allowed} onClick={() => gst.start('ewaybill')}>
           E-Way Bill
         </Button>
         {gst.offersGstr1 ? (
-          <Button type="button" variant="outline" size={size} icon={FileUp} disabled={disabled || gst.busy} onClick={() => gst.start('gstr1')}>
+          <Button type="button" variant="outline" size={size} icon={FileUp} title={deniedTitle(gstr1, 'GSTR-1')} disabled={disabled || gst.busy || !gstr1.allowed} onClick={() => gst.start('gstr1')}>
             GSTR-1
           </Button>
         ) : null}

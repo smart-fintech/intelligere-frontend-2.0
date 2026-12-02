@@ -9,6 +9,7 @@ import AiVoucherProgress, { RefreshButton } from '@/Modules/SalesInvoice/Voucher
 import { useAiVoucherProcessing } from '@/Modules/SalesInvoice/Voucher/useAiVoucherProcessing'
 import { AI_INVOICE_ACCEPT } from '@/Services/Invoice/aiInvoiceService'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 const fileKey = (file) => `${file.name}:${file.size}:${file.lastModified}`
 const isPdf = (file) => file.name.toLowerCase().endsWith('.pdf')
 
@@ -32,6 +33,7 @@ const isPdf = (file) => file.name.toLowerCase().endsWith('.pdf')
  *   active         the view is on screen - progress is asked for only then
  */
 export default function AiVoucher({ company, documentType, active }) {
+  const createAction = useModuleAction('create')
   const [files, setFiles] = useState([])
   const ai = useAiVoucherProcessing({ companyName: company.comp_name, companyId: company.company_id, documentType, active })
   const uploading = ai.phase === 'uploading'
@@ -72,7 +74,7 @@ export default function AiVoucher({ company, documentType, active }) {
             icon={FileUp}
             accept={AI_INVOICE_ACCEPT}
             multiple
-            disabled={uploading}
+            disabled={uploading || !createAction.allowed}
             onFileSelect={add}
             onInvalid={(why) => toast.error(why.replace(/Please choose a .* file\.$/, 'Please choose a PDF or an image (JPG, JPEG, PNG).'))}
           >

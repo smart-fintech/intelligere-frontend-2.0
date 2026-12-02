@@ -6,6 +6,8 @@ import { Panel } from '@/Components/Common/Panel'
 import { Button } from '@/Components/ui/button'
 import AddBankModal from '@/Modules/BankStatement/Components/AddBankModal'
 
+import useSectionAccess from '@/Hooks/useSectionAccess'
+import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
 const bankName = (bank) => bank.bank_ledger_name || bank.bank_name
 
 /**
@@ -14,6 +16,7 @@ const bankName = (bank) => bank.bank_ledger_name || bank.bank_name
  * itself is chosen above the preview (StatementFileBar).
  */
 export default function StatementUpload({ statement, banks, company, companyId }) {
+  const canAddBank = useSectionAccess(ACCESS_SECTIONS.BANK).create
   const [addingBank, setAddingBank] = useState(false)
   const locked = statement.started || statement.uploading
 
@@ -46,7 +49,7 @@ export default function StatementUpload({ statement, banks, company, companyId }
             icon={Plus}
             tooltip="Add New Bank"
             aria-label="Add new bank"
-            disabled={locked}
+            disabled={locked || !canAddBank}
             onClick={() => setAddingBank(true)}
           />
         </div>

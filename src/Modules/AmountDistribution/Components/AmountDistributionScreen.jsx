@@ -23,8 +23,9 @@ import {
   saveAmountDistribution,
 } from '@/Services/Accounting/amountDistributionService'
 import { fetchLedgers, selectLedgerError, selectLedgerStatus, selectLedgers, selectLedgersCompanyId } from '@/Store/Slices/ledgerSlice'
-import { selectIsIntelligereErp, selectIsTallyErp } from '@/Store/Slices/profileSlice'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * The module's screen: the form on the left, what it generated on the right.
  *
@@ -52,9 +53,12 @@ const SEND_MESSAGES = Object.freeze({
 const NO_LEDGERS = []
 
 export default function AmountDistributionScreen({ companyName, companyId }) {
+  const createAction = useModuleAction('create')
   const dispatch = useDispatch()
-  const isTally = useSelector(selectIsTallyErp)
-  const isIntelligere = useSelector(selectIsIntelligereErp)
+  // Send to Tally needs the permission; without it a Tally sub user saves (platform "app").
+  const tallyWrite = useTallyWrite()
+  const isTally = tallyWrite.toTally
+  const isIntelligere = tallyWrite.intelligere
 
   const [source, setSource] = useState(AD_SOURCE.FIXED)
   const [form, setForm] = useState(EMPTY_FORM)
@@ -157,7 +161,8 @@ export default function AmountDistributionScreen({ companyName, companyId }) {
           size="sm"
           icon={Save}
           loading={saving}
-          disabled={done || busy || result.id === null}
+          title={createAction.title}
+          disabled={done || busy || result.id === null || !createAction.allowed}
           onClick={save}
         >
           {done ? 'Saved' : 'Save Entries'}
@@ -170,7 +175,8 @@ export default function AmountDistributionScreen({ companyName, companyId }) {
           size="sm"
           icon={Send}
           loading={sync.syncing}
-          disabled={done || busy}
+          title={createAction.title}
+          disabled={done || busy || !createAction.allowed}
           onClick={() => sync.start(result.rows)}
         >
           {done ? 'Sent to Tally' : sync.syncing ? 'Sending...' : 'Send to Tally'}

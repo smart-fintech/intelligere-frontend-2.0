@@ -51,6 +51,7 @@ import {
 } from '@/Constants/inventory'
 import { api } from '@/Services/Global/apiService'
 
+import { isSubUserSession } from '@/Library/secureStorage'
 const MASTER_DETAILS_URL = 'inventory/company_master_details/'
 
 /* ------------------------------------------------------------------ */
@@ -101,14 +102,24 @@ export const getMasterDetails = async ({ compName, email }) => {
   }
 }
 
+/**
+ * A sub user never creates or changes warehouses or Master Details - the
+ * screens offer neither, and this stops any other path. The backend must
+ * refuse the same.
+ */
+const refuseSubUser = (what) =>
+  isSubUserSession() ? Promise.reject(new Error(`Sub users cannot change ${what}.`)) : null
+
 /** Saves a company's first master record. `payload` is the whole form. */
-export const createMasterDetails = (payload) => api.post(MASTER_DETAILS_URL, payload)
+export const createMasterDetails = (payload) =>
+  refuseSubUser('Master Details') ?? api.post(MASTER_DETAILS_URL, payload)
 
 /**
  * Changes a company's master record. `payload` carries `company_master_id`,
  * which tells the backend which row it is.
  */
-export const updateMasterDetails = (payload) => api.put(MASTER_DETAILS_URL, payload)
+export const updateMasterDetails = (payload) =>
+  refuseSubUser('Master Details') ?? api.put(MASTER_DETAILS_URL, payload)
 
 /* ------------------------------------------------------------------ */
 /* Inventory Management - who has it                                  */

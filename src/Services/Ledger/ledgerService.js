@@ -37,6 +37,7 @@ import { api } from '@/Services/Global/apiService'
 import { toList } from '@/Services/Global/apiHelpers'
 import { fromApiLedgers, toApiLedger } from '@/Services/Ledger/ledgerFields'
 
+import { appPlatform, withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
 const LEDGER_URL = 'tally/create-ledger/'
 const LEDGER_DELETEALL_URL = 'tally/delete_all_ledger/'
 const GROUP_LIST_URL = 'tally/intelligere_group_list/'
@@ -145,7 +146,8 @@ export const getLedgerGroups = async (source = LEDGER_GROUP_SOURCE.INTELLIGERE, 
 const systemFields = () => ({
   created_by: getEmail() || '',
   erp: (getERP() ?? ERP.INTELLIGERE).toLowerCase(),
-  platform: '',
+  // "app" for a Tally sub user saving without Send to Tally (tallyWriteTarget), "" as before otherwise.
+  platform: appPlatform(),
 })
 
 /**
@@ -365,7 +367,7 @@ export const importLedgerCsv = ({ companyId, erpType, file }) => {
   body.append('user_erp_type', erpType)
   body.append('file', file)
 
-  return api.post(LEDGER_CSV_IMPORT_URL, body, {
+  return api.post(LEDGER_CSV_IMPORT_URL, withAppPlatform(body), {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
 }

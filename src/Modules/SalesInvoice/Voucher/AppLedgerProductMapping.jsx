@@ -10,6 +10,7 @@ import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import { getAppLedgerProducts, saveAppMapping } from '@/Services/Invoice/appLedgerProductService'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 const cell = 'px-2 py-1.5'
 const orDash = (value) => (value ? value : '--')
 const percent = (value) => (value && Number.isFinite(Number(value)) ? `${Number(value)}%` : orDash(value))
@@ -107,6 +108,7 @@ function MappingTable({ title, noun, rows, columns, chosen, onToggle, onToggleAl
  *   onClose()
  */
 export default function AppLedgerProductMapping({ companyName, documentType, onClose }) {
+  const createAction = useModuleAction('create')
   const lists = useQuery({
     key: companyName ? [QUERY.APP_LEDGER_PRODUCTS, companyName, documentType] : null,
     fetch: () =>
@@ -202,7 +204,7 @@ export default function AppLedgerProductMapping({ companyName, documentType, onC
         <p className="text-xs text-muted-foreground" data-testid="mapping-selection">
           {count === 0 ? 'Select the ledgers and products to map.' : `${plural(ledgerIds.length, 'ledger')} and ${plural(productIds.length, 'product')} selected`}
         </p>
-        <Button type="button" size="sm" icon={Send} loading={saving} disabled={saving || count === 0 || !loaded} onClick={showMap}>
+        <Button type="button" size="sm" icon={Send} loading={saving} title={createAction.title} disabled={saving || count === 0 || !loaded || !createAction.allowed} onClick={showMap}>
           Show Map
         </Button>
       </div>

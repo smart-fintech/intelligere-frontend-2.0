@@ -33,6 +33,7 @@ import { AMOUNT_DISTRIBUTION_MODULE } from '@/Constants/amountDistribution'
 import { hasActiveModule } from '@/Services/Auth/accessService'
 import { api } from '@/Services/Global/apiService'
 
+import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
 const GENERATE_URL = 'accounting_entries/amount_distribution/'
 const SAVE_URL = 'accounting_entries/save_amount_distribution/'
 
@@ -46,7 +47,7 @@ export const hasAmountDistributionModule = (company) => hasActiveModule(company,
 export const generateAmountDistribution = (payload) => api.post(GENERATE_URL, payload)
 
 /** Saves the entries of one generated distribution. */
-export const saveAmountDistribution = (id) => api.post(SAVE_URL, { id })
+export const saveAmountDistribution = (id) => api.post(SAVE_URL, withAppPlatform({ id }))
 
 /** The entries, ready to send to Tally. */
 export const buildAmountDistributionTallyMessage = (companyName, rows) => ({

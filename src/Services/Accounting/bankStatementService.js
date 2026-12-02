@@ -23,6 +23,7 @@ import { getEmail } from '@/Library/secureStorage'
 import { api } from '@/Services/Global/apiService'
 import { MULTIPART, toList } from '@/Services/Global/apiHelpers'
 
+import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
 const FILE_URL = 'bank_statement/bankstmnt-file/'
 const AI_FILE_URL = 'bank_statement/bankstmnt-ai/'
 const ENTRY_URL = 'bank_statement/bankstmnt-entry/'
@@ -92,7 +93,7 @@ export const getStatementPage = async ({ companyId, lastIndex = 0 }) => {
  *   { company_id, bankstmnt_entry_id, data: [{ id: <sr_no>, Date, ledger, ... }] }
  */
 export const verifyStatementRows = ({ companyId, entryId, rows }) =>
-  api.put(ENTRY_URL, { company_id: companyId, bankstmnt_entry_id: entryId, data: rows })
+  api.put(ENTRY_URL, withAppPlatform({ company_id: companyId, bankstmnt_entry_id: entryId, data: rows }))
 
 /**
  * The verified rows of the statement and a summary per ledger:

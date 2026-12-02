@@ -8,6 +8,7 @@ import { ViewSwitch } from '@/Components/Common/ViewSwitch'
 import { Button } from '@/Components/ui/button'
 import { FILE_TYPE, FILE_TYPE_OPTIONS } from '@/Modules/BankStatement/bankStatementModel'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * The controls in the header of the statement card. Before the statement is
  * submitted: the file type (with AI PDF's Use Advance Modal tick beside it),
@@ -15,6 +16,7 @@ import { FILE_TYPE, FILE_TYPE_OPTIONS } from '@/Modules/BankStatement/bankStatem
  * controls, so they use the compact `sm` size.
  */
 export default function StatementFileBar({ statement, view, views, onViewChange }) {
+  const createAction = useModuleAction('create')
   const { fileType, started } = statement
 
   if (started) {
@@ -91,7 +93,7 @@ export default function StatementFileBar({ statement, view, views, onViewChange 
       ) : null}
 
       {statement.file ? (
-        <Button size="sm" icon={Upload} loading={busy} onClick={statement.submit}>
+        <Button size="sm" icon={Upload} loading={busy} title={createAction.title} disabled={!createAction.allowed} onClick={statement.submit}>
           Submit File
         </Button>
       ) : null}

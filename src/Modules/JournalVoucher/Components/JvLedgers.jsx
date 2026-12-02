@@ -17,6 +17,7 @@ import { JV_LEDGER_CSV_FORMAT_CONTENT, JV_LEDGER_CSV_FORMAT_FILE, setJvLedgers, 
 import { selectLedgers, selectLedgersCompanyId } from '@/Store/Slices/ledgerSlice'
 import { downloadTextFile } from '@/Utils/fileDownload'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * Which of the company's ledgers are JV ledgers. A bank statement entry
  * verified against one becomes a bank entry here, and a template's debit
@@ -33,6 +34,7 @@ import { downloadTextFile } from '@/Utils/fileDownload'
 const NO_ROWS = []
 
 export default function JvLedgers({ companyId, jvLedgers, ledgers, onClose }) {
+  const createAction = useModuleAction('create')
   const allRows = useSelector(selectLedgers)
   const loadedFor = useSelector(selectLedgersCompanyId)
   const companyLedgers = loadedFor === companyId ? allRows : NO_ROWS
@@ -200,7 +202,7 @@ export default function JvLedgers({ companyId, jvLedgers, ledgers, onClose }) {
                 placeholder={ledgers.loading ? 'Loading ledgers...' : addable.length === 0 ? 'Every ledger is a JV ledger' : 'Select ledgers'}
                 searchPlaceholder="Search ledger"
               />
-              <Button type="button" icon={Save} loading={busy === 'add'} disabled={chosen.length === 0 || Boolean(busy)} onClick={add}>
+              <Button type="button" icon={Save} loading={busy === 'add'} title={createAction.title} disabled={chosen.length === 0 || Boolean(busy) || !createAction.allowed} onClick={add}>
                 Save
               </Button>
             </div>

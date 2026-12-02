@@ -10,6 +10,7 @@ import DocumentFilesField from '@/Modules/DocuVault/Components/DocumentFilesFiel
 import { refreshDocuVault } from '@/Modules/DocuVault/docuVault'
 import { uploadDocument } from '@/Services/DocuVault/docuVaultService'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * Upload - one description, any number of files picked or dropped.
  *
@@ -20,6 +21,7 @@ import { uploadDocument } from '@/Services/DocuVault/docuVaultService'
  * The modal cannot be closed while files are going up.
  */
 export default function DocumentUploadModal({ companyName, email, onClose }) {
+  const createAction = useModuleAction('create')
   const [files, setFiles] = useState([])
   const [description, setDescription] = useState('')
   const [uploading, setUploading] = useState(0) // the file going up now, from 1; 0 when idle
@@ -77,7 +79,7 @@ export default function DocumentUploadModal({ companyName, email, onClose }) {
           <Button type="button" variant="outline" disabled={Boolean(uploading)} onClick={onClose}>
             Close
           </Button>
-          <Button type="button" icon={Upload} loading={Boolean(uploading)} disabled={files.length === 0} onClick={handleUpload}>
+          <Button type="button" icon={Upload} loading={Boolean(uploading)} disabled={files.length === 0 || !createAction.allowed} onClick={handleUpload}>
             {uploading ? `Uploading ${uploading} of ${files.length}` : 'Upload'}
           </Button>
         </>

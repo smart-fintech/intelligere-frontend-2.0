@@ -1,6 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
 import { AlertCircle, ChevronDown, ChevronUp, Download, History, RefreshCw, SearchX, Send } from 'lucide-react'
-import { useSelector } from 'react-redux'
 
 import { ConfirmPopover } from '@/Components/Common/ConfirmPopover'
 import { InlineAlert, ListSkeleton, RetryButton, RowActions, StateMessage } from '@/Components/Common/DataList'
@@ -15,13 +14,14 @@ import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import { historyVoucherPayload } from '@/Modules/JournalVoucher/journalVoucher'
 import { deleteJvVoucher, exportJvVouchers, saveJvVouchers } from '@/Services/Accounting/journalVoucherService'
-import { selectIsErpKnown, selectIsTallyErp } from '@/Store/Slices/profileSlice'
 import { formatIndianCurrency } from '@/Utils/currency'
 import { formatDate } from '@/Utils/date'
 import { orDash } from '@/Utils/display'
 import { downloadFileFromUrl } from '@/Utils/fileDownload'
 import { safeFileName } from '@/Utils/pdf'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * HISTORY - the saved vouchers, by template: the templates on the left, the
  * chosen one's vouchers on the right. A row opens out into its Dr and Cr
@@ -48,6 +48,7 @@ function SideTag({ side }) {
 }
 
 function TemplateVouchers({ companyId, group, tally, onChanged }) {
+  const createAction = useModuleAction('create')
   const rows = useMemo(() => group.vouchers.map((voucher) => ({ ...voucher, firstLedger: voucher.dr[0]?.ledger ?? '' })), [group.vouchers])
   const view = useListView(rows, { searchFields: SEARCH_FIELDS, initialSort: INITIAL_SORT })
   const [open, setOpen] = useState(() => new Set())
@@ -56,8 +57,10 @@ function TemplateVouchers({ companyId, group, tally, onChanged }) {
   const [resendAsked, setResendAsked] = useState(null) // the key being asked about
   const [resending, setResending] = useState(false)
 
-  const isTally = useSelector(selectIsTallyErp)
-  const isErpKnown = useSelector(selectIsErpKnown)
+  // Send to Tally needs the permission; without it a Tally sub user saves (platform "app").
+  const tallyWrite = useTallyWrite()
+  const isTally = tallyWrite.toTally
+  const isErpKnown = tallyWrite.known
 
   const toggle = (key) =>
     setOpen((previous) => {
@@ -180,7 +183,7 @@ function TemplateVouchers({ companyId, group, tally, onChanged }) {
                             icon={Send}
                             tooltip={isTally ? 'Send this voucher to Tally again' : 'Save this voucher again'}
                             aria-label={`Resend the voucher dated ${formatDate(voucher.date)}`}
-                            disabled={!isErpKnown || resending || (isTally && tally.sending)}
+                            disabled={!isErpKnown || resending || (isTally && tally.sending) || !createAction.allowed}
                           >
                             Resend
                           </Button>

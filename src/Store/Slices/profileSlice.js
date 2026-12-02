@@ -260,10 +260,32 @@ export const selectPaymentDetails = (state) => state.profile.data?.payment_detai
 export const selectOthersDetails = (state) => state.profile.data?.others_details || EMPTY
 
 /**
- * The signed-in user's profile_details.user_type ("MSME", "Accounting
- * Professional"), or null until the profile has loaded.
+ * True when the signed-in user is a sub user - the role saved at sign-in,
+ * which companySlice keeps in step with Secure Storage.
+ *
+ * A SUB USER HAS NO USER TYPE AND NO TALLY CATEGORY. Their profile carries
+ * copies of the owner's, which say nothing of what the sub user may do, so
+ * every selector below answers for them as if there were none. What they get
+ * is their own rule instead, read from the active company's record:
+ *
+ *   active company    companySlice (selectActiveCompanyRule)
+ *   modules           useModuleVisibility
+ *   inventory         useInventoryAccess
+ *   sub users' form   subUserService (SUB_USER_ROLE as its `userType`)
+ *
+ * The ERP is the exception: it is not shown to them and decides none of the
+ * above, but it is still where their entries are saved (Tally or
+ * Intelligere), so selectErp and the selectors built on it are unchanged.
  */
-export const selectUserType = (state) => state.profile.data?.profile_details?.user_type ?? null
+export const selectIsSubUser = (state) => state.company?.subUser === true
+
+/**
+ * The signed-in user's profile_details.user_type ("MSME", "Accounting
+ * Professional"), or null until the profile has loaded - and always for a
+ * sub user.
+ */
+export const selectUserType = (state) =>
+  selectIsSubUser(state) ? null : state.profile.data?.profile_details?.user_type ?? null
 
 /**
  * True when the signed-in user is an MSME.
@@ -272,8 +294,7 @@ export const selectUserType = (state) => state.profile.data?.profile_details?.us
  * today: referrals are an MSME feature, and an Accounting Professional
  * never sees them.
  */
-export const selectIsMsme = (state) =>
-  state.profile.data?.profile_details?.user_type === 'MSME'
+export const selectIsMsme = (state) => selectUserType(state) === 'MSME'
 
 /**
  * True when the signed-in user is an Accounting Professional - spelt as the
@@ -281,8 +302,7 @@ export const selectIsMsme = (state) =>
  * One whose active company lacks Inventory Management has Simple Inventory
  * and no vendors (see offersVendors in inventoryService).
  */
-export const selectIsAccountingProfessional = (state) =>
-  state.profile.data?.profile_details?.user_type === 'Accounting Professional'
+export const selectIsAccountingProfessional = (state) => selectUserType(state) === 'Accounting Professional'
 
 /**
  * Which ERP this user runs - ERP.TALLY ("Tally") or ERP.INTELLIGERE
@@ -318,9 +338,9 @@ export const selectIsErpKnown = (state) => selectErp(state) !== null
 /** Lower-cased and trimmed, so "Gold", "gold " and "GOLD" all match. */
 const normalise = (value) => String(value ?? '').trim().toLowerCase()
 
-/** The Tally plan: "Silver", "Gold", or undefined. */
+/** The Tally plan: "Silver", "Gold", or undefined - always undefined for a sub user. */
 export const selectTallyCategory = (state) =>
-  state.profile.data?.profile_details?.tally_category
+  selectIsSubUser(state) ? undefined : state.profile.data?.profile_details?.tally_category
 
 /** True when the signed-in user is on Tally. */
 export const selectIsTallyErp = (state) => selectErp(state) === ERP.TALLY

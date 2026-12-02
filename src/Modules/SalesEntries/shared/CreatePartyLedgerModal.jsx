@@ -5,8 +5,8 @@ import { Modal } from '@/Components/Common/Modal'
 import LedgerForm from '@/Modules/Dashboard/Components/LedgerForm'
 import { fetchBankOptions, selectBankNames } from '@/Store/Slices/bankSlice'
 import { fetchLedgerGroups, fetchLedgers, selectLedgerGroups } from '@/Store/Slices/ledgerSlice'
-import { selectIsTallyErp } from '@/Store/Slices/profileSlice'
 
+import { useTallyWrite } from '@/Hooks/useModuleAccess'
 /**
  * CREATE the party ledger of an entry that is "Not in Tally" - the Ledger
  * Details form (LedgerForm) in a dialog, as Sales Invoice's GST ledger check
@@ -25,7 +25,8 @@ export default function CreatePartyLedgerModal({ entry, companyId, companyName, 
   const dispatch = useDispatch()
   const groups = useSelector(selectLedgerGroups)
   const bankNames = useSelector(selectBankNames)
-  const isTally = useSelector(selectIsTallyErp)
+  // A new ledger goes to Tally only with Send to Tally (useTallyWrite).
+  const isTally = useTallyWrite().toTally
 
   // What the form's dropdowns are made of - no-ops when already loaded.
   useEffect(() => {

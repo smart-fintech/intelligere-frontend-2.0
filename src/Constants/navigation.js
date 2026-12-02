@@ -83,6 +83,8 @@ export const NAV_SECTIONS = [
     nested: true,
     items: PRODUCT_MODULES.map(({ key, name, icon, path, status }) => ({
       key,
+      // A sub user may open it only as useModuleAccess allows.
+      moduleKey: key,
       label: name,
       icon,
       path,

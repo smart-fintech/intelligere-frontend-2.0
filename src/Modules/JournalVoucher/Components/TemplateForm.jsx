@@ -18,6 +18,7 @@ import {
 } from '@/Modules/JournalVoucher/journalVoucher'
 import { addJvTemplates, updateJvTemplates } from '@/Services/Accounting/journalVoucherService'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * Adding a template, or changing one (`template` given).
  *
@@ -40,6 +41,7 @@ const withChosen = (options, value) =>
 
 export default function TemplateForm({ companyId, template, templateNames, jvLedgers, ledgers, onSaved, onCancel, onOpenLedgers }) {
   const editing = Boolean(template)
+  const saveAction = useModuleAction(editing ? 'edit' : 'create')
   const [form, setForm] = useState(() => (template ? templateFormFrom(template) : emptyTemplateForm()))
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -216,7 +218,7 @@ export default function TemplateForm({ companyId, template, templateNames, jvLed
           >
             {editing ? 'Reset' : 'Clear'}
           </Button>
-          <Button type="button" icon={Save} loading={saving} onClick={save}>
+          <Button type="button" icon={Save} loading={saving} title={saveAction.title} disabled={!saveAction.allowed} onClick={save}>
             {editing ? 'Update Template' : 'Save Template'}
           </Button>
         </div>

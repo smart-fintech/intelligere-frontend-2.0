@@ -1,9 +1,13 @@
 import { NavLink } from 'react-router-dom'
 
-import { NAV_SECTIONS } from '@/Constants/navigation'
+import { CREATE_SUB_USER_LINK, NAV_SECTIONS, PAYMENT_LINK } from '@/Constants/navigation'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import { cn } from '@/Library/utils'
+import useModuleAccess from '@/Hooks/useModuleAccess'
+import { NO_VIEW_MESSAGE } from '@/Services/Auth/accessService'
 
+import { useSelector } from 'react-redux'
+import { selectIsSubUser } from '@/Store/Slices/profileSlice'
 /**
  * The menu down the left hand side of every signed-in page.
  *
@@ -32,6 +36,8 @@ export default function Sidebar({ open, onClose }) {
   // A product module the user's type is denied has no row (useModuleVisibility);
   // the other rows' keys are never module keys, so they are never hidden.
   const { isHidden } = useModuleVisibility()
+  // A sub user has no Payment and no Create Sub User - not even greyed out.
+  const subUser = useSelector(selectIsSubUser)
 
   return (
     <>
@@ -77,7 +83,7 @@ export default function Sidebar({ open, onClose }) {
                     !open && 'lg:hidden',
                   )}
                 >
-                  {section.title}
+                  {!(subUser && SUB_USER_HIDDEN_LINKS.includes('create-sub-user') && section.title !== 'Account') ? null : section.title}
                 </p>
               ) : null}
 
@@ -89,9 +95,11 @@ export default function Sidebar({ open, onClose }) {
                   section.nested && open && 'border-l border-border',
                 )}
               >
-                {section.items.filter((item) => !isHidden(item.key)).map((item) => (
-                  <SidebarItem key={item.key} item={item} open={open} onClose={onClose} />
-                ))}
+                {section.items
+                  .filter((item) => !isHidden(item.key) && !(subUser && SUB_USER_HIDDEN_LINKS.includes(item.key)))
+                  .map((item) => (
+                    <SidebarItem key={item.key} item={item} open={open} onClose={onClose} />
+                  ))}
               </div>
             </div>
           ))}
@@ -101,13 +109,29 @@ export default function Sidebar({ open, onClose }) {
   )
 }
 
-/** One row of the menu: a link, or a dead row for a page not built yet. */
-function SidebarItem({ item: { label, icon: Icon, path, ready, comingSoon }, open, onClose }) {
+/** The rows a sub user never sees. */
+const SUB_USER_HIDDEN_LINKS = [PAYMENT_LINK.key, CREATE_SUB_USER_LINK.key]
+
+/**
+ * One row of the menu: a link, or a dead row - for a page not built yet, or
+ * a product module a sub user may not open in this company (useModuleAccess).
+ */
+function SidebarItem({ item: { label, icon: Icon, path, ready, comingSoon, moduleKey }, open, onClose }) {
+  const access = useModuleAccess(moduleKey)
+  // Not known yet counts as not allowed, so a link never works for a moment.
+  const blocked = access && !(access.known && access.view)
+  const blockedTitle = !access?.known
+    ? label
+    : access.available
+      ? NO_VIEW_MESSAGE
+      : `${label} is not active for this company`
+
   // Pages that do not exist yet: a dead row, not a link.
-  if (!ready) {
+  if (!ready || blocked) {
     return (
       <span
-        title={`${label} (coming soon)`}
+        title={blocked ? blockedTitle : `${label} (coming soon)`}
+        aria-disabled="true"
         className={cn(
           'flex h-10 cursor-not-allowed items-center gap-3 rounded-md px-3 opacity-50',
           !open && 'lg:justify-center lg:px-0 ',
@@ -144,7 +168,7 @@ function SidebarItem({ item: { label, icon: Icon, path, ready, comingSoon }, ope
       }
     >
       <Icon className="size-5 shrink-0" />
-      
+
       <span className={cn('min-w-0 flex-1 truncate', !open && 'lg:hidden')}>{label}</span>
       {comingSoon ? (
         // Same colours as the Coming Soon badge on the Modules & Features cards.

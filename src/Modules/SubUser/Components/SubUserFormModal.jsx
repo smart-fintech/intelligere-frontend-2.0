@@ -67,6 +67,7 @@ import { Button } from '@/Components/ui/button'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import { toast } from '@/Library/toast'
+import { SUB_USER_ROLE } from '@/Services/Auth/accessService'
 import { findCompanyById } from '@/Services/Company/companyService'
 import {
   buildSubUserPayload,
@@ -78,7 +79,7 @@ import {
   updateSubUser,
 } from '@/Services/User/subUserService'
 import { fetchCompanies, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
-import { selectProfile, selectUserType } from '@/Store/Slices/profileSlice'
+import { selectIsSubUser, selectProfile, selectUserType } from '@/Store/Slices/profileSlice'
 import SubUserCompanyCard from './SubUserCompanyCard'
 
 const FORM_ID = 'sub-user-form'
@@ -99,8 +100,9 @@ export default function SubUserFormModal({ mode = 'create', subUser, onSaved, on
   const profile = useSelector(selectProfile)
   // What each company may hand out depends on the user type (see
   // subUserService), so the form waits for it - nothing is shown and then
-  // taken away.
-  const userType = useSelector(selectUserType)
+  // taken away. A sub user has no user type, and a rule of their own there.
+  const ownUserType = useSelector(selectUserType)
+  const userType = useSelector(selectIsSubUser) ? SUB_USER_ROLE : ownUserType
   const { known: userTypeKnown } = useModuleVisibility()
 
   const editing = mode === 'edit'

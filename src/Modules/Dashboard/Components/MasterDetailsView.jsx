@@ -62,9 +62,12 @@ export default function MasterDetailsView({ record, compName, email, samples, on
       </DetailList>
 
       <FormActions className="mt-3 border-t-0 pt-0 pb-1">
-        <Button type="button" icon={Pencil} onClick={onEdit}>
-          Edit Master Details
-        </Button>
+        {/* Left out with no onEdit - a sub user's view is read-only. */}
+        {onEdit ? (
+          <Button type="button" icon={Pencil} onClick={onEdit}>
+            Edit Master Details
+          </Button>
+        ) : null}
       </FormActions>
 
       {format ? (

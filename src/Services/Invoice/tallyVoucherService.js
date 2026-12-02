@@ -13,6 +13,7 @@
 import { text } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
 
+import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
 const TALLY_VOUCHERS_URL = 'invoice/tally-vouchers/'
 
 /**
@@ -101,7 +102,7 @@ export const buildVoucherUpdateBody = ({ companyId, documentNo, documentType, vo
   is_deleted: true,
 })
 
-export const updateTallyVoucher = (body) => api.put(TALLY_VOUCHERS_URL, body)
+export const updateTallyVoucher = (body) => api.put(TALLY_VOUCHERS_URL, withAppPlatform(body))
 
 const EDIT_INVOICE_URL = 'invoice/edit-document/'
 

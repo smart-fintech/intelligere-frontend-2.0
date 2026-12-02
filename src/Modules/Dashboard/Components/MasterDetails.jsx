@@ -42,6 +42,7 @@ import { selectCompanyStatus } from '@/Store/Slices/companySlice'
 import MasterDetailsForm from './MasterDetailsForm'
 import MasterDetailsView from './MasterDetailsView'
 
+import { selectIsSubUser } from '@/Store/Slices/profileSlice'
 /**
  * The tab's frame: a centred column rather than the full width of the page.
  * Full width on a phone, widening less and less of the screen as it grows -
@@ -70,6 +71,8 @@ function MasterDetailsContent() {
 
   // The key Edit was clicked under - so a company switch leaves edit mode.
   const [editingKey, setEditingKey] = useState(null)
+  // A sub user only reads Master Details: no Add, no Edit.
+  const subUser = useSelector(selectIsSubUser)
 
   /* ---------------- No company to ask about ---------------- */
   if (!compName) {
@@ -121,15 +124,25 @@ function MasterDetailsContent() {
     if (!record) refreshCustomFields(compName)
   }
 
-  if (record && editingKey !== loadKey) {
+  if (record && (subUser || editingKey !== loadKey)) {
     return (
       <MasterDetailsView
         record={record}
         compName={compName}
         email={email}
         samples={samples}
-        onEdit={() => setEditingKey(loadKey)}
+        onEdit={subUser ? undefined : () => setEditingKey(loadKey)}
       />
+    )
+  }
+
+  if (subUser) {
+    return (
+      <Panel title="Master Details">
+        <StateMessage icon={Building2} title="No master details yet">
+          The account owner has not set up this company&apos;s master details.
+        </StateMessage>
+      </Panel>
     )
   }
 

@@ -5,10 +5,9 @@
  * Everything offered here belongs to the chosen company and to no other:
  *
  *   roles            its roles                    useCompanyRoles - only for
- *                    a company with "Multi Department" (hasRoles); any
- *                    other has no Role Name field and its roles are not read.
- *                    An MSME's company also needs Purchase Inventory
- *                    (canAssignRole); without it Role Name is disabled
+ *                    a company with "Multi Department" and "Purchase
+ *                    Inventory" in its `features` (canAssignRole); any other
+ *                    has no Role Name field and its roles are not read
  *   warehouses       its warehouses               useWarehouseOptions
  *   Active Modules   its `active_modules`         the company record itself -
  *                    for an Accounting Professional, only the six modules
@@ -46,7 +45,8 @@
  *   idPrefix         unique per card, so two cards never share a field id
  *   company          the chosen company's record, or null
  *   companyOptions   [{ value, label }] - the companies this card may choose
- *   userType         the signed-in user's profile_details.user_type
+ *   userType         the signed-in user's profile_details.user_type, or
+ *                    SUB_USER_ROLE for a sub user (see subUserService)
  *   config          the chosen company's choices
  *   errors           { company, roleName }
  *   disabled         the form is being saved
@@ -75,7 +75,6 @@ import {
   getCompanyPermissions,
   getCompanyUserPlan,
   isSingleUserCompany,
-  showsRoleField,
 } from '@/Services/User/subUserService'
 import { cn } from '@/Library/utils'
 import { Chip } from './SubUserChips'
@@ -160,14 +159,12 @@ export default function SubUserCompanyCard({
 
   const professional = isAccountingProfessionalType(userType)
 
-  // Roles are this company's to give only with Multi Department - without
-  // it there is no field, and nothing is asked of the backend. An MSME's
-  // company also needs Purchase Inventory: without it the field is shown
-  // disabled, and its roles are not read either.
-  // An Accounting Professional never sees Role Name (showsRoleField).
-  const showRole = showsRoleField(company, userType)
+  // Roles are this company's to give only with Multi Department and Purchase
+  // Inventory in its `features` (showsRoleField) - never for an Accounting
+  // Professional. Without them there is no field and no message, and nothing
+  // is asked of the backend. Each block asks of its own company.
   const withRole = canAssignRole(company, userType)
-  const roleBlocked = showRole && !withRole
+  const showRole = withRole
   const userPlan = getCompanyUserPlan(company)
 
   const roles = useCompanyRoles(withRole ? companyId : null)
@@ -286,24 +283,20 @@ export default function SubUserCompanyCard({
                 <SelectField
                   id={`${idPrefix}-role`}
                   label="Role Name"
-                  required={withRole}
+                  required
                   placeholder={
-                    roleBlocked
-                      ? 'Not available'
-                      : roles.status === 'loading'
-                        ? 'Loading roles...'
-                        : noRoles
-                          ? 'No roles in this company'
-                          : 'Select Role'
+                    roles.status === 'loading'
+                      ? 'Loading roles...'
+                      : noRoles
+                        ? 'No roles in this company'
+                        : 'Select Role'
                   }
-                  value={roleBlocked ? '' : config.roleName}
+                  value={config.roleName}
                   error={
-                    roleBlocked
-                      ? "Roles need Purchase Inventory, which is not part of this company's plan."
-                      : errors.roleName ||
-                        (noRoles ? 'This company has no roles yet. Create one under Role first.' : undefined)
+                    errors.roleName ||
+                    (noRoles ? 'This company has no roles yet. Create one under Role first.' : undefined)
                   }
-                  disabled={disabled || roleBlocked || roleNames.length === 0}
+                  disabled={disabled || roleNames.length === 0}
                   onValueChange={(roleName) => onChange({ roleName })}
                   options={asOptions(roleNames)}
                 />

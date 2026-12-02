@@ -21,7 +21,8 @@
  *
  *   1. the base URL, from VITE_API_END_POINT
  *   2. the Authorization header on every call
- *   3. the activecompanyid header for Gold Tally / repository users
+ *   3. the activecompanyid header for Gold Tally / repository users, and
+ *      for sub users
  *   4. a sign-in: any response carrying tokens is written to localStorage
  *      automatically, so a login screen calls api.post and is finished
  *   5. a rejected token: the session is cleared and the user sent to login
@@ -49,7 +50,7 @@
 import axios from 'axios'
 
 import { ENV } from '@/Config/env'
-import { getActiveCompanyId, getTC } from '@/Library/secureStorage'
+import { getActiveCompanyId, getTC, isSubUserSession } from '@/Library/secureStorage'
 import {
   forceLogout,
   getAccessToken,
@@ -88,8 +89,10 @@ apiSetup.interceptors.request.use((config) => {
   }
 
   // Gold Tally users work inside one company at a time, and the backend
-  // needs to know which one.
-  if (getTC() === 'g') {
+  // needs to know which one. So does a sub user, whatever the plan: without
+  // it the backend falls back to the OWNER's active company, which need not
+  // be the one the sub user picked.
+  if (isSubUserSession() || getTC() === 'g') {
     config.headers.activecompanyid = getActiveCompanyId() || 0
   }
 

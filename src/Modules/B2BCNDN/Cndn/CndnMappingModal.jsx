@@ -9,6 +9,7 @@ import { CNDN_GST_SLABS } from '@/Constants/b2bCndn'
 import MappingList from '@/Modules/B2BCNDN/shared/MappingList'
 import { GST_TAX, GST_TAX_OPTIONS, NOTE_KIND_OPTIONS, noteMappingFor, slabOptions, taxMappingFor } from '@/Modules/B2BCNDN/shared/ledgerMapping'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * CNDN LEDGER MAPPING - the cndn mapping (keyword_b2b/, source cndn), in two tabs:
  *
@@ -51,6 +52,7 @@ const HALF_SLABS = slabOptions(
 const EMPTY_FORM = { kind: '', slab: '', tax: GST_TAX.IGST, ledger: '' }
 
 export default function CndnMappingModal({ open, onOpenChange, mapping, flat, ledgers, onSaved }) {
+  const createAction = useModuleAction('create')
   const [tab, setTab] = useState(TAB.NOTE)
   const [form, setForm] = useState(EMPTY_FORM)
   const [errors, setErrors] = useState({})
@@ -132,7 +134,7 @@ export default function CndnMappingModal({ open, onOpenChange, mapping, flat, le
             disabled={mapping.saving}
             onValueChange={set('ledger')}
           />
-          <Button type="button" className="sm:mt-5" icon={Plus} loading={mapping.saving} onClick={save}>
+          <Button type="button" className="sm:mt-5" icon={Plus} loading={mapping.saving} title={createAction.title} disabled={!createAction.allowed} onClick={save}>
             Save
           </Button>
         </div>

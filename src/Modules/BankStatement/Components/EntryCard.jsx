@@ -18,6 +18,7 @@ import {
 import { box, label, outlineButton, outlineDanger, selectBox, selectBoxPlain } from '@/Modules/BankStatement/bankStatementStyles'
 import { formatDate } from '@/Utils/date'
 
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 /** One cell of the entry grid: its label and its box. `span` is its width at sm and up. */
 function Cell({ span, title, className, children }) {
   return (
@@ -124,6 +125,7 @@ function InvoicePicker({ entry, statement }) {
  *   bankLedger      the bank account's ledger
  */
 export default function EntryCard({ entry, statement, ledgerOptions, ledgerNames, bankLedger }) {
+  const createAction = useModuleAction('create')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const ledger = ledgerOf(entry)
   const sending = statement.sendingIds.includes(entry.sr_no)
@@ -249,7 +251,7 @@ export default function EntryCard({ entry, statement, ledgerOptions, ledgerNames
             <button
               type="button"
               className={cn(outlineButton, 'h-[30px] w-9 px-0')}
-              disabled={statement.sending}
+              disabled={statement.sending || !createAction.allowed}
               aria-label={`Send entry ${entry.sr_no}`}
               onClick={() => statement.send([entry])}
             >
