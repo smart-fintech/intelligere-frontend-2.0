@@ -67,6 +67,21 @@
  * own message and hands over to `onSaved`, which closes the dialog.
  *
  * ------------------------------------------------------------------
+ * BARCODES
+ * ------------------------------------------------------------------
+ * When the company's Master Details have barcodes on (useBarcodeEnabled),
+ * a successful CREATE - Add Product, Add Existing Product, a booking - does
+ * not hand over at once. The dialog stays and shows, in the form's place,
+ * one barcode per SKU the reply named (its product id - productBarcodeValue, with that SKU's
+ * details - ProductBarcodes) - and saves them at once, no button to press
+ * (one PUT per SKU - useProductBarcodes); Download and Print open as each is
+ * saved. The footer has only Done (or Continue, for a booking) - off while
+ * they are being saved; it hands over to `onSaved` as before, and asks first
+ * if a barcode could not be saved - then Retry beside it sends only those
+ * again. The product itself is never sent again.
+ * Barcodes off, or an edit: exactly as above.
+ *
+ * ------------------------------------------------------------------
  * EDIT - ONE SKU AT A TIME
  * ------------------------------------------------------------------
  * With `edit` the same dialog edits one saved SKU (each SKU is its own
@@ -167,7 +182,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, History, Undo2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, History, RotateCw, Undo2 } from 'lucide-react'
 
 import { ConfirmPopover } from '@/Components/Common/ConfirmPopover'
 import { Label } from '@/Components/ui/label'
@@ -179,7 +194,7 @@ import { Modal } from '@/Components/Common/Modal'
 import { Stepper } from '@/Components/Common/Stepper'
 import { Button } from '@/Components/ui/button'
 import { isProductQuantityField } from '@/Constants/inventory'
-import { useSkuManagement } from '@/Hooks/useMasterDetails'
+import { useBarcodeEnabled, useSkuManagement } from '@/Hooks/useMasterDetails'
 import { toast } from '@/Library/toast'
 import { findHsn, loadHsnList } from '@/Services/Product/hsnService'
 import {
@@ -188,8 +203,10 @@ import {
   createProduct,
   nextPastVersionKey,
   pastVersionOf,
+  readSavedSkus,
   updateProduct,
 } from '@/Services/Inventory/inventoryProductService'
+import { printBarcodes } from '@/Utils/barcode'
 import {
   allocationTotalError,
   checkProductStep,
@@ -215,6 +232,8 @@ import {
 } from '../productForm'
 import { prefillStockBooking, stockBookingError } from '../productBooking'
 import { PRODUCT_FIELD, productEditSource, readProducts, savedValue, sharedSkuValues } from '../productList'
+import useProductBarcodes from '../useProductBarcodes'
+import ProductBarcodes from './ProductBarcodes'
 import ProductFieldInput from './ProductFieldInput'
 import ProductSkuEntries from './ProductSkuEntries'
 import ProductWarehouseAllocation from './ProductWarehouseAllocation'
@@ -335,6 +354,14 @@ export default function ProductFormModal({
   const [stepIndex, setStepIndex] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [confirmingCancel, setConfirmingCancel] = useState(false)
+
+  // BARCODES - see "Barcodes" at the top. On only when the company's Master
+  // Details say so; never for an edit. `created` is the create's reply once
+  // the dialog shows its barcodes - handed to onSaved when the user is done.
+  const barcodeOn = useBarcodeEnabled() && !edit
+  const barcodes = useProductBarcodes(companyName)
+  const [created, setCreated] = useState(null)
+  const [confirmingLeave, setConfirmingLeave] = useState(false)
 
   // The fields can change under an open form (a field hidden on the
   // Customised Fields tab can remove a whole step), so the open step is
@@ -716,6 +743,7 @@ export default function ProductFormModal({
     saving.current = true
     setSubmitting(true)
     let saved = false
+    let showingBarcodes = false
 
     try {
       const { fields, details, vendors: chosenVendors, files, references } = collectProductValues(
@@ -744,13 +772,22 @@ export default function ProductFormModal({
           )
         : await createProduct({ ...buildProductPayload(product), ...(booking?.extra ?? {}) }, files)
 
-      // The backend's own message, and the SKU code it gave the product
-      // when it made one. Nothing else in the reply is this form's to show.
+      // The backend's own message, and the SKU codes it gave the product
+      // when it made them. Nothing else in the reply is this form's to show.
+      const skuCodes = edit ? [] : readSavedSkus(response).map((sku) => sku.skuCode).filter(Boolean)
       toast.success(
         response?.msg || (edit ? 'Product updated successfully' : 'Product saved successfully'),
-        response?.sku_code ? { description: `SKU Code: ${response.sku_code}` } : undefined,
+        skuCodes.length > 0 ? { description: `SKU Code: ${skuCodes.join(', ')}` } : undefined,
       )
       saved = true
+
+      // Barcodes on: the dialog stays, showing them (see "Barcodes" at the
+      // top) - onSaved waits for the user to be done with them.
+      if (barcodeOn && barcodes.start(response)) {
+        showingBarcodes = true
+        setCreated(response)
+        return
+      }
       onSaved?.(response)
     } catch (failure) {
       // `failure.message` is the backend's own `msg` (see authService).
@@ -758,7 +795,8 @@ export default function ProductFormModal({
       toast.error(failure.message)
     } finally {
       // A booking saved is done with - the next line takes over; nothing more is sent from this one.
-      if (!(booking && saved)) saving.current = false
+      // So is a product whose barcodes are now shown: it is never sent again.
+      if (!((booking && saved) || showingBarcodes)) saving.current = false
       setSubmitting(false)
     }
   }
@@ -878,6 +916,43 @@ export default function ProductFormModal({
     )
   }
 
+  /* ---------------- Barcodes: the dialog once the product is created ---------------- */
+  const barcodeLabels = created ? barcodes.labels : null
+  const failedLabels = barcodeLabels ? barcodeLabels.filter((label) => label.status === 'failed') : []
+  const manyFailed = failedLabels.length > 1
+  // The product is saved either way: done, the page takes over as after any save.
+  const finish = () => onSaved?.(created)
+  const print = (labels) => printBarcodes(labels).catch((failure) => toast.error(failure.message))
+
+  const doneButton = (
+    <Button type="button" className="animate-in fade-in-0" loading={barcodes.saving} onClick={failedLabels.length > 0 ? undefined : finish}>
+      {booking ? 'Continue' : 'Done'}
+    </Button>
+  )
+  // Only Done - with Retry beside it, and a question first, when a barcode could not be saved.
+  const barcodeFooter = barcodeLabels ? (
+    failedLabels.length > 0 && !barcodes.saving ? (
+      <>
+        <Button type="button" variant="outline" icon={RotateCw} className="animate-in fade-in-0" onClick={barcodes.retry}>
+          Retry
+        </Button>
+        <ConfirmPopover
+          open={confirmingLeave}
+          onOpenChange={setConfirmingLeave}
+          title="Leave without saving?"
+          description={`The product is saved, but ${manyFailed ? `${failedLabels.length} of its barcodes are` : 'a barcode of it is'} not. Retry can still save ${manyFailed ? 'them' : 'it'}.`}
+          confirmLabel="Leave"
+          cancelLabel="Stay"
+          onConfirm={finish}
+        >
+          {doneButton}
+        </ConfirmPopover>
+      </>
+    ) : (
+      doneButton
+    )
+  ) : null
+
   return (
     <Modal
       open={open}
@@ -889,11 +964,12 @@ export default function ProductFormModal({
       // With something entered, or while saving, only Cancel closes it - see
       // "Leaving" at the top.
       // A booking cannot be left - its stock has to go into a warehouse first.
-      closeOnBackdropClick={!booking && !hasEntries && !submitting}
-      closeOnEsc={!booking && !hasEntries && !submitting}
-      showCloseButton={!booking && !hasEntries && !submitting}
+      // Showing the barcodes, it is left through Done only.
+      closeOnBackdropClick={!booking && !hasEntries && !submitting && !created}
+      closeOnEsc={!booking && !hasEntries && !submitting && !created}
+      showCloseButton={!booking && !hasEntries && !submitting && !created}
       // autoFocus={false}
-      footer={
+      footer={created ? barcodeFooter : (
         <>
           {booking ? null : hasEntries ? (
             <ConfirmPopover
@@ -930,9 +1006,13 @@ export default function ProductFormModal({
             </Button>
           )}
         </>
-      }
+      )}
     >
-      {/* `p-1`: room for the focus ring, inside the dialog's scroll box. */}
+      {/* The product is created: its barcodes take the form's place. */}
+      {created ? (
+        <ProductBarcodes labels={barcodes.labels} onPrint={print} />
+      ) : (
+      /* `p-1`: room for the focus ring, inside the dialog's scroll box. */
       <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="space-y-4 p-1">
         {booking ? (
           <RadioGroup
@@ -1044,6 +1124,7 @@ export default function ProductFormModal({
           step.groups.map(renderGroup)
         )}
       </form>
+      )}
     </Modal>
   )
 }

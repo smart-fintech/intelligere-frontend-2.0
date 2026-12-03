@@ -31,7 +31,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { getEmail } from '@/Library/secureStorage'
 import { toast } from '@/Library/toast'
-import { isManufacturer, isSkuManagementEnabled } from '@/Services/Inventory/inventoryService'
+import { isBarcodeEnabled, isManufacturer, isSkuManagementEnabled } from '@/Services/Inventory/inventoryService'
 import {
   fetchMasterDetails,
   masterDetailsKeyOf,
@@ -70,6 +70,17 @@ export function useSkuManagement() {
   const masterDetails = useMasterDetails()
   if (masterDetails.status !== 'ready') return null
   return isSkuManagementEnabled(masterDetails.record)
+}
+
+/**
+ * Whether the active company has barcodes switched on - "Enable Barcode" in
+ * its Master Details (isBarcodeEnabled). False while that is not known yet:
+ * no barcode is made until the setting has been read and is on. Shares
+ * useMasterDetails' one request.
+ */
+export function useBarcodeEnabled() {
+  const masterDetails = useMasterDetails()
+  return masterDetails.status === 'ready' && isBarcodeEnabled(masterDetails.record)
 }
 
 /**

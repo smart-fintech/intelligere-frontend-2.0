@@ -145,8 +145,10 @@ export const uploadOpeningStock = async (companyName, file) => {
  *
  * which answers
  *
- *   { "msg": "Product saved successfully", "product_id": 1,
- *     "sku_code": "PRI-COT-COT-140-001", "sku_details": { ... } }
+ *   { "msg": "Product saved successfully",
+ *     "sku": [ { "product_id": 1, "sku_code": "PRI-COT-COT-140-001", "sku_details": { ... } }, ... ] }
+ *
+ * (read by readSavedSkus, at the bottom, which also reads the older reply).
  *
  * THERE IS NO UPDATE OR DELETE HERE YET. How this endpoint changes or
  * removes a product has not been confirmed; each is added as one function
@@ -419,3 +421,60 @@ export const pastVersionOf = (references) => ({
 /** Saves an edited SKU - see buildProductUpdatePayload. */
 export const updateProduct = (payload, files = {}) =>
   changesProducts(api.put(PRODUCT_URL, productFormData(payload, files), MULTIPART))
+
+/* ------------------------------------------------------------------ */
+/* Barcodes - made from what a create answered                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * THE SKUs A CREATE SAVED, from its reply - one per SKU row:
+ *
+ *   { "msg": "Product saved successfully",
+ *     "sku": [ { "product_id": 19803, "sku_code": "CHA-WOV-HOT-2-15003",
+ *                "sku_details": { "Color": "Maroon", ... } },
+ *              { "product_id": 19804, "sku_code": "CHA-LIN-WAE-3-15004", ... } ] }
+ *
+ * The older reply - one SKU at the top, `{ product_id, sku_code, sku_details }`,
+ * or only `{ product_id }` without SKUs - is read as a list of one.
+ *
+ *   -> [{ productId, skuCode, skuDetails }]   ([] when no product_id came back)
+ *
+ * Every value is the reply's own: no id or code is ever made up here.
+ */
+const hasId = (value) => value !== null && value !== undefined && String(value).trim() !== ''
+
+export const readSavedSkus = (response) => {
+  const list = Array.isArray(response?.sku) ? response.sku : response && hasId(response.product_id) ? [response] : []
+
+  return list
+    .filter((entry) => entry && hasId(entry.product_id))
+    .map((entry) => ({
+      productId: entry.product_id,
+      skuCode: typeof entry.sku_code === 'string' ? entry.sku_code.trim() : '',
+      skuDetails: entry.sku_details && typeof entry.sku_details === 'object' ? entry.sku_details : {},
+    }))
+}
+
+/**
+ * A SKU's barcode value - what its bars carry - the ONE place it is made; the
+ * image saved (PUT), the screen, the download and the print all draw it. For now the product id alone
+ * ("19799"), never the SKU code. Takes the whole saved SKU ({ productId,
+ * skuCode, skuDetails } from readSavedSkus), so adding the SKU code later is a
+ * change here only - e.g. `${sku.skuCode} ${productId}`.
+ */
+export const productBarcodeValue = (sku) => String(sku.productId).trim()
+
+/**
+ * Saves one SKU's barcode on the row the create made - never a new product:
+ *
+ *   PUT  inventory/product/   { company_name, product_id, barcode: <file> }
+ *
+ * `barcode` is the barcode IMAGE - a PNG File, the one Download saves
+ * (barcodePngFile) - sent as a file in the multipart body, as a photo is.
+ * The backend finds the row by `product_id`; nothing else of the product is
+ * sent, so nothing else changes. One call per SKU.
+ */
+export const saveProductBarcode = ({ companyName, productId, barcode }) =>
+  changesProducts(
+    api.put(PRODUCT_URL, productFormData({ company_name: companyName, product_id: productId }, { barcode, source: 'barcode' }), MULTIPART),
+  )

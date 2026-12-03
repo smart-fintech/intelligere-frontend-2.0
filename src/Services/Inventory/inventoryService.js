@@ -181,6 +181,13 @@ export const hasSingleWarehouseLimit = (company) =>
  */
 export const isSkuManagementEnabled = (masterDetails) => masterDetails?.sku === true
 
+/**
+ * Whether the company has barcodes switched on: the `barcode` setting of its
+ * Master Details ("Enable Barcode" on that tab). The same rules as the SKU
+ * setting above - no Master Details, or not read yet, is not switched on.
+ */
+export const isBarcodeEnabled = (masterDetails) => masterDetails?.barcode === true
+
 /* ------------------------------------------------------------------ */
 /* Business type                                                      */
 /* ------------------------------------------------------------------ */

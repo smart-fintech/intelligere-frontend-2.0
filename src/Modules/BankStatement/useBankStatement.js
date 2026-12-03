@@ -6,10 +6,12 @@
  *                 first page of them is read (Services/Accounting/bankStatementService)
  *   3. map        each entry gets its ledger - by hand, from a keyword mapping,
  *                 or the "remaining entries" ledger - and optionally an Agst Ref
- *   4. send       Tally: the WebSocket message, then the rows are marked
- *                 verified once Tally confirms. Any other ERP: verified alone.
- *                 A sent (or deleted) entry leaves the page; an empty page reads
- *                 the next one, and the last one ends on the summary.
+ *   4. send       Tally: the WebSocket message; on success the rows are marked
+ *                 verified, and after every reply - success or error - the page
+ *                 is read again from the database, which says what is left to
+ *                 send. Any other ERP: verified alone. A sent (or deleted) entry
+ *                 leaves the page; an empty page reads the next one, and the
+ *                 last one ends on the summary.
  *
  * Every rule about an entry is in bankStatementModel; this file holds state
  * and makes the calls.
@@ -20,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ENV } from '@/Config/env'
 import { getEmail } from '@/Library/secureStorage'
 import { toast } from '@/Library/toast'
+import { saveFileFromUrl } from '@/Utils/fileDownload'
 import {
   FILE_TYPE,
   VOUCHER,
@@ -47,6 +50,7 @@ import {
   getLedgerMappings,
   getOutstandingInvoices,
   getStatementPage,
+  getTabulaCsvUrl,
   getVoucherSummary,
   saveLedgerMapping,
   uploadStatementAI,
@@ -144,6 +148,8 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
   const [entryId, setEntryId] = useState(null)
   const [total, setTotal] = useState(0)
   const [nextIndex, setNextIndex] = useState(0)
+  // Where the page on screen starts - read again after a Tally reply.
+  const [pageStart, setPageStart] = useState(0)
   const [entries, setEntries] = useState([])
   const [loadingPage, setLoadingPage] = useState(false)
   const [mappings, setMappings] = useState({})
@@ -170,6 +176,7 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
       const page = await getStatementPage({ companyId, lastIndex })
       setEntryId(page.entryId)
       setTotal(page.count)
+      setPageStart(lastIndex)
       setNextIndex(lastIndex + page.rows.length)
       // Every row of the page is shown, as the reply has it - rows already
       // marked is_verified are not dropped (that left an Intelligere statement
@@ -204,6 +211,28 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
       toast.error(error.message)
     } finally {
       setUploading(false)
+    }
+  }
+
+  /* ---- PDF To CSV: the CSV Tabula made of the PDF just submitted ---- */
+  const [downloadingCsv, setDownloadingCsv] = useState(false)
+  const csvBusy = useRef(false)
+
+  const downloadTabulaCsv = async () => {
+    if (csvBusy.current) return
+    csvBusy.current = true
+    setDownloadingCsv(true)
+    try {
+      const url = await getTabulaCsvUrl(companyId)
+      if (!url) throw new Error('The CSV file is not ready yet - no file link came back.')
+      const name = `${(bankLedger || 'Bank').replace(/[\\/:*?"<>|]+/g, '_')}_Statement.csv`
+      await saveFileFromUrl(url, name)
+      toast.success('The CSV file is downloading.')
+    } catch (error) {
+      toast.error(error.message || 'The CSV file could not be downloaded.')
+    } finally {
+      csvBusy.current = false
+      setDownloadingCsv(false)
     }
   }
 
@@ -330,14 +359,42 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
   /* ---- 4. sending ---- */
   const [sendingIds, setSendingIds] = useState([])
   const pending = useRef(null)
+  // One send at a time, from the click until its rows are settled (for Tally:
+  // until the page has been read again) - a second click is ignored.
+  const inFlight = useRef(false)
+  const finishSending = () => {
+    inFlight.current = false
+    setSendingIds([])
+  }
 
-  // PUT bankstmnt-entry/ only for an Intelligere user - for Tally it is never called,
-  // and the sent rows just leave the page.
+  const verifyRows = (list) =>
+    verifyStatementRows({ companyId, entryId, rows: list.map((entry) => toVerifyRow(entry, remainingLedger)) })
+
+  // Intelligere: PUT bankstmnt-entry/, and the rows leave the page.
   const verify = async (list) => {
-    if (isIntelligere) {
-      await verifyStatementRows({ companyId, entryId, rows: list.map((entry) => toVerifyRow(entry, remainingLedger)) })
-    }
+    if (isIntelligere) await verifyRows(list)
     removeEntries(list.map((entry) => entry.sr_no))
+  }
+
+  /**
+   * After a Tally reply: the page on screen read again from the database
+   * (POST interval-voucher/, from where it starts), which decides what is left.
+   * A row the database has verified leaves the page; a row still unverified
+   * stays, as it is here - with the ledger, narration and Agst Ref chosen for
+   * it - ready to send again. A row deleted here stays deleted, and `alsoDrop`
+   * (rows Tally has that could not be marked) leaves whatever the database says.
+   */
+  const refreshPage = async (alsoDrop = []) => {
+    const page = await getStatementPage({ companyId, lastIndex: pageStart })
+    const dropped = new Set(alsoDrop)
+    const onScreen = new Map(entriesNow.current.map((entry) => [entry.sr_no, entry]))
+    const left = page.rows
+      .filter((row) => !row.is_verified && !dropped.has(row.sr_no) && onScreen.has(row.sr_no))
+      .map((row) => onScreen.get(row.sr_no))
+    setEntryId(page.entryId)
+    setTotal(page.count)
+    setEntries(left)
+    moveOnIfDone(left)
   }
 
   const tally = useTallyExchange({
@@ -345,18 +402,34 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
     onReply: async (reply) => {
       const list = pending.current ?? []
       pending.current = null
+      const sentIds = list.map((entry) => entry.sr_no)
       const ok = String(reply.status ?? '').toLowerCase() === 'success'
-      if (!ok) {
-        setSendingIds([])
-        return toast.error(text(reply.msg) || 'Tally could not create the entries.')
+      // Rows Tally has that the database could not be told about - kept off the page.
+      let unmarked = []
+
+      if (ok) {
+        // Success: every row of the batch is in Tally - PUT bankstmnt-entry/ marks them verified.
+        try {
+          await verifyRows(list)
+          toast.success(text(reply.msg) || `${list.length} entr${list.length === 1 ? 'y' : 'ies'} sent to Tally.`)
+        } catch (error) {
+          unmarked = sentIds
+          toast.error(`Tally has the entries, but they could not be marked sent here: ${error.message}`)
+        }
+      } else {
+        // An error reply says how many failed, not which - so nothing is marked
+        // verified, and the database decides below what is still to send.
+        toast.error(text(reply.msg) || 'Tally could not create the entries.')
       }
+
       try {
-        await verify(list)
-        toast.success(text(reply.msg) || `${list.length} entr${list.length === 1 ? 'y' : 'ies'} sent to Tally.`)
+        await refreshPage(unmarked)
       } catch (error) {
-        toast.error(`Tally has the entries, but they could not be marked sent here: ${error.message}`)
+        toast.error(`The entries could not be refreshed: ${error.message}`)
+        // As before the refresh existed: a confirmed batch leaves the page.
+        if (ok) removeEntries(sentIds)
       } finally {
-        setSendingIds([])
+        finishSending()
       }
     },
   })
@@ -373,6 +446,8 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
     // Neither ERP yet (the profile still loading): nothing is sent or verified.
     if (!isTally && !isIntelligere) return toast.error('Your ERP is not known yet - please try again in a moment.')
 
+    if (inFlight.current) return
+    inFlight.current = true
     setSendingIds(list.map((entry) => entry.sr_no))
 
     if (isIntelligere) {
@@ -382,7 +457,7 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
       } catch (error) {
         toast.error(error.message)
       } finally {
-        setSendingIds([])
+        finishSending()
       }
       return
     }
@@ -395,7 +470,7 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
     const started = await tally.start(buildBankStatementSocketMessage({ companyName, bank: bankLedger, rows, entryId }))
     if (!started) {
       pending.current = null
-      setSendingIds([])
+      finishSending()
     }
   }
 
@@ -404,7 +479,7 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
   useEffect(() => {
     if (tally.busy || pending.current === null) return
     pending.current = null
-    setSendingIds([])
+    finishSending()
   }, [tally.busy])
 
   const deleteEntry = (srNo) => {
@@ -413,7 +488,9 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
   }
 
   /** The next page now - what is left unsent of this one is dropped. */
-  const nextBatch = () => loadPage(nextIndex)
+  const nextBatch = () => {
+    if (!inFlight.current) loadPage(nextIndex)
+  }
 
   return {
     // choosing
@@ -432,6 +509,8 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
     setUseAdvanceModel,
     uploading,
     submit,
+    downloadTabulaCsv,
+    downloadingCsv,
     // the statement
     started,
     entryId,

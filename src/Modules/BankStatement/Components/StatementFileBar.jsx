@@ -1,4 +1,4 @@
-import { Download, Upload } from 'lucide-react'
+import { Download, FileDown, Upload } from 'lucide-react'
 
 import bankStatementFormatUrl from '@/Assets/format/BankStatementFormat.csv?url'
 
@@ -12,7 +12,8 @@ import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * The controls in the header of the statement card. Before the statement is
  * submitted: the file type (with AI PDF's Use Advance Modal tick beside it),
- * the file, the CSV format, the AI PDF password and Submit File. After it: View Statement / Mapping Ledger. These are toolbar
+ * the file, the CSV format, the AI PDF password and Submit File. After it: View Statement / Mapping Ledger, and for a PDF read by Tabula
+ * PDF To CSV beside them (where the old screen had it). These are toolbar
  * controls, so they use the compact `sm` size.
  */
 export default function StatementFileBar({ statement, view, views, onViewChange }) {
@@ -20,7 +21,18 @@ export default function StatementFileBar({ statement, view, views, onViewChange 
   const { fileType, started } = statement
 
   if (started) {
-    return <ViewSwitch options={views} value={view} onValueChange={onViewChange} label="Bank Statement view" idPrefix="bank-statement-view" />
+    const viewSwitch = (
+      <ViewSwitch options={views} value={view} onValueChange={onViewChange} label="Bank Statement view" idPrefix="bank-statement-view" />
+    )
+    if (fileType !== FILE_TYPE.PDF) return viewSwitch
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {viewSwitch}
+        <Button variant="outline" size="sm" icon={FileDown} loading={statement.downloadingCsv} onClick={statement.downloadTabulaCsv}>
+          PDF To CSV
+        </Button>
+      </div>
+    )
   }
 
   if (!statement.bank) return null

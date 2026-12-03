@@ -104,7 +104,7 @@ export const readAppLedgerStock = (reply) => {
   if (!Array.isArray(data.ledger) && !Array.isArray(stock) && text(data.msg)) throw new Error(text(data.msg))
   return {
     ledgers: rows(data.ledger).map(readLedger).filter((row) => hasId(row.id)),
-    stock: rows(stock).map(readStock).filter((row) => hasId(row.id)),
+    product: rows(stock).map(readStock).filter((row) => hasId(row.id)),
   }
 }
 
@@ -121,7 +121,7 @@ export const removeAppLedgerStock = ({ companyName, ledgerIds = [], stockIds = [
     company_name: text(companyName),
     company_id: text(companyId),
     ledger: ledgerIds.map(String),
-    stock: stockIds.map(String),
+    product: stockIds.map(String),
     source: 'delete',
   })
 
