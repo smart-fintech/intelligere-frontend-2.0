@@ -1864,6 +1864,7 @@ function switchCompany(companyId) {
     if (reportsView) {
       reportsView.innerHTML = renderReportsView();
       reportsView.scrollTop = 0;
+      startReportsLoad(); // Intelligere 2.0: new company's priorities
     }
     return;
   }
@@ -2705,7 +2706,6 @@ const AIR_PRI = {
 
 const AIR_REPORTS = [
   {
-    priority: "critical",
     filter: "Inventory",
     category: "Inventory",
     dynamic: { url: REPORT_PT_URL, layout: "wide", wideKind: "purchase" },
@@ -2736,7 +2736,6 @@ const AIR_REPORTS = [
     },
   },
   {
-    priority: "critical",
     filter: "Purchase",
     category: "Purchase Order",
     dynamic: { url: REPORT_PO_URL, layout: "wide", wideKind: "purchase" },
@@ -2761,7 +2760,6 @@ const AIR_REPORTS = [
     },
   },
   {
-    priority: "medium",
     filter: "Inventory",
     category: "Inventory Transfer",
     dynamic: { url: REPORT_ST_URL, layout: "wide", wideKind: "stock_transfer" },
@@ -2791,7 +2789,6 @@ const AIR_REPORTS = [
     },
   },
   {
-    priority: "critical",
     filter: "Customers",
     category: "Customer Collection",
     dynamic: { url: REPORT_CC_URL, layout: "wide", wideKind: "customer" },
@@ -2822,7 +2819,6 @@ const AIR_REPORTS = [
     },
   },
   {
-    priority: "critical",
     filter: "Suppliers",
     category: "Supplier Payment",
     dynamic: { url: REPORT_SP_URL, layout: "wide", wideKind: "supplier" },
@@ -2853,7 +2849,6 @@ const AIR_REPORTS = [
     },
   },
   {
-    priority: "high",
     filter: "Inventory",
     category: "Inventory",
     dynamic: { url: REPORT_SM_URL, layout: "wide", wideKind: "product" },
@@ -2881,7 +2876,6 @@ const AIR_REPORTS = [
     },
   },
   {
-    priority: "high",
     filter: "Suppliers",
     category: "Supplier Performance",
     dynamic: { url: REPORT_VD_URL, layout: "wide", wideKind: "delivery" },
@@ -2906,7 +2900,6 @@ const AIR_REPORTS = [
     },
   },
   {
-    priority: "high",
     filter: "Suppliers",
     category: "Supplier Allocation",
     dynamic: { url: REPORT_SA_URL, layout: "wide", wideKind: "allocation" },
@@ -2945,7 +2938,6 @@ const AIR_REPORTS = [
     },
   },
   {
-    priority: "critical",
     filter: "Finance",
     category: "Invoice Collection",
     dynamic: { url: REPORT_IC_URL, layout: "wide", wideKind: "invoice" },
@@ -2972,7 +2964,6 @@ const AIR_REPORTS = [
     },
   },
   {
-    priority: "critical",
     filter: "Customers",
     category: "Customer Collection",
     dynamic: { url: REPORT_HV_URL, layout: "wide", wideKind: "customer" },
@@ -3236,6 +3227,22 @@ const AIR_HEADINGS = [
   "High-Value Overdue Receivable",
 ];
 
+// Intelligere 2.0: the ai_report_priorities key of each report, index-aligned
+// with AIR_REPORTS / AIR_HEADINGS. No priority is written in this page: a
+// report gets a badge only from the APIs (see loadReportPriorities).
+const AIR_PRIORITY_KEYS = [
+  "purchase_timing",
+  "open_po",
+  "stock_transfer",
+  "customer_collection",
+  "supplier_payment",
+  "slow_moving",
+  "vendor_delivery",
+  "supplier_allocation",
+  "immediate_collection",
+  "high_value_overdue",
+];
+
 // Reports dashboard: an accordion of the report headings. Clicking a heading
 // drops down its recommendation card inline (dynamic reports load live data).
 function renderReportsView() {
@@ -3247,12 +3254,13 @@ function renderReportsView() {
       )
       .join("");
   const items = AIR_REPORTS.map((r, i) => {
-    const pri = AIR_PRI[r.priority] || AIR_PRI.medium;
+    // Intelligere 2.0: the badge starts empty and hidden; ai_report_priorities
+    // (or the report's own API once opened) fills it - see setReportPriority.
     const titleInner = `
       <span class="air-idx-body">
         <span class="air-idx-heading">${escapeHtml(AIR_HEADINGS[i])}</span>
         <span class="air-idx-meta">
-          <span class="air-pri pri-${pri.cls}">${pri.dot} ${pri.label}</span>
+          <span class="air-pri" style="display:none"></span>
           <span class="air-idx-cat">${escapeHtml(r.category)}</span>
         </span>
       </span>`;
@@ -3268,7 +3276,7 @@ function renderReportsView() {
         </div>`
       : `<button type="button" class="air-acc-header">${titleInner}<span class="air-idx-chevron">${locked ? "🔒" : "▾"}</span></button>`;
     return `
-      <div class="air-acc-item pri-${pri.cls}${locked ? " locked" : ""}" data-report-index="${i}" data-cat="${escapeHtml(r.filter)}" data-pri="${r.priority}">
+      <div class="air-acc-item${locked ? " locked" : ""}" data-report-index="${i}" data-cat="${escapeHtml(r.filter)}" data-pri="">
         ${header}
         <div class="air-acc-body"><div class="air-acc-card" id="accCard-${i}"></div></div>
       </div>`;
@@ -3316,6 +3324,82 @@ function fillReportCard(i) {
 // Live data fetched per dynamic report, kept so the main-company carousel can
 // re-render without re-fetching. Keyed by report index.
 const DYN_REPORT_DATA = {};
+
+// Intelligere 2.0: bumped each time My AI Report is opened or switches
+// company. Every report request remembers the value it started with, and an
+// answer that comes back after the value moved on (an older company, finished
+// late) is dropped instead of being drawn under the new company.
+let reportsLoadToken = 0;
+
+// Intelligere 2.0: a fresh My AI Report for the current company - called
+// right after renderReportsView() has put the closed reports on screen.
+function startReportsLoad() {
+  reportsLoadToken++;
+  Object.keys(DYN_REPORT_DATA).forEach((k) => delete DYN_REPORT_DATA[k]);
+  loadReportPriorities(reportsLoadToken);
+}
+
+// Intelligere 2.0: the badges of the closed reports, from one
+// ai_report_priorities call:
+//   first_card_priority -> the badge (the first card's priority)
+//   priority            -> the Critical / High / Medium filter (highest card)
+// found: false, an `error`, or a failed call -> no badge and no filter match
+// (never a default). A report already opened keeps its own card's badge.
+async function loadReportPriorities(token) {
+  let reports = {};
+  try {
+    const res = await apiPost(REPORT_PRIORITIES_URL, {
+      company_id: currentCompanyId,
+    });
+    const data = await res.json();
+    if (res.ok && data && data.reports) reports = data.reports;
+  } catch (err) {
+    reports = {};
+  }
+  if (token !== reportsLoadToken) return;
+  AIR_PRIORITY_KEYS.forEach((key, i) => {
+    const item = document.querySelector(
+      `.air-acc-item[data-report-index="${i}"]`,
+    );
+    if (!item || item.dataset.livePri) return;
+    const entry = reports[key];
+    const found = Boolean(entry && entry.found === true && !entry.error);
+    setReportPriority(
+      item,
+      found ? entry.first_card_priority : null,
+      found ? entry.priority : null,
+    );
+  });
+  applyAirFilters();
+}
+
+// Intelligere 2.0: one place that draws a report's priority. `badgeKey` is
+// the badge (and the item's colour), `filterKey` what the Priority filter
+// matches. A key that is not a known priority (null included) means none.
+function setReportPriority(item, badgeKey, filterKey) {
+  const pri = AIR_PRI[badgeKey] || null;
+  const badge = item.querySelector(".air-idx-meta .air-pri");
+  if (badge) {
+    badge.className = pri ? `air-pri pri-${pri.cls}` : "air-pri";
+    badge.textContent = pri ? `${pri.dot} ${pri.label}` : "";
+    badge.style.display = pri ? "" : "none";
+  }
+  Object.values(AIR_PRI).forEach((p) => item.classList.remove(`pri-${p.cls}`));
+  if (pri) item.classList.add(`pri-${pri.cls}`);
+  item.dataset.badgePri = pri ? badgeKey : "";
+  item.dataset.pri = AIR_PRI[filterKey] ? filterKey : "";
+}
+
+// Intelligere 2.0: an opened report that has no data or failed counts as
+// found: false - no badge, out of the priority filters. Other reports are
+// not touched.
+function markReportNoData(i) {
+  const item = document.querySelector(`.air-acc-item[data-report-index="${i}"]`);
+  if (!item) return;
+  item.dataset.livePri = "1";
+  setReportPriority(item, null, null);
+  applyAirFilters();
+}
 
 // Build a card object for company `k` of a dynamic report: its own hero/title/
 // why/impact, plus a Similar Result table of the OTHER companies (top 4).
@@ -3665,6 +3749,7 @@ async function loadDynamicReport(i, slot) {
   slot = slot || document.getElementById(`accCard-${i}`);
   if (!slot) return;
   const cfg = (AIR_REPORTS[i] && AIR_REPORTS[i].dynamic) || {};
+  const token = reportsLoadToken; // Intelligere 2.0: see reportsLoadToken
   try {
     const params = new URLSearchParams();
     if (currentCompanyId) params.set("company_id", currentCompanyId);
@@ -3672,11 +3757,17 @@ async function loadDynamicReport(i, slot) {
       params.set("window", String(reportWindow[i] || 30));
     const res = await apiPost(cfg.url, params);
     const data = await res.json();
+    // Intelligere 2.0: an answer for a company no longer selected is dropped;
+    // an error answer is a failed report (the catch below).
+    if (token !== reportsLoadToken) return;
+    if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
     if (!data.found) {
+      markReportNoData(i); // Intelligere 2.0
       slot.innerHTML = `<div class="air-empty">No records found${data.company_name ? " for " + escapeHtml(data.company_name) : ""}.</div>`;
       return;
     }
     if (!data.cards || !data.cards.length) {
+      markReportNoData(i); // Intelligere 2.0
       // Report 2 with no sales in the window: keep the window selector so the
       // user can widen it (e.g. to 60 / 90 days) to a range that has data.
       if (cfg.url === REPORT_PO_URL && data.window) {
@@ -3711,29 +3802,27 @@ async function loadDynamicReport(i, slot) {
       slot.innerHTML = renderDynReport(data);
     }
   } catch (err) {
+    if (token !== reportsLoadToken) return; // Intelligere 2.0: older company
     slot.dataset.loaded = "";
     slot.innerHTML = `<div class="air-empty">Couldn't load live data. Please try again.</div>`;
+    markReportNoData(i); // Intelligere 2.0: only this report is affected
   }
 }
 
-// Priority badge from the API: each card carries `priority` (the badge follows
-// the card on screen as Prev / Next moves), and the response carries the
-// highest card priority as `priority`, which the Priority filter uses.
-// Reports whose API sends no priority keep the fixed AIR_REPORTS value.
+// Priority badge of an opened report: the priority of the card on screen
+// (follows Prev / Next). Intelligere 2.0: the card's own priority only - never
+// the summary from ai_report_priorities, never a fixed value; the Priority
+// filter keeps using the report's overall `priority` (its highest card).
 function applyDynPriority(i, data, k) {
   const item = document.querySelector(`.air-acc-item[data-report-index="${i}"]`);
   if (!item || !data) return;
   const card = (data.cards || [])[k] || {};
-  const pri = AIR_PRI[card.priority || data.priority];
-  if (!pri) return;
-  const badge = item.querySelector(".air-idx-meta .air-pri");
-  if (badge) {
-    badge.className = `air-pri pri-${pri.cls}`;
-    badge.textContent = `${pri.dot} ${pri.label}`;
-  }
-  Object.values(AIR_PRI).forEach((p) => item.classList.remove(`pri-${p.cls}`));
-  item.classList.add(`pri-${pri.cls}`);
-  if (AIR_PRI[data.priority]) item.dataset.pri = data.priority;
+  item.dataset.livePri = "1";
+  setReportPriority(
+    item,
+    card.priority,
+    AIR_PRI[data.priority] ? data.priority : item.dataset.pri,
+  );
 }
 
 function applyAirFilters() {
@@ -3928,15 +4017,21 @@ if (reportsView) {
 
   function _prefetchForHover(i) {
     if (DYN_REPORT_DATA[i]) return Promise.resolve(DYN_REPORT_DATA[i]);
-    if (_hoverFetching[i]) return _hoverFetching[i];
+    // Intelligere 2.0: one pending fetch per report AND per company load, so a
+    // company switch never hands back the previous company's request.
+    const token = reportsLoadToken;
+    const fetchKey = `${token}:${i}`;
+    if (_hoverFetching[fetchKey]) return _hoverFetching[fetchKey];
     const cfg = (AIR_REPORTS[i] && AIR_REPORTS[i].dynamic) || {};
     if (!cfg.url) return Promise.resolve(null);
-    _hoverFetching[i] = (async () => {
+    _hoverFetching[fetchKey] = (async () => {
       try {
         const params = new URLSearchParams();
         if (currentCompanyId) params.set("company_id", currentCompanyId);
         const res = await apiPost(cfg.url, params);
         const data = await res.json();
+        if (token !== reportsLoadToken) return null; // Intelligere 2.0
+        if (!res.ok || data.error) return null; // Intelligere 2.0
         if (!data.found || !data.cards || !data.cards.length) return null;
         data._mainStyle = cfg.mainStyle || "hero";
         data._buttonStyle = cfg.buttonStyle || "default";
@@ -3948,21 +4043,27 @@ if (reportsView) {
         return null;
       }
     })();
-    return _hoverFetching[i];
+    return _hoverFetching[fetchKey];
   }
 
   function _buildHoverHtml(ri, report, data, k) {
     const heading = AIR_HEADINGS[ri] || report?.title || "";
-    const pri =
-      AIR_PRI[data?.cards?.[k]?.priority || data?.priority || report?.priority] ||
-      AIR_PRI.medium;
+    // Intelligere 2.0: the same badge the closed report shows (from the APIs),
+    // or none - never a fixed value or a Medium default.
+    const reportItem = document.querySelector(
+      `.air-acc-item[data-report-index="${ri}"]`,
+    );
+    const pri = AIR_PRI[reportItem?.dataset.badgePri] || null;
+    const priBadge = pri
+      ? `<span class="air-pri pri-${pri.cls}">${pri.dot} ${pri.label}</span>`
+      : "";
     const isDynamic = Boolean(report?.dynamic);
 
     if (isDynamic && (!data || !data.cards || !data.cards.length)) {
       return `
         <div class="air-hprev-top">
           <div class="air-hprev-meta">
-            <span class="air-pri pri-${pri.cls}">${pri.dot} ${pri.label}</span>
+            ${priBadge}
             <span class="air-hprev-cat">${escapeHtml(report?.category || "")}</span>
             <span class="air-hprev-heading">${escapeHtml(heading)}</span>
           </div>
@@ -3981,7 +4082,7 @@ if (reportsView) {
       let html = `
         <div class="air-hprev-top">
           <div class="air-hprev-meta">
-            <span class="air-pri pri-${pri.cls}">${pri.dot} ${pri.label}</span>
+            ${priBadge}
             <span class="air-hprev-cat">${escapeHtml(report?.category || "")}</span>
             <span class="air-hprev-heading">${escapeHtml(heading)}</span>
           </div>
@@ -4055,7 +4156,7 @@ if (reportsView) {
     let html = `
       <div class="air-hprev-top">
         <div class="air-hprev-meta">
-          <span class="air-pri pri-${pri.cls}">${pri.dot} ${pri.label}</span>
+          ${priBadge}
           <span class="air-hprev-cat">${escapeHtml(report?.category || "")}</span>
           <span class="air-hprev-heading">${escapeHtml(heading)}</span>
         </div>
@@ -4195,6 +4296,7 @@ function openReports() {
     reportsView.style.display = "";
     reportsView.innerHTML = renderReportsView();
     reportsView.scrollTop = 0;
+    startReportsLoad(); // Intelligere 2.0: priorities for the closed reports
   }
 }
 

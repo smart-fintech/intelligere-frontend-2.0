@@ -48,6 +48,8 @@ export const COPILOT_ROUTES = Object.freeze({
   REPORT_PT_URL: 'ai_report_purchase_timing/',
   REPORT_PO_URL: 'ai_report_open_po/',
   REPORT_SA_URL: 'ai_report_supplier_allocation/',
+  // Every report's priority summary, for the closed My AI Report list
+  REPORT_PRIORITIES_URL: 'ai_report_priorities/',
   FORECAST_URL: 'ai_forecast/',
   USAGE_RECORD_URL: 'ai_usage_record/',
   USAGE_LIST_URL: 'ai_usage_list/',

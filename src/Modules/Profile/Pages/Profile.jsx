@@ -46,12 +46,32 @@ function ProfileFieldItem({
   onSave,
   onCancel,
 }) {
+  const [valueCopied, setValueCopied] = useState(false)
+
   if (!item) return null
 
   const hasValue =
     item.raw !== null &&
     item.raw !== undefined &&
     String(item.raw).trim() !== ''
+
+  const copyValue = async () => {
+    const text = String(item.raw)
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      const textField = document.createElement('textarea')
+      textField.value = text
+      document.body.appendChild(textField)
+      textField.select()
+      document.execCommand('copy')
+      textField.remove()
+    }
+
+    setValueCopied(true)
+    toast.success(`${item.label} copied!`)
+    setTimeout(() => setValueCopied(false), 2000)
+  }
 
   return (
     <div className="flex min-h-[44px] items-center justify-between border-b border-border/50 py-2.5">
@@ -104,6 +124,17 @@ function ProfileFieldItem({
             <span className="text-sm font-medium text-foreground">
               {hasValue ? item.display : ''}
             </span>
+            {item.copyable && hasValue && (
+              <Button
+                type="button"
+                variant="iconEdit"
+                size="icon-sm"
+                tooltip={valueCopied ? 'Copied!' : `Copy ${item.label}`}
+                aria-label={`Copy ${item.label}`}
+                icon={valueCopied ? Check : Copy}
+                onClick={copyValue}
+              />
+            )}
 
             {item.editable && (
               <Button
@@ -243,8 +274,8 @@ export default function Profile() {
   // Master definition of fields
   const allFieldDefinitions = [
     { label: 'Name', field: 'name', raw: details.name, display: details.name },
-    { label: 'Mobile', field: 'mobile', raw: details.mobile, display: details.mobile, editable: true },
-    { label: 'Email', field: 'email', raw: details?.email, display: details?.email },
+    { label: 'Mobile', field: 'mobile', raw: details.mobile, display: details.mobile, editable: true, },
+    { label: 'Email', field: 'email', raw: details?.email, display: details?.email, copyable: true },
     { label: 'State', field: 'state', raw: details.state, display: details.state },
     { label: 'Tally category', field: 'tally_category', raw: details.tally_category, display: details.tally_category },
     { label: 'Company package', field: 'company_package', raw: details.company_package, display: details.company_package },

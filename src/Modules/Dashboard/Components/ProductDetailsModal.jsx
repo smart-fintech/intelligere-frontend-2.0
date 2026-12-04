@@ -8,14 +8,16 @@
  *
  *   General                  the product itself
  *   SKU Variants             each SKU: its code, stock, selling rate, its
- *                            sku_details and its own fields (Width,
- *                            Manufacturing Date ...) - then, together at
- *                            the end, its Quantity, Expiry Date and Unit
- *                            Rate (skuStockFields)
+ *                            photo and barcode (View - when it has one),
+ *                            its vendors, its sku_details and its own
+ *                            fields (Width, Manufacturing Date ...) - then,
+ *                            together at the end, its Quantity, Expiry Date
+ *                            and Unit Rate (skuStockFields)
  *   Warehouse                each SKU's product_details entries - quantity,
  *                            rate, expiry, when added - and where the stock
  *                            of each is kept
- *   Vendor                   who it is bought from
+ *   Vendor                   who each SKU is bought from - every vendor,
+ *                            with all it is sent with (name, id, ...)
  *   Materials & References   what it is made from, and its past versions:
  *                              Raw References            (raw_reference)
  *                              Semi-Finished References  (semi_finished_reference)
@@ -51,14 +53,19 @@
  */
 
 import { useState } from 'react'
+import { Download, Eye } from 'lucide-react'
 
 import { DetailItem, DetailList } from '@/Components/Common/DetailList'
+import { ImagePreviewModal } from '@/Components/Common/ImagePreview'
 import { Modal } from '@/Components/Common/Modal'
+import { Button } from '@/Components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table'
 import { perSkuFieldRank } from '@/Constants/inventory'
 import { useSkuManagement } from '@/Hooks/useMasterDetails'
+import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import { formatDate } from '@/Utils/date'
+import { saveFileFromUrl } from '@/Utils/fileDownload'
 import { displayValue, fieldLabel, referencesOfCategory, skuStockFields, variantWarehouses } from '../productList'
 
 /* ------------------------------------------------------------------ */
@@ -89,6 +96,90 @@ function VariantHeading({ variant, index, count }) {
   if (count <= 1 && !code) return null
 
   return <h4 className="text-xs font-semibold text-brand">{code || `${showSku ? 'SKU' : 'Stock'} ${index + 1}`}</h4>
+}
+
+/**
+ * The name a downloaded barcode is saved under: the stored file's own name
+ * ("CHA-WOV-HOT-2-15003_19803.png"), else "barcode_<SKU code>.png".
+ */
+const barcodeFileName = (url, skuCode) => {
+  const name = (() => {
+    try {
+      return decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '')
+    } catch {
+      return ''
+    }
+  })()
+  if (/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name)) return name
+  return `barcode_${(skuCode || 'image').replace(/[\\/:*?"<>|\s]+/g, '_')}.png`
+}
+
+/** The barcode viewer's actions: the stored image itself, saved (never a new tab) or printed. */
+function BarcodeActions({ url, skuCode, ready }) {
+  const [saving, setSaving] = useState(false)
+
+  const download = async () => {
+    setSaving(true)
+    try {
+      await saveFileFromUrl(url, barcodeFileName(url, skuCode))
+    } catch (failure) {
+      toast.error(failure.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+
+  return (
+    <>
+      <Button type="button" variant="outline" icon={Download} loading={saving} disabled={!ready} onClick={download}>
+        Download
+      </Button>
+    </>
+  )
+}
+
+/**
+ * A SKU's image - its photo, its barcode - as a View button that opens it
+ * over the dialog (the shared image preview); "--" when it has none. The
+ * barcode's viewer can also Download and Print it - once it has loaded.
+ */
+function ViewImage({ url, title, barcodeOf }) {
+  const [open, setOpen] = useState(false)
+  if (!url) return '--'
+
+  return (
+    <>
+      <Button type="button" variant="outline" size="xs" icon={Eye} aria-label={`View ${title}`} onClick={() => setOpen(true)}>
+        View
+      </Button>
+      <ImagePreviewModal
+        open={open}
+        onOpenChange={setOpen}
+        src={url}
+        title={title}
+        footer={barcodeOf ? ({ ready }) => <BarcodeActions url={url} skuCode={barcodeOf.skuCode} ready={ready} /> : undefined}
+      />
+    </>
+  )
+}
+
+/** A vendor's name - or, for one sent without a name, whatever it was sent as. */
+const vendorName = (vendor) =>
+  vendor !== null && typeof vendor === 'object' && !Array.isArray(vendor) ? displayValue(vendor.name) : displayValue(vendor)
+
+/** Every vendor of a SKU, one per line, each in full; "--" when it has none. */
+function VendorNames({ vendors }) {
+  const names = vendors.map(vendorName).filter((name) => name !== '--')
+  if (names.length === 0) return '--'
+
+  return (
+    <ul className="space-y-0.5">
+      {names.map((name, index) => (
+        <li key={index}>{name}</li>
+      ))}
+    </ul>
+  )
 }
 
 /** The company's own fields as detail rows - those with a value, less any in `skip`. */
@@ -197,6 +288,15 @@ function VariantsTab({ product }) {
               <DetailItem label={showSku ? 'SKU Quantity' : 'Total Quantity'}>{displayValue(variant.totalQty)}</DetailItem>
               <DetailItem label={showSku ? 'SKU Amount' : 'Total Amount'}>{displayValue(variant.totalAmount)}</DetailItem>
               <DetailItem label="Selling Rate">{displayValue(variant.source['Selling Rate'])}</DetailItem>
+              <DetailItem label="Photo">
+                <ViewImage url={variant.photo} title={`Photo${variant.skuCode ? ` - ${variant.skuCode}` : ''}`} />
+              </DetailItem>
+              <DetailItem label="Barcode">
+                <ViewImage url={variant.barcode} title={`Barcode${variant.skuCode ? ` - ${variant.skuCode}` : ''}`} barcodeOf={variant} />
+              </DetailItem>
+              <DetailItem label={variant.vendors.length > 1 ? 'Vendors' : 'Vendor'}>
+                <VendorNames vendors={variant.vendors} />
+              </DetailItem>
               {skuFields
                 .filter(([, value]) => isFilled(value))
                 .map(([name, value]) => (
@@ -310,6 +410,43 @@ function ListTab({ product, read, first, empty }) {
           <section key={index} className="space-y-2">
             <VariantHeading variant={variant} index={index} count={product.variants.length} />
             <SimpleTable columns={columnsOf(entries, first)} rows={entries} />
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * Each SKU's vendors - every one, with everything it is sent with: its name,
+ * its id, and any other detail the reply carries. A SKU with none says "--"
+ * (a product with none at all says so instead).
+ */
+const VENDOR_COLUMNS = [
+  { key: 'name', label: 'Vendor Name' },
+  { key: 'id', label: 'Vendor ID' },
+]
+
+function VendorTab({ product }) {
+  if (countOf(product, (variant) => variant.vendors) === 0) return <Empty>No vendor for this product.</Empty>
+
+  return (
+    <div className="space-y-4">
+      {product.variants.map((variant, index) => {
+        const vendors = asObjects(variant.vendors)
+        const known = VENDOR_COLUMNS.map(({ key }) => key)
+        const extra = [...new Set(vendors.flatMap((vendor) => Object.keys(vendor)))]
+          .filter((key) => !known.includes(key))
+          .map((key) => ({ key, label: fieldLabel(key) }))
+
+        return (
+          <section key={index} className="space-y-2">
+            <VariantHeading variant={variant} index={index} count={product.variants.length} />
+            {vendors.length > 0 ? (
+              <SimpleTable columns={[...VENDOR_COLUMNS, ...extra]} rows={vendors} />
+            ) : (
+              <p className="rounded-md border border-border px-3 py-2 text-sm text-muted-foreground">--</p>
+            )}
           </section>
         )
       })}
@@ -435,9 +572,7 @@ const TABS = [
     key: 'vendor',
     label: 'Vendor',
     count: (product) => countOf(product, (variant) => variant.vendors),
-    render: (product) => (
-      <ListTab product={product} read={(variant) => variant.vendors} first={['name']} empty="No vendor for this product." />
-    ),
+    render: (product) => <VendorTab product={product} />,
   },
   {
     key: 'materials',

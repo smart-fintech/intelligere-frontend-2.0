@@ -13,7 +13,11 @@
  *   legacy/index.html   Django tags replaced by placeholders; a Close button
  *                       added in the header (same .header-btn style)
  *   legacy/main.js      loadCompanies() reads the signed-in user's companies
- *                       from the app instead of ai_companies
+ *                       from the app instead of ai_companies; My AI Report
+ *                       badges/filters come from ai_report_priorities and the
+ *                       report APIs only (loadReportPriorities, setReportPriority),
+ *                       and replies for a company no longer selected are
+ *                       dropped (reportsLoadToken)
  *   buildCopilotDocument.js hides the free-text input bar (hostOverridesCss);
  *                       the Copilot is driven by its sidebar and option chips
  */

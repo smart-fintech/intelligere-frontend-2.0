@@ -44,6 +44,18 @@ export const formatAmount = (value) => amountFormat.format(round2(value))
  */
 export const currencyLine = ({ code, rate, base, total }) => `Total in ${code}: ${formatAmount(total)} (1 ${code} = ${rate} ${base})`
 
+/**
+ * The sheet in the party's currency (the model's `money` - the preview's
+ * currency toggle): every amount on it is in `code`, and the line under the
+ * words says so, with the company-currency total the document was saved with -
+ * "Amounts in USD. Total in INR: 8,500.00 (1 USD = 85 INR)".
+ */
+export const moneyLine = ({ code, rate, base, baseTotal }) =>
+  `Amounts in ${code}. Total in ${base}: ${formatAmount(baseTotal)} (1 ${code} = ${rate} ${base})`
+
+/** The Total row's label - the currency's code beside it when the sheet is in the party's currency. */
+export const totalLabel = (money) => (money ? `Total (${money.code})` : 'Total')
+
 /** A date as the sheet prints it - DD/MM/YYYY, the same as the saved document. */
 export const formatSheetDate = (value) => toDocumentDate(value)
 
@@ -98,15 +110,46 @@ const rupeesAndPaise = (value) => {
   return { rupees, paise: Math.round((amount - rupees) * 100), negative: round2(value) < 0 }
 }
 
-/** The invoice total in words. */
-export const amountInWords = (value) => {
+/** 1234567 -> "One Million, Two Hundred Thirty-Four Thousand, Five Hundred Sixty-Seven" - for another country's currency. */
+export const numberToInternationalWords = (value) => {
+  let number = Math.floor(Math.abs(Number(value) || 0))
+  if (number === 0) return 'Zero'
+  const chunks = []
+  ;[
+    [1e12, 'Trillion'],
+    [1e9, 'Billion'],
+    [1e6, 'Million'],
+    [1e3, 'Thousand'],
+  ].forEach(([size, name]) => {
+    const count = Math.floor(number / size)
+    if (count) chunks.push(`${count >= 1000 ? numberToInternationalWords(count) : underThousand(count)} ${name}`)
+    number %= size
+  })
+  if (number) chunks.push(underThousand(number))
+  return chunks.join(', ')
+}
+
+/**
+ * An amount in the party's currency (`money`: { code, name }) in words - its
+ * name as the country list gives it, the whole units in words and the cents as
+ * a fraction, since every currency names those its own way:
+ * "US Dollar One Hundred Twenty and 50/100 Only".
+ */
+const foreignWords = (value, money) => {
+  const { rupees: units, paise: cents } = rupeesAndPaise(value)
+  return `${money.name || money.code} ${numberToInternationalWords(units)}${cents > 0 ? ` and ${cents}/100` : ''} Only`
+}
+
+/** The invoice total in words - in the party's currency when the sheet is (`money`). */
+export const amountInWords = (value, money = null) => {
   const { rupees, paise, negative } = rupeesAndPaise(value)
-  const words = `${numberToWords(rupees)} Rupees${paise > 0 ? ` and ${numberToWords(paise)} Paise` : ''} Only`
+  const words = money ? foreignWords(value, money) : `${numberToWords(rupees)} Rupees${paise > 0 ? ` and ${numberToWords(paise)} Paise` : ''} Only`
   return negative ? `Minus ${words}` : words
 }
 
-/** The tax total in words, as the tax line of the summary writes it. */
-export const taxAmountInWords = (value) => {
+/** The tax total in words, as the tax line of the summary writes it - in the party's currency when the sheet is (`money`). */
+export const taxAmountInWords = (value, money = null) => {
+  if (money) return `${foreignWords(value, money)}.`
   const { rupees, paise } = rupeesAndPaise(value)
   return paise > 0 ? `${numberToWords(rupees)} And ${numberToWords(paise)} Paise Only.` : `${numberToWords(rupees)} Only.`
 }

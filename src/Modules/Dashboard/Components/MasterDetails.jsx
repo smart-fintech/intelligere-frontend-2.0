@@ -37,7 +37,6 @@ import { Loader } from '@/Components/Common/Loader'
 import { Panel } from '@/Components/Common/Panel'
 import { useRefreshCustomFields } from '@/Hooks/useCustomFields'
 import useMasterDetails from '@/Hooks/useMasterDetails'
-import useSampleInvoices from '@/Hooks/useSampleInvoices'
 import { selectCompanyStatus } from '@/Store/Slices/companySlice'
 import MasterDetailsForm from './MasterDetailsForm'
 import MasterDetailsView from './MasterDetailsView'
@@ -64,10 +63,6 @@ function MasterDetailsContent() {
   const { key: loadKey, compName, email, status, record, error, reload, setRecord } = useMasterDetails()
   const companyStatus = useSelector(selectCompanyStatus)
   const refreshCustomFields = useRefreshCustomFields()
-
-  // Fetched once for the whole tab and shared by the view and the form, so
-  // going in and out of Edit never asks again.
-  const samples = useSampleInvoices()
 
   // The key Edit was clicked under - so a company switch leaves edit mode.
   const [editingKey, setEditingKey] = useState(null)
@@ -130,7 +125,6 @@ function MasterDetailsContent() {
         record={record}
         compName={compName}
         email={email}
-        samples={samples}
         onEdit={subUser ? undefined : () => setEditingKey(loadKey)}
       />
     )
@@ -154,7 +148,6 @@ function MasterDetailsContent() {
       record={record}
       compName={compName}
       email={email}
-      samples={samples}
       onSaved={handleSaved}
       onCancel={() => setEditingKey(null)}
     />

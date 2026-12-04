@@ -1,15 +1,20 @@
+import { CheckboxField } from '@/Components/Common/FormFields'
 import { formatINR } from '@/Modules/Payment/pricing'
 import VendorCurrencyFields from '@/Modules/Procurement/Components/VendorCurrencyFields'
 import { fromBaseAmount, moneyIn, rateNumber, currencyErrorKey, currencyValue, findCurrency } from '@/Modules/Procurement/vendorCurrency'
 import { InvoiceCard } from '@/Modules/SalesInvoice/Components/InvoiceGrid'
-import { documentCurrencyErrorKey } from '@/Modules/SalesInvoice/documentCurrency'
+import { atConversionRate, documentCurrencyErrorKey, withoutEnteredCurrency } from '@/Modules/SalesInvoice/documentCurrency'
 
 /**
  * The Currency card under the ledger party's step - a Sales Invoice's buyer, a
- * Purchase Invoice's supplier - when that party is not domestic
- * (documentCurrency). Procurement's own fields (VendorCurrencyFields): the
- * currency, starting on the party's country's, and its conversion rate, with
- * "1 USD = 83.50 INR" under it; and the document's total in that currency.
+ * Purchase Invoice's supplier - once that party is chosen (documentCurrency).
+ * Its Other Currency box: unticked, the document is in the company's currency
+ * and nothing else is shown; ticked, Procurement's own fields
+ * (VendorCurrencyFields): the currency, starting on USD (or the one saved),
+ * and its conversion rate, with "1 USD = 83.50 INR" under it; and the
+ * document's total in that currency. A changed rate works the company-currency
+ * amounts out again from those typed in the currency (atConversionRate);
+ * unticking drops what was typed in it (withoutEnteredCurrency).
  *
  *   entry        documentCurrencyParty - the party as Procurement lists a vendor
  *   partyKey     'buyer' | 'seller' - where its errors are (buyer.currency ...)
@@ -17,8 +22,22 @@ import { documentCurrencyErrorKey } from '@/Modules/SalesInvoice/documentCurrenc
  *   totalPaise   the document's total, in the company's currency
  */
 export default function PartyCurrencyCard({ invoice, entry, partyKey, currency, totalPaise, disabled }) {
-  const { form, errors, setField, setErrors } = invoice
+  const { form, errors, setField, setErrors, updateEntry } = invoice
   const fieldKeys = ['currency', 'conversion_rate'].map((field) => documentCurrencyErrorKey(partyKey, field))
+  const clearFieldErrors = () =>
+    setErrors((previous) => {
+      if (!fieldKeys.some((key) => key in previous)) return previous
+      const next = { ...previous }
+      fieldKeys.forEach((key) => delete next[key])
+      return next
+    })
+  // { lines, entry, charges, discount, tcs } into the form - each section replaced whole.
+  const setAmounts = (amounts) => {
+    ;['lines', 'charges', 'discount', 'tcs'].forEach((section) => setField(section, amounts[section]))
+    updateEntry(() => amounts.entry)
+  }
+  const otherCurrency = Boolean(form.otherCurrency)
+  const baseCode = currency.base?.code || 'INR'
   // The form's errors under the names the fields read them by.
   const shown = Object.fromEntries(
     ['currency', 'conversion_rate'].map((field) => [currencyErrorKey(entry.key, field), errors[documentCurrencyErrorKey(partyKey, field)]]),
@@ -32,29 +51,47 @@ export default function PartyCurrencyCard({ invoice, entry, partyKey, currency, 
 
   return (
     <InvoiceCard title="Currency">
-      <VendorCurrencyFields
-        vendors={[entry]}
-        values={form.currency}
-        currencies={currency.currencies}
-        base={currency.base}
-        status={currency.status}
-        loadError={currency.error}
-        onReload={currency.reload}
-        errors={shown}
+      <CheckboxField
+        id={`${partyKey}-other-currency`}
+        label="Other Currency"
+        checked={otherCurrency}
         disabled={disabled}
-        idPrefix={`${partyKey}-currency`}
-        loadNote="A party from another country needs it for its currency, so this cannot be saved until it loads."
-        onChange={(values) => {
-          setField('currency', values)
-          setErrors((previous) => {
-            if (!fieldKeys.some((key) => key in previous)) return previous
-            const next = { ...previous }
-            fieldKeys.forEach((key) => delete next[key])
-            return next
-          })
+        onCheckedChange={(checked) => {
+          setField('otherCurrency', checked)
+          if (!checked) setAmounts(withoutEnteredCurrency(form))
+          clearFieldErrors()
         }}
       />
-      {converted ? (
+      <p className="text-xs text-muted-foreground">
+        {otherCurrency
+          ? `Rates, charges and discounts are entered in the selected currency - the ${baseCode} amounts are worked out at the conversion rate.`
+          : `The document is in ${baseCode}. Tick Other Currency to enter it in another currency.`}
+      </p>
+      {otherCurrency ? (
+        <VendorCurrencyFields
+          vendors={[entry]}
+          values={form.currency}
+          currencies={currency.currencies}
+          base={currency.base}
+          status={currency.status}
+          loadError={currency.error}
+          onReload={currency.reload}
+          errors={shown}
+          disabled={disabled}
+          idPrefix={`${partyKey}-currency`}
+          loadNote="Other Currency needs it for its currencies, so this cannot be saved until it loads."
+          onChange={(values) => {
+            setField('currency', values)
+            const nextRate = values[entry.key]?.conversion_rate
+            if (rateNumber(nextRate) !== rate) {
+              const amounts = atConversionRate(form, nextRate)
+              if (amounts) setAmounts(amounts)
+            }
+            clearFieldErrors()
+          }}
+        />
+      ) : null}
+      {otherCurrency && converted ? (
         <p className="text-sm text-muted-foreground tabular-nums" data-testid="party-currency-total">
           Total {formatINR(totalPaise)} = <span className="font-semibold text-foreground">{moneyIn(converted.value, chosen.code)}</span>
         </p>

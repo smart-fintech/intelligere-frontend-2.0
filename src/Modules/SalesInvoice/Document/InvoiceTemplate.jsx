@@ -7,12 +7,14 @@ import {
   hasConsignee,
   hasDispatch,
   headerMetaRows,
+  moneyLine,
   noteLabel,
   printsField,
   partyLines,
   plainLines,
   sellerLines,
   taxAmountInWords,
+  totalLabel,
   transportRows,
 } from '@/Modules/SalesInvoice/Document/invoiceFormat'
 import { sheetParts } from '@/Modules/SalesInvoice/Document/invoicePagination'
@@ -302,7 +304,7 @@ function TotalRow({ model }) {
   return (
     <tr className="inv-total-row">
       <td className="c-no" />
-      <td className="c-desc lbl">Total</td>
+      <td className="c-desc lbl">{totalLabel(model.money)}</td>
       <td className="c-hsn" />
       <td className="c-qty">{quantity}</td>
       <td className="c-rate" />
@@ -324,8 +326,9 @@ function WordsBlock({ model }) {
         <span className="lbl">Amount Chargeable (in Words)</span>
         <span>E.&amp;O.E</span>
       </div>
-      <div className="val">{amountInWords(model.totals.grandTotal)}</div>
+      <div className="val">{amountInWords(model.totals.grandTotal, model.money)}</div>
       {model.currency ? <div className="cur">{currencyLine(model.currency)}</div> : null}
+      {model.money ? <div className="cur">{moneyLine(model.money)}</div> : null}
     </div>
   )
 }
@@ -438,7 +441,7 @@ function PaySummaryBlock({ model, layout = null }) {
     <div className="inv-pay">
       <div className="inv-pay-left">
         <div className="inv-pay-row" style={rowStyle(0)}>
-          Tax Amount (in words) : <b>{taxAmountInWords(totals.totalTax)}</b>
+          Tax Amount (in words) : <b>{taxAmountInWords(totals.totalTax, model.money)}</b>
         </div>
         {bank ? (
           <div className="inv-pay-row inv-pay-bank" style={rowStyle(1)}>

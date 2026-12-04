@@ -204,13 +204,6 @@ export const BUSINESS_TYPES = [BUSINESS_TYPE_MANUFACTURER, BUSINESS_TYPE_TRADER]
  */
 export const INVENTORY_VALUATION_METHODS = ['FIFO', 'LIFO', 'FEFO']
 
-/**
- * `pdf_format` is a format NUMBER ("1"); this is how one is named on screen,
- * in the form and in the saved view alike.
- */
-export const invoiceFormatLabel = (value) =>
-  value === null || value === undefined || value === '' ? '' : `Format ${value}`
-
 /* ------------------------------------------------------------------ */
 /* Vendor                                                             */
 /* ------------------------------------------------------------------ */

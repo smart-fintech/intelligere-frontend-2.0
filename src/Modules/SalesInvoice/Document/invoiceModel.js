@@ -77,11 +77,17 @@ const labelOf = (options, value) => options.find((option) => option.value === va
  *                       printed under the amount in words: the total in that
  *                       currency at that rate (fromBaseAmount)
  * @param baseCode       the company's own currency code, the sheet's amounts'
+ * @param money          null - the sheet in the company's currency, as always.
+ *                       Or the sheet in the party's currency: { code, name, rate,
+ *                       base, baseTotal } - `form` and `figures` are then the
+ *                       party-currency copy (documentCurrency's
+ *                       foreignCurrencyForm), and the sheet says which currency
+ *                       it is in, with the company-currency total (moneyLine)
  * @param showSku        the company manages SKUs (useSkuManagement): a line's SKU
  *                       code is printed beside its name, and the SKU's own
  *                       details under it (skuDetailsOf) - not otherwise
  */
-export function toInvoiceModel({ form, figures, gst, productsByKey, ledgersById, bank, images, currency = null, baseCode = 'INR', showSku = true }) {
+export function toInvoiceModel({ form, figures, gst, productsByKey, ledgersById, bank, images, currency = null, baseCode = 'INR', money = null, showSku = true }) {
   const { seller, buyer, document } = form
   const interState = figures.tax.interState
   const ledgerOf = (id) => (id ? ledgersById.get(String(id)) : null)
@@ -309,7 +315,9 @@ export function toInvoiceModel({ form, figures, gst, productsByKey, ledgersById,
       hiddenFields: hiddenDocumentFields(form),
     },
     other: { note: form.note },
-    currency: currencyOf(currency, baseCode, rupees(figures.totalPaise)),
+    currency: money ? null : currencyOf(currency, baseCode, rupees(figures.totalPaise)),
+    // The party's currency, when the sheet is in it - null in the company's own.
+    money,
     // The bank's ledger name, as Select Bank shows it (bankDetails' bank_ledger_name) - bank_name only for a row without one.
     bank: bank ? { bankName: String(bank.bank_ledger_name ?? '').trim() || (bank.bank_name ?? ''), ifsc: bank.ifsc_code ?? '', accountNo: bank.account_no ?? '' } : null,
     lines: [...lines, ...charges],

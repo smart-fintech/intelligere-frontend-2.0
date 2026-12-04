@@ -16,6 +16,7 @@ import { entryFromOrderRow } from '@/Modules/SalesInvoice/orderProducts'
 import ProductEntry from '@/Modules/SalesInvoice/Components/ProductEntry'
 import { AddedProducts, BuyerProducts } from '@/Modules/SalesInvoice/Components/ProductLists'
 import { toast } from '@/Library/toast'
+import useBarcodeScanner from '@/Modules/SalesInvoice/useBarcodeScanner'
 import { getLedgerSac } from '@/Services/Ledger/ledgerService'
 import { MAPPING_DOCUMENT_TYPE } from '@/Services/Invoice/documentMappingService'
 import { gstChargesByLedger } from '@/Utils/gstLedgers'
@@ -28,6 +29,7 @@ import {
   isServiceLine,
   lineFigures,
   lineFromExistingProduct,
+  lineFromVariant,
   rateText,
   settingsOf,
   toDecimalInput,
@@ -72,6 +74,10 @@ const ENTRY_MODES = [
  *                   them above Product Details (OrderProducts); a + fills the
  *                   entry form, as an earlier product's does
  *   partyLabel      whose orders they are - 'buyer' / 'supplier'
+ *   productLookup   Sales Invoice's documents: a barcode scanned anywhere on the
+ *                   step fills the entry form (useBarcodeScanner - no box of its
+ *                   own), and the product dropdown finds a product by Product ID
+ *                   and SKU Code too (ProductEntry's `lookup`)
  */
 
 /** Paise as a plain "1234.50" - for a read-only amount box. */
@@ -120,7 +126,7 @@ const sourceOf = (entry) => (entry.source === 'mapping' ? 'mapping' : entry.basi
  *   entries   resolveGstLedgers(...) - [] while nothing is charged
  *   check     the workspace's gstCheck - { status } of the two lists it needs
  */
-function GstLedgers({ entries, check, showMapping, onOpenMapping, disabled }) {
+function GstLedgers({ entries, check, showMapping, onOpenMapping, disabled, formatMoney = formatINR }) {
   const status = check?.status ?? 'loading'
   const known = status === 'ok' || status === 'missing'
 
@@ -140,7 +146,7 @@ function GstLedgers({ entries, check, showMapping, onOpenMapping, disabled }) {
             {gstChargesByLedger(entries).map((charge) => (
               <tr key={charge.entries.map((entry) => `${entry.tax}|${entry.rate}`).join(',')} className="border-t border-border" data-testid="gst-ledger-row">
                 <td className="px-2 py-1.5">{charge.entries.map((entry) => `${entry.tax} ${rateText(entry.rate)}%`).join(', ')}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{formatINR(charge.paise)}</td>
+                <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(charge.paise)}</td>
                 <td className="px-2 py-1.5">
                   {charge.ledger ? (
                     <>
@@ -187,6 +193,9 @@ export default function ProductsStep({
   chargeSac = null,
   orders = null,
   partyLabel = 'buyer',
+  productLookup = false,
+  // Amounts in another currency (Other Currency - documentCurrency's moneyFormatter); INR by default.
+  formatMoney = formatINR,
   disabled,
 }) {
   const { form, errors, setErrors, setField, updateEntry, commitEntry, editLine, cancelEntry, removeLine, setEntryMode } = invoice
@@ -216,6 +225,10 @@ export default function ProductsStep({
     withDiscount,
   })
 
+  // A product in the entry form with its quantity typed but not added: a scan now would replace it.
+  const unadded = productLookup && !editing && form.entry.productKey && String(form.entry.quantity ?? '').trim() ? products.byKey.get(form.entry.productKey) : null
+  const pendingScan = unadded ? `${unadded.name} is not added yet - press Enter or Add Product (or Clear it), then scan again.` : ''
+
   /** Add Product / Update: check the entry, then make it a line; the form empties for the next. */
   const commit = () => {
     const found = validateEntry(form, { productsByKey: products.byKey, ledgersById: ledgers.byId })
@@ -225,6 +238,25 @@ export default function ProductsStep({
     }
     commitEntry()
   }
+
+  /** A scanned barcode's product and exact SKU: into the entry form, every detail filled - only the quantity is left. */
+  const fillFromBarcode = ({ product, skuValue }) => {
+    // From the entry as it is by then - a scan put back out of Quantity has just emptied it again.
+    updateEntry((current) => lineFromVariant(current, product, skuValue), ['productKey', 'skuValue', 'hsn', 'rate', 'gstRate'])
+    const quantity = window.document.getElementById('entry-quantity')
+    quantity?.focus()
+    // Selected once the filled-in entry is drawn, so what is typed replaces any quantity there.
+    requestAnimationFrame(() => quantity?.select())
+  }
+
+  // A barcode scanned while product lines are being entered (no box of its own).
+  useBarcodeScanner({
+    enabled: productLookup && !mappingOpen && !isServiceLine(form.entry) && !disabled,
+    products,
+    pending: pendingScan,
+    onFound: fillFromBarcode,
+    onEnter: commit,
+  })
 
   /** A row of the buyer's earlier products: into the entry form, never straight onto the invoice. */
   const pick = (row) => {
@@ -331,6 +363,7 @@ export default function ProductsStep({
               reverseCharge={Boolean(settings.reverseCharge)}
               lut={Boolean(settings.lut)}
               errors={errors}
+              lookup={productLookup}
               disabled={disabled}
               onUpdate={updateEntry}
             />
@@ -354,6 +387,7 @@ export default function ProductsStep({
               productsByKey={products.byKey}
               ledgersById={ledgers.byId}
               figures={figures.lines}
+              formatMoney={formatMoney}
               editingLineId={form.editingLineId}
               errors={errors}
               disabled={disabled}
@@ -441,7 +475,7 @@ export default function ProductsStep({
                         />
                         <div className="[flex:1_1_6rem] pt-6 text-xs text-muted-foreground">
                           {taxPaise > 0
-                            ? `${interState ? `IGST ${tax.igst}%` : `CGST ${tax.cgst}% + SGST ${tax.sgst}%`}: ${formatINR(taxPaise)}`
+                            ? `${interState ? `IGST ${tax.igst}%` : `CGST ${tax.cgst}% + SGST ${tax.sgst}%`}: ${formatMoney(taxPaise)}`
                             : null}
                         </div>
                       </>
@@ -557,6 +591,7 @@ export default function ProductsStep({
           {gstLedgers.length > 0 ? (
             <GstLedgers
               entries={gstLedgers}
+              formatMoney={formatMoney}
               check={gstCheck}
               showMapping={showMapping}
               disabled={disabled}

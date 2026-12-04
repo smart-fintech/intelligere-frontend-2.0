@@ -800,6 +800,89 @@ export const lineFromSku = (line, product, skuValue) => {
 }
 
 /**
+ * A line after ONE SKU of a product is chosen at once - by its barcode or
+ * from the search: the product's values, then that SKU's over them. A product
+ * without SKUs is filled from its only one, as lineFromProduct does.
+ */
+export const lineFromVariant = (line, product, skuValue) => {
+  const next = lineFromProduct(line, product)
+  return isSkuManaged(product) ? lineFromSku(next, product, skuValue) : next
+}
+
+/**
+ * The product and SKU a product_id names - what a product's barcode holds
+ * (Utils/barcode: the bars are its SKU's product_id and nothing else).
+ * Every SKU of every product is looked through, so the exact SKU is found,
+ * never just its product. `products` is readProducts' list.
+ *
+ *   -> { product, variant, skuValue }, or null when the value is not a whole
+ *      number or no SKU has that product_id
+ */
+export const findByProductId = (products, value) => {
+  const text = textOf(value)
+  if (!/^\d+$/.test(text)) return null
+  const id = Number(text)
+  for (const product of products) {
+    const index = product.variants.findIndex((variant) => variant.productId !== null && Number(variant.productId) === id)
+    if (index >= 0) return { product, variant: product.variants[index], skuValue: skuValueOf(product.variants[index], index) }
+  }
+  return null
+}
+
+/** A SKU's option in the product dropdown (productSearchOptions) - its product's key and its own value. */
+const SKU_OPTION = 'sku:'
+const skuOptionOf = (productKey, skuValue) => `${SKU_OPTION}${productKey}|${skuValue}`
+
+/** A product dropdown value as { productKey, skuValue } - skuValue '' when a whole product was chosen. */
+export const readProductOption = (value) => {
+  const text = String(value ?? '')
+  if (!text.startsWith(SKU_OPTION)) return { productKey: text, skuValue: '' }
+  const rest = text.slice(SKU_OPTION.length)
+  const cut = rest.lastIndexOf('|')
+  return { productKey: rest.slice(0, cut), skuValue: rest.slice(cut + 1) }
+}
+
+/**
+ * The product dropdown's options, found by Product Name, Product ID or SKU
+ * Code (see SelectField's `search` / `searchOnly`):
+ *
+ *   each product      as listed (`options`), found by its name - and, when
+ *                     it has no SKUs, by its one product_id too
+ *   each SKU of a product kept by SKU
+ *                     listed only while searching, found by its sku_code or
+ *                     product_id; choosing it chooses that exact SKU
+ *                     (readProductOption). Its label is the product's name
+ *                     only - no ID or code on screen; the code is its
+ *                     hover title. `withSkuCode` false (a company that does
+ *                     not manage SKUs): found by its ID only, no title.
+ */
+export const productSearchOptions = (options, productsByKey, { withSkuCode = true } = {}) => {
+  const skuOptions = []
+  const listed = options.map((option) => {
+    const product = productsByKey.get(option.value)
+    if (!product) return option
+    if (!isSkuManaged(product)) {
+      const id = product.variants[0]?.productId
+      return id === null || id === undefined ? option : { ...option, search: `${option.label} ${id}` }
+    }
+    product.variants.forEach((variant, index) => {
+      if (variant.productId === null) return
+      const code = withSkuCode ? variant.skuCode : ''
+      // Shown as the product's name alone - its ID and code are only searched (its code also on hover).
+      skuOptions.push({
+        value: skuOptionOf(option.value, skuValueOf(variant, index)),
+        label: option.label,
+        title: code || undefined,
+        search: `${variant.productId} ${code}`,
+        searchOnly: true,
+      })
+    })
+    return option
+  })
+  return skuOptions.length > 0 ? [...listed, ...skuOptions] : listed
+}
+
+/**
  * The entry form filled in from a row of the buyer's earlier products
  * (invoice/unique-products/ - { "Product Name", sku_code, hsn_sac_code, ... }).
  *

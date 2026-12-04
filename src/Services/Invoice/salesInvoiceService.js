@@ -259,6 +259,8 @@ export const buildBusinessDocumentPayload = (request) => {
     // A buyer / supplier from another country: its currency and what one unit of it is worth in the
     // company's (Procurement's names - Modules/SalesInvoice/documentCurrency). Never for a domestic one.
     ...(request.currency ? { currency: request.currency.currency, conversion_rate: request.currency.conversion_rate } : null),
+    // The same document worked out in that currency - beside the company-currency figures, never in their place.
+    ...(request.currency && request.foreign ? { salling_currency_rate: sellingCurrencyRate(request) } : null),
   }
 
   // A product line as it always was. A service line (a ledger) has the same
@@ -384,6 +386,43 @@ export const buildBusinessDocumentPayload = (request) => {
     gst_charges: JSON.stringify(gstCharges),
     // The stock taken out goes with the document - no PUT of its own.
     ...(request.skuWarehouseSummary ? { skuWarehouseSummary: JSON.stringify(request.skuWarehouseSummary) } : {}),
+  }
+}
+
+/**
+ * invoice_master_details.salling_currency_rate - the document in the party's
+ * currency (Modules/SalesInvoice/documentCurrency's foreignCurrencyForm): the
+ * pair, the company's own currency, and that calculation's fields under the
+ * very names the company-currency ones are saved with - this payload built
+ * from the party-currency request.
+ *
+ * `product_rates` - each line's rate in the party's currency (as typed with
+ * Other Currency), beside the company-currency fields of the same line that
+ * Edit finds it again by (documentCurrency's enteredRatesOf): the server keeps
+ * no key of its own on a product line, and gives the lines back in no set order.
+ */
+const sellingCurrencyRate = (request) => {
+  const { currency, foreign } = request
+  const body = buildBusinessDocumentPayload(foreign)
+  const productData = JSON.parse(body.product_data)
+  const ownRows = JSON.parse(buildBusinessDocumentPayload({ ...request, foreign: null }).product_data)
+  return {
+    currency: currency.currency,
+    conversion_rate: currency.conversion_rate,
+    base_currency: foreign.baseCurrency,
+    total_amount: body.total_amount,
+    total_taxable_amount: body.total_taxable_amount,
+    product_data: productData,
+    other_details: JSON.parse(body.other_details),
+    gst_charges: JSON.parse(body.gst_charges),
+    product_rates: ownRows.map((row, index) => ({
+      'Product Name': row['Product Name'],
+      sku_code: row.sku_code ?? '',
+      product_type: row.product_type,
+      Quantity: row.Quantity,
+      'Selling Rate': row['Selling Rate'],
+      currency_rate: productData[index]?.['Selling Rate'] ?? '',
+    })),
   }
 }
 
@@ -767,25 +806,31 @@ export const getUniqueProducts = async ({ companyId, ledgerId, documentType }) =
  *   currency                 { currency, conversion_rate } of a party from another
  *                            country (documentCurrencyOf) - saved in
  *                            invoice_master_details; null for none
+ *   foreign                  with `currency`: the same document in that currency -
+ *                            { form, figures, gstCharges, baseCurrency } of the
+ *                            party-currency copy (foreignCurrencyForm) - saved as
+ *                            invoice_master_details.salling_currency_rate; null for none
  */
-export const buildInvoiceSaveRequest = ({
-  form,
-  figures,
-  gstCharges,
-  company,
-  dispatch,
-  shipping,
-  invoiceNo,
-  ledgersById,
-  banks,
-  productsByKey,
-  lineVariantOf,
-  partyLedgerId = form.buyer.ledgerId,
-  rules,
-  chargeLedgerSac = false,
-  prefillFrom = {},
-  currency = null,
-}) => {
+export const buildInvoiceSaveRequest = (args) => {
+  const {
+    form,
+    figures,
+    gstCharges,
+    company,
+    dispatch,
+    shipping,
+    invoiceNo,
+    ledgersById,
+    banks,
+    productsByKey,
+    lineVariantOf,
+    partyLedgerId = form.buyer.ledgerId,
+    rules,
+    chargeLedgerSac = false,
+    prefillFrom = {},
+    currency = null,
+    foreign = null,
+  } = args
   const ledgerOf = (id) => (id ? ledgersById.get(String(id)) : null)
   const ledgerName = (id) => text(ledgerOf(id)?.ledger_name)
   const bank = banks.find((entry) => String(entry.id) === String(form.document.bankId)) ?? null
@@ -795,6 +840,8 @@ export const buildInvoiceSaveRequest = ({
     invoiceNo,
     prefillFrom,
     currency,
+    // Built the same way from the party-currency copy - its own figures, never these.
+    foreign: currency && foreign ? { ...buildInvoiceSaveRequest({ ...args, ...foreign, currency: null, foreign: null }), baseCurrency: foreign.baseCurrency } : null,
     sellerId: company?.company_id ?? null,
     buyerId: getLedgerId(ledgerOf(partyLedgerId)) ?? (partyLedgerId || null),
     rules,

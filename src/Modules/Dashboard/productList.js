@@ -19,7 +19,7 @@
  *                              "shelf": "4", "rack_no": "3", "warehouse_quantity": "12" } ] } ],
  *         "vendor": [ { "id": 3, "name": "..." } ],
  *         "raw_reference": [], "semi_finished_reference": [], "past_version": {},
- *         "photo": "" } ] }
+ *         "photo": "https://.../photo.jpg", "barcode": "https://.../barcode.png" } ] }
  *
  * The product's own fields - and a SKU's "Selling Rate", an entry's
  * "Quantity" - are named as the company's Customised Fields name them,
@@ -80,6 +80,17 @@ const numberOf = (value) => {
 
   const number = Number(text)
   return Number.isFinite(number) ? number : null
+}
+
+/** A web address (http / https) as text - '' for anything else, empty or not one. */
+const urlOf = (value) => {
+  const text = textOf(value)
+  if (!/^https?:\/\//i.test(text)) return ''
+  try {
+    return new URL(text).href
+  } catch {
+    return ''
+  }
 }
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -237,6 +248,7 @@ const VARIANT_KEYS = [
   'stockitem_guid',
   'expiry_product_id',
   'photo',
+  'barcode',
 ]
 const PRODUCT_KEYS = [...Object.values(PRODUCT_FIELD), 'total_qty', 'total_amount', 'sku_variants']
 
@@ -317,7 +329,11 @@ const readVariant = (variant, names) => {
     totalQty: variant.total_qty,
     totalAmount: variant.total_amount,
     details: entries.map((detail) => readDetail(detail, names)),
+    // [{ id, name, ... }] as sent - every vendor of THIS SKU.
     vendors: listOf(variant.vendor),
+    // Its photo and barcode image - web addresses, '' when it has none (or not a valid one).
+    photo: urlOf(variant.photo),
+    barcode: urlOf(variant.barcode),
     rawReferences: ownOrEntries('raw_reference'),
     semiFinishedReferences: ownOrEntries('semi_finished_reference', 'semi_finished'),
     // Its earlier references - { version1: { raw_reference, semi_finished_reference } }.

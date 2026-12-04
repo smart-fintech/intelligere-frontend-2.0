@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Eye, ImageOff } from 'lucide-react'
+import { Check, Eye, ImageOff, Loader2 } from 'lucide-react'
 
 import { Modal } from '@/Components/Common/Modal'
 import { Button } from '@/Components/ui/button'
@@ -16,6 +16,10 @@ import { cn } from '@/Library/utils'
  *
  *   <ImagePreviewModal open={open} onOpenChange={setOpen}         the large
  *                      src={url} title="Format 1" />              view alone
+ *
+ *   <ImagePreviewModal ... footer={({ ready }) => <Button .../>} />   with actions
+ *                      under it - `ready` once the image has loaded (not while
+ *                      loading, nor when it failed to)
  *
  * The thumbnail shows the top of the image - enough to recognise a document -
  * at a fixed size, so a row of them lines up whatever the images' own sizes.
@@ -35,10 +39,12 @@ import { cn } from '@/Library/utils'
 /* The large view                                                     */
 /* ------------------------------------------------------------------ */
 
-export function ImagePreviewModal({ open, onOpenChange, src, title }) {
-  // Keyed on the address, so a different image starts out unbroken.
+export function ImagePreviewModal({ open, onOpenChange, src, title, footer }) {
+  // Keyed on the address, so a different image starts out unbroken - and loading.
   const [failedSrc, setFailedSrc] = useState(null)
+  const [loadedSrc, setLoadedSrc] = useState(null)
   const broken = failedSrc === src
+  const loaded = loadedSrc === src
 
   return (
     <Modal
@@ -46,24 +52,35 @@ export function ImagePreviewModal({ open, onOpenChange, src, title }) {
       onOpenChange={onOpenChange}
       title={title || 'Preview'}
       // The widest dialog short of edge-to-edge, with tighter padding and no
-      // footer - the X closes it - so the image gets nearly all of the box.
+      // footer unless one is given - the X closes it - so the image gets
+      // nearly all of the box.
       size="md"
       className="gap-3 p-4 sm:p-5"
       // Nothing to type in; focus the box itself rather than the X.
       autoFocus={false}
+      footer={typeof footer === 'function' ? footer({ ready: Boolean(src) && loaded && !broken }) : footer}
     >
-      <div className="flex min-h-48 items-center justify-center rounded-md bg-muted/40">
+      <div className="relative flex min-h-48 items-center justify-center rounded-md bg-muted/40">
         {src && !broken ? (
-          // object-contain: the whole image, at its own proportions, never
-          // cropped. Its height is what is left of the screen once the
-          // dialog's margin, padding and title are taken off, so a tall
-          // invoice fits without the box scrolling.
-          <img
-            src={src}
-            alt={title || 'Preview'}
-            className="mx-auto block max-h-[calc(100dvh-9rem)] w-auto max-w-full object-contain"
-            onError={() => setFailedSrc(src)}
-          />
+          <>
+            {/* object-contain: the whole image, at its own proportions, never
+                cropped. Its height is what is left of the screen once the
+                dialog's margin, padding and title are taken off, so a tall
+                invoice fits without the box scrolling. */}
+            <img
+              src={src}
+              alt={title || 'Preview'}
+              className={cn(
+                'mx-auto block max-h-[calc(100dvh-9rem)] w-auto max-w-full object-contain transition-opacity duration-300',
+                loaded ? 'opacity-100' : 'opacity-0',
+              )}
+              onLoad={() => setLoadedSrc(src)}
+              onError={() => setFailedSrc(src)}
+            />
+            {loaded ? null : (
+              <Loader2 className="absolute size-6 animate-spin text-muted-foreground" aria-label="Loading image" />
+            )}
+          </>
         ) : (
           <BrokenImage />
         )}

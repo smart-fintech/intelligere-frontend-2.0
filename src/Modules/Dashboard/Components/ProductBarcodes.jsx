@@ -16,7 +16,7 @@
  *                     a failure is told the same way everywhere
  */
 
-import { CheckCircle2, ChevronRight, CircleAlert, Download, Loader2, Printer } from 'lucide-react'
+import { CheckCircle2, ChevronRight, CircleAlert, Download, Loader2 } from 'lucide-react'
 
 import { Button } from '@/Components/ui/button'
 import { toast } from '@/Library/toast'
@@ -45,7 +45,7 @@ function StatusPill({ status }) {
   )
 }
 
-function BarcodeCard({ label, index, count, captionPx, onPrint }) {
+function BarcodeCard({ label, index, count, captionPx }) {
   const saved = label.status === 'saved'
   const drawable = isDrawable(label.value)
   const details = skuAttributes({ sku_details: label.skuDetails })
@@ -134,9 +134,9 @@ function BarcodeCard({ label, index, count, captionPx, onPrint }) {
          onClick={download}>
           Download
         </Button>
-        <Button type="button" size="xs" variant="outline" icon={Printer} disabled={!saved || !drawable} onClick={() => onPrint([label])}>
+        {/* <Button type="button" size="xs" variant="outline" icon={Printer} disabled={!saved || !drawable} onClick={() => onPrint([label])}>
           Print
-        </Button>
+        </Button> */}
       </div>
     </article>
   )
@@ -146,8 +146,6 @@ export default function ProductBarcodes({ labels, onPrint }) {
   const many = labels.length > 1
   const saving = labels.some((label) => label.status === 'saving')
   const failed = labels.filter((label) => label.status === 'failed').length
-  const saved = labels.filter((label) => label.status === 'saved')
-  const allSaved = saved.length === labels.length
   const captionPx = screenCaptionPx(labels)
 
   const state = saving ? 'saving' : failed > 0 ? 'failed' : 'saved'
@@ -172,11 +170,6 @@ export default function ProductBarcodes({ labels, onPrint }) {
           {state === 'saving' ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : null}
           {message}
         </p>
-        {many && saved.length > 0 && !saving ? (
-          <Button type="button" size="sm" variant="outline" icon={Printer} className="animate-in fade-in-0" onClick={() => onPrint(saved)}>
-            {allSaved ? 'Print All' : 'Print Saved'}
-          </Button>
-        ) : null}
       </div>
 
       {/* Fixed-size tracks (auto-fill): as many cards per row as fit, the rest wrap;

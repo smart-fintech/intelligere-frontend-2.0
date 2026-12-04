@@ -28,7 +28,6 @@
  *   record     the saved record, or null to add one
  *   compName   the active company's name     -> `comp_name`
  *   email      the signed-in user's email    -> `email`
- *   samples    useSampleInvoices(), for the Invoice Format field
  *   onSaved(record | null)  after a successful save; the saved record when
  *              the reply carries one, otherwise null (the parent re-reads it)
  *   onCancel() leaves edit mode
@@ -59,7 +58,7 @@ import {
   toMasterDetails,
   updateMasterDetails,
 } from '@/Services/Inventory/inventoryService'
-import InvoiceFormatPicker from './InvoiceFormatPicker'
+import InvoiceFormatPdf from './InvoiceFormatPdf'
 
 const INDUSTRY_OPTIONS = toOptions(INDUSTRY_TYPES)
 const BUSINESS_OPTIONS = toOptions(BUSINESS_TYPES)
@@ -95,6 +94,7 @@ const initialForm = (record) => ({
   industry_type: textOf(record?.industry_type),
   business_type: textOf(record?.business_type),
   fifo_lifo: textOf(record?.fifo_lifo).toUpperCase(),
+  // Not chosen here any more (the Invoice Format is one PDF): a saved value is sent back as it was.
   pdf_format: textOf(record?.pdf_format),
   is_negative: Boolean(record?.is_negative),
   barcode: Boolean(record?.barcode),
@@ -103,7 +103,7 @@ const initialForm = (record) => ({
   expiry_alert_days: textOf(record?.expiry_alert_days),
 })
 
-export default function MasterDetailsForm({ record, compName, email, samples, onSaved, onCancel }) {
+export default function MasterDetailsForm({ record, compName, email, onSaved, onCancel }) {
   const editing = Boolean(record)
 
   const [initial] = useState(() => initialForm(record))
@@ -135,7 +135,6 @@ export default function MasterDetailsForm({ record, compName, email, samples, on
     if (!form.industry_type) found.industry_type = 'Please select an industry type'
     if (!form.business_type) found.business_type = 'Please select a business type'
     if (!form.fifo_lifo) found.fifo_lifo = 'Please select a valuation method'
-    if (!form.pdf_format) found.pdf_format = 'Please choose an invoice format'
 
     COUNT_FIELDS.forEach((field) => {
       if (form[field] === '') found[field] = 'Enter a number (0 or more)'
@@ -152,7 +151,7 @@ export default function MasterDetailsForm({ record, compName, email, samples, on
     industry_type: form.industry_type,
     business_type: form.business_type,
     fifo_lifo: form.fifo_lifo,
-    pdf_format: Number(form.pdf_format),
+    pdf_format: form.pdf_format ? Number(form.pdf_format) : null,
     is_negative: form.is_negative,
     barcode: form.barcode,
     sku: form.sku,
@@ -335,13 +334,7 @@ export default function MasterDetailsForm({ record, compName, email, samples, on
           />
         </FormGrid>
 
-        <InvoiceFormatPicker
-          samples={samples}
-          value={form.pdf_format}
-          error={errors.pdf_format}
-          disabled={submitting}
-          onChange={(value) => setField('pdf_format', value)}
-        />
+        <InvoiceFormatPdf />
 
         {/* ---------------- Actions ----------------
             Cancel only exists while editing - an Add form has nothing to go

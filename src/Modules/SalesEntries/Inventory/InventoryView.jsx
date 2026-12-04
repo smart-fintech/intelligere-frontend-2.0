@@ -187,7 +187,7 @@ export default function InventoryView({ companyId, companyName, isTally, canCrea
           },
         ]
       : []),
-    ...(showCharges ? chargesInBatch : []).map((charge) => ({
+    ...(chargesInBatch).map((charge) => ({
       key: charge.key,
       head: `${charge.label} Ledger | Amount`,
       width: 140,

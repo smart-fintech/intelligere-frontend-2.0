@@ -7,26 +7,18 @@
  *   record    the saved record
  *   compName  the active company's name - shown when the record has no name
  *   email     the signed-in user's email - likewise
- *   samples   useSampleInvoices(), to preview the chosen invoice format
  *   onEdit()  switches to the form
  */
 
-import { useState } from 'react'
-import { Eye, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 
 import { DetailItem, DetailList, YesNo } from '@/Components/Common/DetailList'
 import { FormActions } from '@/Components/Common/FormFields'
-import { ImagePreviewModal } from '@/Components/Common/ImagePreview'
 import { Panel } from '@/Components/Common/Panel'
 import { Button } from '@/Components/ui/button'
-import { invoiceFormatLabel } from '@/Constants/inventory'
+import InvoiceFormatPdf from './InvoiceFormatPdf'
 
-export default function MasterDetailsView({ record, compName, email, samples, onEdit }) {
-  const [previewing, setPreviewing] = useState(false)
-
-  const pdfFormat = record.pdf_format == null ? '' : String(record.pdf_format)
-  const format = samples.formats.find((entry) => entry.value === pdfFormat)
-
+export default function MasterDetailsView({ record, compName, email, onEdit }) {
   return (
     <Panel title="Master Details">
       <DetailList className="">
@@ -35,19 +27,6 @@ export default function MasterDetailsView({ record, compName, email, samples, on
         <DetailItem label="Industry Type">{record.industry_type}</DetailItem>
         <DetailItem label="Business Type">{record.business_type}</DetailItem>
         <DetailItem label="Inventory Valuation Method">{record.fifo_lifo}</DetailItem>
-        <DetailItem label="Invoice Format">
-          {pdfFormat ? (
-            <span className="flex flex-wrap items-center gap-2">
-              {invoiceFormatLabel(pdfFormat)}
-              {/* Once the sample images have arrived: that one image, large. */}
-              {format ? (
-                <Button type="button" variant="ghost" size="xs" icon={Eye} onClick={() => setPreviewing(true)}>
-                  Preview
-                </Button>
-              ) : null}
-            </span>
-          ) : null}
-        </DetailItem>
         <DetailItem label="Allow Negative Inventory">
           <YesNo value={record.is_negative} />
         </DetailItem>
@@ -61,6 +40,10 @@ export default function MasterDetailsView({ record, compName, email, samples, on
         <DetailItem label="Expiry Alert Days">{record.expiry_alert_days}</DetailItem>
       </DetailList>
 
+      <div className="mt-3">
+        <InvoiceFormatPdf />
+      </div>
+
       <FormActions className="mt-3 border-t-0 pt-0 pb-1">
         {/* Left out with no onEdit - a sub user's view is read-only. */}
         {onEdit ? (
@@ -69,15 +52,6 @@ export default function MasterDetailsView({ record, compName, email, samples, on
           </Button>
         ) : null}
       </FormActions>
-
-      {format ? (
-        <ImagePreviewModal
-          open={previewing}
-          onOpenChange={setPreviewing}
-          src={format.src}
-          title={invoiceFormatLabel(pdfFormat)}
-        />
-      ) : null}
     </Panel>
   )
 }

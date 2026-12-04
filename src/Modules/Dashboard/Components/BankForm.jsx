@@ -324,6 +324,7 @@ export default function BankForm({
           onValueChange={(value) => setField('bank_name', value)}
           // `bank_name` is both what is shown and what is sent - the POST
           // payload's `bank_name` field is the name itself, not the id.
+          searchable
           options={names.map((entry) => ({
             value: entry.bank_name,
             label: entry.bank_name,

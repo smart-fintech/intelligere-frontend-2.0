@@ -52,7 +52,6 @@ Invoice/       Sales Invoice and Purchase Invoice (one document engine)
   documentMappingService  GST ledger mappings
   documentHistoryService  History: saved documents, delete, regenerate, export
   tallyVoucherService     Voucher: Tally vouchers, voucher types, Fetch from Tally
-  sampleInvoiceService    the invoice formats
   documentPrefillService, orderProductService, appLedgerProductService,
   invoiceSharingService, aiInvoiceService,
   gstPortalService        E-Invoice / E-Way Bill

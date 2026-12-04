@@ -11,8 +11,11 @@ import {
   lineFromProduct,
   lineFromServiceLedger,
   lineFromSku,
+  lineFromVariant,
   lineVariant,
+  productSearchOptions,
   rateText,
+  readProductOption,
   skuOptionValue,
   skuValueOf,
   toDecimalInput,
@@ -62,6 +65,10 @@ const GST_SLAB_OPTIONS = GST_RATES.map((rate) => ({ value: rate, label: `${rate}
  *   figures         lineFigures(entry) - for the Amount box
  *   withDiscount    the Disc. % box is shown
  *   errors          the form's errors (this form's are 'entry.<field>')
+ *   lookup          Sales Invoice's documents: the product dropdown also finds
+ *                   a product by its Product ID and SKU Code, choosing that
+ *                   exact SKU (productSearchOptions), and Quantity shows what
+ *                   the chosen SKU has in stock (its total_qty)
  *   onUpdate(change, fields)   change(entry) -> the new entry
  */
 export default function ProductEntry({
@@ -81,6 +88,7 @@ export default function ProductEntry({
   figures,
   withDiscount,
   errors,
+  lookup = false,
   disabled,
   onUpdate,
 }) {
@@ -96,6 +104,9 @@ export default function ProductEntry({
   const companySku = useSkuManagement()
   const skuShown = skuManaged && companySku !== false
   const needsFirstSku = skuManaged && companySku === false && !lineVariant(product, entry)
+  // Found by name, Product ID or SKU Code - each SKU its own option while searching.
+  const options = lookup ? productSearchOptions(productOptions, productsByKey, { withSkuCode: companySku !== false }) : productOptions
+  const available = lookup && !service ? String(lineVariant(product, entry)?.totalQty ?? '').trim() : ''
   useEffect(() => {
     // A line with no SKU yet (one filled in elsewhere): only its SKU is set, never its rate or HSN.
     if (!needsFirstSku) return
@@ -131,11 +142,18 @@ export default function ProductEntry({
           searchPlaceholder="Search product"
           className="[flex:2_1_11rem]"
           placeholder={productsLoading ? 'Loading...' : productOptions.length === 0 ? 'No products' : 'Select Product'}
-          options={productOptions}
+          options={options}
           value={entry.productKey}
           error={errorOf('productKey')}
           disabled={disabled || productOptions.length === 0}
-          onValueChange={(key) => {
+          onValueChange={(value) => {
+            const { productKey: key, skuValue } = readProductOption(value)
+            // One SKU of a product, found by its code or ID: that SKU, never another of the product.
+            if (skuValue) {
+              const chosen = productsByKey.get(key)
+              if (chosen) onUpdate((current) => lineFromVariant(current, chosen, skuValue), ['productKey', 'skuValue', 'hsn', 'rate', 'gstRate'])
+              return
+            }
             // Radix can report '' on its own (see CodeSelector); re-choosing the
             // same product must not clear its SKU either.
             if (!key || key === entry.productKey) return
@@ -195,6 +213,12 @@ export default function ProductEntry({
           disabled={disabled}
           onChange={set('quantity', toDecimalInput)}
         />
+        {available ? (
+          <p className="mt-1 text-[11px] leading-tight break-words text-muted-foreground tabular-nums" title="Available quantity of this SKU" data-testid="entry-available">
+            Stock: {available}
+            {entry.per ? ` ${entry.per}` : ''}
+          </p>
+        ) : null}
       </div>
 
       {/* A challan carries no prices. */}

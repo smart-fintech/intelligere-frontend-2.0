@@ -30,7 +30,7 @@ const cell = 'px-2 py-1.5'
  *   editingLineId   the line loaded into the entry form, highlighted
  *   errors          the form's errors - a line with any is flagged
  */
-export function AddedProducts({ lines, productsByKey, ledgersById, figures, editingLineId, errors, disabled, onEdit, onRemove, challan = false, reverseCharge = false }) {
+export function AddedProducts({ lines, productsByKey, ledgersById, figures, editingLineId, errors, disabled, onEdit, onRemove, challan = false, reverseCharge = false, formatMoney = formatINR }) {
   // A line's SKU code under its name - only for a company that manages SKUs.
   const showSku = useSkuManagement()
   if (lines.length === 0) {
@@ -92,7 +92,7 @@ export function AddedProducts({ lines, productsByKey, ledgersById, figures, edit
                     {reverseCharge ? null : (
                       <td className={cn(cell, 'text-right tabular-nums')}>{line.gstRate ? `${rateText(line.gstRate)}%` : '--'}</td>
                     )}
-                    <td className={cn(cell, 'text-right tabular-nums')}>{formatINR(figures[line.id]?.taxablePaise)}</td>
+                    <td className={cn(cell, 'text-right tabular-nums')}>{formatMoney(figures[line.id]?.taxablePaise)}</td>
                   </>
                 )}
                 <td className={cn(cell, 'whitespace-nowrap text-right')}>

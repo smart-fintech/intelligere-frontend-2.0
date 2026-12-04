@@ -15,6 +15,7 @@
  *   barcodePngFile(label)            that PNG as a File - what is saved (PUT)
  *   printBarcodes(labels)            only the labels, from a hidden iframe -
  *                                    nothing of the page around them
+ *   printBarcodeImage(url)           a saved barcode IMAGE (its URL) as it is
  *
  * A label is { value, skuCode, productId } - read from the create's reply,
  * never made up here. The caption is shown only: the bars carry `value`.
@@ -333,4 +334,54 @@ export const printBarcodes = (labels) =>
       view.print()
       resolve()
     }, 0)
+  })
+
+/**
+ * Prints a saved barcode image - the file at `url`, exactly as stored - and
+ * nothing else, from a hidden iframe. Never redrawn: printed at its own size,
+ * one image pixel to one CSS pixel (1/96 in), its pixels kept square-edged so
+ * no bar is blurred. Only an image wider than the paper is scaled down to fit.
+ * Resolves once the print dialog has been called for; rejects (nothing
+ * printed) when the image cannot be loaded.
+ */
+export const printBarcodeImage = (url) =>
+  new Promise((resolve, reject) => {
+    const frame = document.createElement('iframe')
+    frame.setAttribute('aria-hidden', 'true')
+    frame.style.position = 'absolute'
+    frame.style.top = '-10000px'
+    document.body.appendChild(frame)
+
+    const page = frame.contentDocument
+    page.open()
+    page.write(`<!doctype html><html><head><title>Barcode</title><style>
+      @page { margin: ${PRINT_PAGE_MARGIN_MM}mm; }
+      html, body { margin: 0; padding: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      img { display: block; margin: 0 auto; max-width: 100%; height: auto; image-rendering: pixelated; }
+    </style></head><body></body></html>`)
+    page.close()
+
+    const image = page.createElement('img')
+    image.alt = 'Barcode'
+    // Focus goes back where it was once the dialog is called for, so the viewer still answers Escape.
+    const returnTo = document.activeElement
+    image.onload = () => {
+      image.style.width = `${image.naturalWidth}px`
+      setTimeout(() => {
+        const view = frame.contentWindow
+        view.addEventListener('afterprint', () => frame.remove(), { once: true })
+        view.focus()
+        view.print()
+        returnTo?.focus?.()
+        // Still inside the frame (what had it can no longer take it): back to the page.
+        if (document.activeElement === frame) window.focus()
+        resolve()
+      }, 0)
+    }
+    image.onerror = () => {
+      frame.remove()
+      reject(new Error('The barcode image could not be loaded, so nothing was printed.'))
+    }
+    image.src = url
+    page.body.append(image)
   })

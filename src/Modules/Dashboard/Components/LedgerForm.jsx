@@ -593,309 +593,310 @@ export default function LedgerForm({
   )
 
   const content = (
-      <form onSubmit={handleSubmit} noValidate className="space-y-3">
-        {gstMode ? (
-          /* ---------------- GSTIN mode ----------------
-             Everything else is hidden, as on the Add company form: the fields
-             are about to be filled in, so they are not waiting for input.
-             Enter in this box fetches, the same as the button. */
-          <Field
-            id="ledger_gstin_lookup"
-            label="GSTIN"
-            required
-            maxLength={15}
-            autoFocus
-            placeholder="24BAUPS2722Q2ZV"
-            value={form.ledger_gstin}
-            error={errors.ledger_gstin}
-            disabled={looking}
-            inputClassName="uppercase"
-            // Typed in lower case, stored in upper - no holding shift for
-            // fifteen characters.
-            onChange={(e) => setField('ledger_gstin', e.target.value.toUpperCase())}
-          />
-        ) : (
-          <>
-            {/* ---------------- Selected company ----------------
+    <form onSubmit={handleSubmit} noValidate className="space-y-3">
+      {gstMode ? (
+        /* ---------------- GSTIN mode ----------------
+           Everything else is hidden, as on the Add company form: the fields
+           are about to be filled in, so they are not waiting for input.
+           Enter in this box fetches, the same as the button. */
+        <Field
+          id="ledger_gstin_lookup"
+          label="GSTIN"
+          required
+          maxLength={15}
+          autoFocus
+          placeholder="24BAUPS2722Q2ZV"
+          value={form.ledger_gstin}
+          error={errors.ledger_gstin}
+          disabled={looking}
+          inputClassName="uppercase"
+          // Typed in lower case, stored in upper - no holding shift for
+          // fifteen characters.
+          onChange={(e) => setField('ledger_gstin', e.target.value.toUpperCase())}
+        />
+      ) : (
+        <>
+          {/* ---------------- Selected company ----------------
                 Read-only and full width: the company comes from the header's
                 picker, and this is here so the user can see what they are
                 filing under. */}
+          <Field
+            id="ledger_company"
+            label="Selected Company"
+            required
+            readOnly
+            value={companyName || 'No company selected'}
+          />
+
+          {/* Two fields to a row from `sm` up; one on a phone. The whole grid
+                is one element, so every row lines up down the card. */}
+          <FormGrid>
+            {/* ---- Row 1: Name | GST Registration Type ---- */}
             <Field
-              id="ledger_company"
-              label="Selected Company"
+              id="ledger_name"
+              label="Name"
               required
-              readOnly
-              value={companyName || 'No company selected'}
+              value={form.ledger_name}
+              error={errors.ledger_name}
+              // A saved ledger keeps its name - only a new one is named here.
+              disabled={submitting || editing}
+              onChange={(e) => setField('ledger_name', e.target.value)}
             />
 
-            {/* Two fields to a row from `sm` up; one on a phone. The whole grid
-                is one element, so every row lines up down the card. */}
-            <FormGrid>
-              {/* ---- Row 1: Name | GST Registration Type ---- */}
-              <Field
-                id="ledger_name"
-                label="Name"
-                required
-                value={form.ledger_name}
-                error={errors.ledger_name}
-                // A saved ledger keeps its name - only a new one is named here.
-                disabled={submitting || editing}
-                onChange={(e) => setField('ledger_name', e.target.value)}
-              />
+            <SelectField
+              id="ledger_gst_reg_type"
+              label="GST Registration Type"
+              placeholder="Select Type"
+              value={form.ledger_gst_reg_type}
+              disabled={submitting}
+              onValueChange={(value) => setField('ledger_gst_reg_type', value)}
+              options={GST_REGISTRATION_TYPES.map((type) => ({ value: type, label: type }))}
+            />
 
-              <SelectField
-                id="ledger_gst_reg_type"
-                label="GST Registration Type"
-                placeholder="Select Type"
-                value={form.ledger_gst_reg_type}
-                disabled={submitting}
-                onValueChange={(value) => setField('ledger_gst_reg_type', value)}
-                options={GST_REGISTRATION_TYPES.map((type) => ({ value: type, label: type }))}
-              />
-
-              {/* ---- Row 2: Ledger Group | SAC Code ----
+            {/* ---- Row 2: Ledger Group | SAC Code ----
                   The groups come from tally/intelligere_group_list/ (Intelligere)
                   or tally/ledger_groups/ (Tally), fetched once into the store. `user_show_group` is both what is shown
                   and what is sent - the payload's group field is the name, not
                   the id. */}
-              <SelectField
-                id="ledger_group_name"
-                label="Select Ledger Group"
-                required
-                placeholder={groups.length === 0 ? 'Loading...' : 'Select Ledger Group'}
-                value={form.ledger_group_name}
-                error={errors.ledger_group_name}
-                disabled={submitting || groups.length === 0}
-                onValueChange={(value) => setField('ledger_group_name', value)}
-                options={groups.map((group) => ({
-                  value: group.user_show_group,
-                  label: group.user_show_group,
-                }))}
-              />
+            <SelectField
+              id="ledger_group_name"
+              label="Select Ledger Group"
+              required
+              placeholder={groups.length === 0 ? 'Loading...' : 'Select Ledger Group'}
+              value={form.ledger_group_name}
+              error={errors.ledger_group_name}
+              disabled={submitting || groups.length === 0}
+              onValueChange={(value) => setField('ledger_group_name', value)}
+              searchable
+              options={groups.map((group) => ({
+                value: group.user_show_group,
+                label: group.user_show_group,
+              }))}
+            />
 
-              {/* The SAC list, searched by the code's opening digits, with
+            {/* The SAC list, searched by the code's opening digits, with
                   each code's service shown in a tooltip as it is highlighted
                   - the same field as the Product form's HSN Code, on the same
                   shared list behaviour. The value is still the code as text,
                   so the payload is unchanged. */}
-              <SacSelector
-                id="ledger_sac"
-                label="SAC Code"
-                value={form.ledger_sac}
-                disabled={submitting}
-                onChange={(code) => setField('ledger_sac', code)}
-              />
+            <SacSelector
+              id="ledger_sac"
+              label="SAC Code"
+              value={form.ledger_sac}
+              disabled={submitting}
+              onChange={(code) => setField('ledger_sac', code)}
+            />
 
-              {/* ---- Row 3: Address, full width ---- */}
-              <TextareaField
-                id="ledger_address"
-                label="Address"
-                rows={3}
-                className="sm:col-span-2"
-                value={form.ledger_address}
-                disabled={submitting}
-                onChange={(e) => setField('ledger_address', e.target.value)}
-              />
+            {/* ---- Row 3: Address, full width ---- */}
+            <TextareaField
+              id="ledger_address"
+              label="Address"
+              rows={3}
+              className="sm:col-span-2"
+              value={form.ledger_address}
+              disabled={submitting}
+              onChange={(e) => setField('ledger_address', e.target.value)}
+            />
 
-              {/* ---- Row 4: Email | Phone ---- */}
-              <Field
-                id="ledger_email"
-                label="Email"
-                type="email"
-                value={form.ledger_email}
-                error={errors.ledger_email}
-                disabled={submitting}
-                onChange={(e) => setField('ledger_email', e.target.value)}
-              />
+            {/* ---- Row 4: Email | Phone ---- */}
+            <Field
+              id="ledger_email"
+              label="Email"
+              type="email"
+              value={form.ledger_email}
+              error={errors.ledger_email}
+              disabled={submitting}
+              onChange={(e) => setField('ledger_email', e.target.value)}
+            />
 
-              <Field
-                id="ledger_phone"
-                label="Phone"
-                inputMode="numeric"
-                maxLength={10}
-                value={form.ledger_phone}
-                error={errors.ledger_phone}
-                disabled={submitting}
-                // Anything that is not a digit is dropped as it is typed, so the
-                // field cannot hold a value validation would reject.
-                onChange={(e) => setField('ledger_phone', e.target.value.replace(/\D/g, ''))}
-              />
+            <Field
+              id="ledger_phone"
+              label="Phone"
+              inputMode="numeric"
+              maxLength={10}
+              value={form.ledger_phone}
+              error={errors.ledger_phone}
+              disabled={submitting}
+              // Anything that is not a digit is dropped as it is typed, so the
+              // field cannot hold a value validation would reject.
+              onChange={(e) => setField('ledger_phone', e.target.value.replace(/\D/g, ''))}
+            />
 
-              {/* ---- Row 5: Website | GSTIN ----
+            {/* ---- Row 5: Website | GSTIN ----
                   A plain field here. Looking a number up is the "Fill from
                   GSTIN" mode above, which has its own box and button. */}
-              <Field
-                id="ledger_website"
-                label="Website"
-                value={form.ledger_website}
-                disabled={submitting}
-                onChange={(e) => setField('ledger_website', e.target.value)}
-              />
+            <Field
+              id="ledger_website"
+              label="Website"
+              value={form.ledger_website}
+              disabled={submitting}
+              onChange={(e) => setField('ledger_website', e.target.value)}
+            />
 
-              <Field
-                id="ledger_gstin"
-                label="GSTIN"
-                maxLength={15}
-                value={form.ledger_gstin}
-                error={errors.ledger_gstin}
-                disabled={submitting}
-                inputClassName="uppercase"
-                onChange={(e) => setField('ledger_gstin', e.target.value.toUpperCase())}
-              />
+            <Field
+              id="ledger_gstin"
+              label="GSTIN"
+              maxLength={15}
+              value={form.ledger_gstin}
+              error={errors.ledger_gstin}
+              disabled={submitting}
+              inputClassName="uppercase"
+              onChange={(e) => setField('ledger_gstin', e.target.value.toUpperCase())}
+            />
 
-              {/* ---- Row 6: Country | State ----
+            {/* ---- Row 6: Country | State ----
                   Country, State and City are one chain: the states offered
                   are the chosen country's, and the cities the chosen state's.
                   All three come from tally/country_list/ (Store/Slices/
                   locationSlice) - no list of places is written down here. */}
-              <SelectField
-                id="ledger_country"
-                label="Country"
-                searchable
-                searchPlaceholder="Search country"
-                placeholder={countriesLoading ? 'Loading...' : 'Select Country'}
-                value={form.ledger_country}
-                disabled={submitting || countries.length === 0}
-                onValueChange={handleCountryChange}
-                options={countryOptions}
-              />
+            <SelectField
+              id="ledger_country"
+              label="Country"
+              searchable
+              searchPlaceholder="Search country"
+              placeholder={countriesLoading ? 'Loading...' : 'Select Country'}
+              value={form.ledger_country}
+              disabled={submitting || countries.length === 0}
+              onValueChange={handleCountryChange}
+              options={countryOptions}
+            />
 
-              <SelectField
-                id="ledger_state"
-                label="State"
-                searchable
-                searchPlaceholder="Search state"
-                placeholder={
-                  countriesLoading
-                    ? 'Loading...'
-                    : !form.ledger_country
-                      ? 'Select a country first'
-                      : 'Select State'
-                }
-                value={form.ledger_state}
-                disabled={submitting || states.length === 0}
-                onValueChange={handleStateChange}
-                options={stateOptions}
-              />
+            <SelectField
+              id="ledger_state"
+              label="State"
+              searchable
+              searchPlaceholder="Search state"
+              placeholder={
+                countriesLoading
+                  ? 'Loading...'
+                  : !form.ledger_country
+                    ? 'Select a country first'
+                    : 'Select State'
+              }
+              value={form.ledger_state}
+              disabled={submitting || states.length === 0}
+              onValueChange={handleStateChange}
+              options={stateOptions}
+            />
 
-              {/* ---- Row 7: City | Pincode ----
+            {/* ---- Row 7: City | Pincode ----
                   A state with no cities is a real answer from the backend,
                   not a failure - it sends `{ "Geta": [] }` - so the box says
                   so plainly instead of opening on nothing. */}
-              <SelectField
-                id="ledger_city"
-                label="City"
-                searchable
-                searchPlaceholder="Search city"
-                placeholder={
-                  !form.ledger_state
-                    ? 'Select a state first'
-                    : cities.length === 0
-                      ? 'No cities available for this state'
-                      : 'Select City'
-                }
-                value={form.ledger_city}
-                disabled={submitting || cities.length === 0}
-                onValueChange={(value) => setField('ledger_city', value)}
-                options={cityOptions}
-              />
+            <SelectField
+              id="ledger_city"
+              label="City"
+              searchable
+              searchPlaceholder="Search city"
+              placeholder={
+                !form.ledger_state
+                  ? 'Select a state first'
+                  : cities.length === 0
+                    ? 'No cities available for this state'
+                    : 'Select City'
+              }
+              value={form.ledger_city}
+              disabled={submitting || cities.length === 0}
+              onValueChange={(value) => setField('ledger_city', value)}
+              options={cityOptions}
+            />
 
-              <Field
-                id="ledger_pincode"
-                label="Pincode"
-                inputMode="numeric"
-                maxLength={6}
-                value={form.ledger_pincode}
-                error={errors.ledger_pincode}
-                disabled={submitting}
-                onChange={(e) => setField('ledger_pincode', e.target.value.replace(/\D/g, ''))}
-              />
+            <Field
+              id="ledger_pincode"
+              label="Pincode"
+              inputMode="numeric"
+              maxLength={6}
+              value={form.ledger_pincode}
+              error={errors.ledger_pincode}
+              disabled={submitting}
+              onChange={(e) => setField('ledger_pincode', e.target.value.replace(/\D/g, ''))}
+            />
 
-              {/* ---- Row 7: GST Rate | Bank Name ----
+            {/* ---- Row 7: GST Rate | Bank Name ----
                   The banks are the SAME list the Bank Details page uses, read
                   from the store - this form does not fetch them. */}
-              <SelectField
-                id="gst_rate"
-                label="GST Rate"
-                placeholder="Select GST Rate"
-                value={form.gst_rate}
-                disabled={submitting}
-                onValueChange={(value) => setField('gst_rate', value)}
-                options={GST_RATES.map((rate) => ({ value: rate, label: `${rate}%` }))}
-              />
+            <SelectField
+              id="gst_rate"
+              label="GST Rate"
+              placeholder="Select GST Rate"
+              value={form.gst_rate}
+              disabled={submitting}
+              onValueChange={(value) => setField('gst_rate', value)}
+              options={GST_RATES.map((rate) => ({ value: rate, label: `${rate}%` }))}
+            />
 
-              <SelectField
-                id="ledger_bank"
-                label="Select Bank Name"
-                placeholder={bankNames.length === 0 ? 'Loading...' : 'Select Bank Name'}
-                value={form.ledger_bank}
-                disabled={submitting || bankNames.length === 0}
-                onValueChange={(value) => setField('ledger_bank', value)}
-                options={bankNames.map((entry) => ({
-                  value: entry.bank_name,
-                  label: entry.bank_name,
-                }))}
-              />
+            <SelectField
+              id="ledger_bank"
+              label="Select Bank Name"
+              placeholder={bankNames.length === 0 ? 'Loading...' : 'Select Bank Name'}
+              value={form.ledger_bank}
+              disabled={submitting || bankNames.length === 0}
+              onValueChange={(value) => setField('ledger_bank', value)}
+              options={bankNames.map((entry) => ({
+                value: entry.bank_name,
+                label: entry.bank_name,
+              }))}
+            />
 
-              {/* ---- Row 8: Account Number | IFSC ---- */}
-              <Field
-                id="ledger_accno"
-                label="Bank Account Number"
-                inputMode="numeric"
-                value={form.ledger_accno}
-                disabled={submitting}
-                onChange={(e) => setField('ledger_accno', e.target.value.replace(/\D/g, ''))}
-              />
+            {/* ---- Row 8: Account Number | IFSC ---- */}
+            <Field
+              id="ledger_accno"
+              label="Bank Account Number"
+              inputMode="numeric"
+              value={form.ledger_accno}
+              disabled={submitting}
+              onChange={(e) => setField('ledger_accno', e.target.value.replace(/\D/g, ''))}
+            />
 
-              <Field
-                id="ledger_ifsc"
-                label="Bank IFSC Code"
-                value={form.ledger_ifsc}
-                disabled={submitting}
-                inputClassName="uppercase"
-                onChange={(e) => setField('ledger_ifsc', e.target.value.toUpperCase())}
-              />
+            <Field
+              id="ledger_ifsc"
+              label="Bank IFSC Code"
+              value={form.ledger_ifsc}
+              disabled={submitting}
+              inputClassName="uppercase"
+              onChange={(e) => setField('ledger_ifsc', e.target.value.toUpperCase())}
+            />
 
-              {/* ---- Row 9: Credit period ----
+            {/* ---- Row 9: Credit period ----
                   Not in the layout sketch, but it is a real backend column that
                   the list shows, so removing it would lose a field the user can
                   already set. */}
-              <Field
-                id="credit_period_days"
-                label="Credit Period (days)"
-                inputMode="numeric"
-                placeholder="0"
-                value={form.credit_period_days}
-                disabled={submitting}
-                onChange={(e) => setField('credit_period_days', e.target.value.replace(/\D/g, ''))}
-              />
-            </FormGrid>
-          </>
-        )}
+            <Field
+              id="credit_period_days"
+              label="Credit Period (days)"
+              inputMode="numeric"
+              placeholder="0"
+              value={form.credit_period_days}
+              disabled={submitting}
+              onChange={(e) => setField('credit_period_days', e.target.value.replace(/\D/g, ''))}
+            />
+          </FormGrid>
+        </>
+      )}
 
-        {/* ---------------- Actions ----------------
+      {/* ---------------- Actions ----------------
             GSTIN mode has one action - Fetch Details. Otherwise Create or
             Update, with Cancel only while editing (there is nothing to go back
             to from an empty form). Both are the form's submit button, so Enter
             works for each. */}
-        <FormActions>
-          {editing && !gstMode ? (
-            <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
-              Cancel
-            </Button>
-          ) : null}
+      <FormActions>
+        {editing && !gstMode ? (
+          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+            Cancel
+          </Button>
+        ) : null}
 
-          {gstMode ? (
-            <Button type="submit" icon={Search} loading={looking}>
-              {looking ? 'Fetching...' : 'Fetch Details'}
-            </Button>
-          ) : (
-            <Button type="submit" loading={submitting} disabled={!companyId}>
-              {submitting ? 'Saving...' : editing ? 'Update' : 'Create'}
-            </Button>
-          )}
-        </FormActions>
-      </form>
+        {gstMode ? (
+          <Button type="submit" icon={Search} loading={looking}>
+            {looking ? 'Fetching...' : 'Fetch Details'}
+          </Button>
+        ) : (
+          <Button type="submit" loading={submitting} disabled={!companyId}>
+            {submitting ? 'Saving...' : editing ? 'Update' : 'Create'}
+          </Button>
+        )}
+      </FormActions>
+    </form>
   )
 
   /* Unframed: inside a dialog that has its own heading and its own X, so a

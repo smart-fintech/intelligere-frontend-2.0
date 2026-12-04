@@ -9,12 +9,14 @@ import {
   hasConsignee,
   hasDispatch,
   headerMetaRows,
+  moneyLine,
   noteLabel,
   printsField,
   partyLines,
   plainLines,
   sellerLines,
   taxAmountInWords,
+  totalLabel,
   transportRows,
 } from '@/Modules/SalesInvoice/Document/invoiceFormat'
 import { QR_SIZE, sheetParts } from '@/Modules/SalesInvoice/Document/invoicePagination'
@@ -469,8 +471,9 @@ function WordsView({ model }) {
         <Text style={[s.bold, { fontSize: 7.5 }]}>Amount Chargeable (in Words)</Text>
         <Text style={{ fontSize: 6.4 }}>E.&amp;O.E</Text>
       </View>
-      <Text style={[s.bold, { fontSize: 7.5 }]}>{amountInWords(model.totals.grandTotal)}</Text>
+      <Text style={[s.bold, { fontSize: 7.5 }]}>{amountInWords(model.totals.grandTotal, model.money)}</Text>
       {model.currency ? <Text style={{ fontSize: 6.4 }}>{currencyLine(model.currency)}</Text> : null}
+      {model.money ? <Text style={{ fontSize: 6.4 }}>{moneyLine(model.money)}</Text> : null}
     </View>
   )
 }
@@ -497,7 +500,7 @@ function PaySummaryView({ model, layout }) {
     <View style={[s.box, { flexDirection: 'row', padding: 0 }]}>
       <View style={{ flex: 1 }}>
         <Text style={[s.payRow, !bank && !showNote ? last : null, rowHeight(0)]}>
-          Tax Amount (in words) : <Text style={s.bold}>{taxAmountInWords(totals.totalTax)}</Text>
+          Tax Amount (in words) : <Text style={s.bold}>{taxAmountInWords(totals.totalTax, model.money)}</Text>
         </Text>
         {bank ? (
           <View style={[s.payRow, { flexDirection: 'row', padding: 0 }, !showNote ? last : null, rowHeight(1)]}>
@@ -642,7 +645,7 @@ export default function InvoicePdfDocument({ model, pages, rowsByKey, rowPx = {}
                 <View style={s.totalRow}>
                   <Cell style={s.cNo} />
                   <Cell style={[...descOf(model.showDiscount), { textAlign: 'right', paddingRight: 6 }]} bold>
-                    Total
+                    {totalLabel(model.money)}
                   </Cell>
                   <Cell style={s.cHsn} />
                   <Cell style={s.cQty} bold>

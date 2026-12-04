@@ -298,6 +298,9 @@ const renderSelectItems = (options) => {
  * `group` to be listed under that heading (Standard / Premium Modules) -
  * see renderSelectItems. Every value must still be unique across groups.
  * `searchable` adds a filter box to the top of a long list (the states).
+ * With it, an option may add `search` - the text the box looks in instead of
+ * its label (a product's IDs) - and `searchOnly: true` to be listed only
+ * while something is typed (a product's SKUs, found by code or ID).
  * `size="sm"` draws the compact 32px box, to sit beside a Field given
  * inputClassName="h-8" in a form that has to stay short.
  * With no `label` there is no <label> at all (as with Field) - pass
@@ -340,9 +343,9 @@ export function SelectField({
   const term = searchable ? search.trim().toLowerCase() : ''
 
   const visibleOptions = useMemo(() => {
-    if (!term) return options
+    if (!term) return options.some((option) => option.searchOnly) ? options.filter((option) => !option.searchOnly) : options
     return options.filter((option) =>
-      String(option.label ?? option.value ?? '').toLowerCase().includes(term),
+      String(option.search ?? option.label ?? option.value ?? '').toLowerCase().includes(term),
     )
   }, [options, term])
 

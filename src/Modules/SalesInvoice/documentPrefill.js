@@ -59,7 +59,7 @@ import {
   rateText,
   textOf,
 } from '@/Modules/SalesInvoice/salesInvoiceForm'
-import { readDocumentCurrency } from '@/Modules/SalesInvoice/documentCurrency'
+import { enteredRatesOf, readDocumentCurrency } from '@/Modules/SalesInvoice/documentCurrency'
 import { OTHER_CHARGES_SOURCE, SERVICE_PRODUCT_TYPE, paymentQrOfBank } from '@/Services/Invoice/salesInvoiceService'
 import { fromApiLedger } from '@/Services/Ledger/ledgerFields'
 import { toInputDate } from '@/Utils/date'
@@ -265,13 +265,19 @@ export const formFromSavedDocument = (record, { createForm, company, parties, le
     paymentQr: paymentQrOfBank(bank),
   }
 
+  // Saved in another currency (Other Currency - documentCurrency): the box ticked, and each amount as it was typed in it.
+  const savedCurrency = readDocumentCurrency(master, ledgerId)
+  const entered = savedCurrency ? enteredRatesOf(master) : null
+  const typedIn = (value, key) => (value === undefined ? null : { [key]: value })
+
   /* ---- the lines ---- */
   const blankRate = editing && sameText(record.document_type, PURCHASE_DOCUMENT_TYPE_INBOUND_CHALLAN)
   const challan = editing && isChallan({ documentType: textOf(record.document_type) })
   const lines = listOf(record.product_data).map((row) => {
     const line = lineFromSavedProduct(row, { ledgers, products, blankRate, anyRate: challan })
+    const kept = entered ? { ...line, ...typedIn(entered.rateOf(row), 'currencyRate') } : line
     // A challan line saved with prices keeps them (lineItemKey).
-    return challan && textOf(row['Selling Rate']) ? { ...line, savedPrices: lineItemKey(line) } : line
+    return challan && textOf(row['Selling Rate']) ? { ...kept, savedPrices: lineItemKey(line) } : kept
   })
 
   /* ---- Other Details ---- */
@@ -285,15 +291,21 @@ export const formFromSavedDocument = (record, { createForm, company, parties, le
     if (key === 'note') note = textOf(value)
     else if (key === 'discount') {
       const entry = ledgerEntryOf(value)
-      if (entry) discount = { ledgerId: ledgerIdByName(entry.name), amount: numberText(entry.amount) }
+      if (entry) discount = { ledgerId: ledgerIdByName(entry.name), amount: numberText(entry.amount), ...typedIn(entered?.amountOf(key), 'currencyAmount') }
     } else if (key === 'tcs') {
       const entry = ledgerEntryOf(value)
-      if (entry) tcs = { ledgerId: ledgerIdByName(entry.name), amount: numberText(entry.amount) }
+      if (entry) tcs = { ledgerId: ledgerIdByName(entry.name), amount: numberText(entry.amount), ...typedIn(entered?.amountOf(key), 'currencyAmount') }
     } else if (key === 'round off') {
       const entry = ledgerEntryOf(value)
       if (entry) roundOff = { ledgerId: ledgerIdByName(entry.name) }
     } else if (value && typeof value === 'object' && (value.source === OTHER_CHARGES_SOURCE || 'amount' in value)) {
-      charges.push({ ...newChargeRow(), ledgerId: ledgerIdByName(key), amount: numberText(value.amount), gstRate: slabOfSaved(value) })
+      charges.push({
+        ...newChargeRow(),
+        ledgerId: ledgerIdByName(key),
+        amount: numberText(value.amount),
+        gstRate: slabOfSaved(value),
+        ...typedIn(entered?.amountOf(key), 'currencyAmount'),
+      })
     }
   })
 
@@ -318,9 +330,10 @@ export const formFromSavedDocument = (record, { createForm, company, parties, le
     roundOff,
     tcs,
     note,
-    // Its ledger party's currency, as saved in invoice_master_details (documentCurrency).
+    // Its ledger party's currency, as saved in invoice_master_details (documentCurrency) - Other Currency ticked when there is one.
     currency: {},
-    savedCurrency: readDocumentCurrency(master, ledgerId),
+    savedCurrency,
+    otherCurrency: Boolean(savedCurrency),
   }
 }
 

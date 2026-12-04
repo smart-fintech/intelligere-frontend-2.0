@@ -46,7 +46,17 @@ import InventoryBookingModal from '@/Modules/SalesInvoice/Components/InventoryBo
 import StockBookingModal from '@/Modules/SalesInvoice/Components/StockBookingModal'
 import ChallanStockModal from '@/Modules/SalesInvoice/Components/ChallanStockModal'
 import PartyCurrencyCard from '@/Modules/SalesInvoice/Components/PartyCurrencyCard'
-import { checkDocumentCurrency, documentCurrencyOf, documentCurrencyParty, showsDocumentCurrency } from '@/Modules/SalesInvoice/documentCurrency'
+import {
+  checkDocumentCurrency,
+  documentCurrencyOf,
+  documentCurrencyParty,
+  foreignCurrencyForm,
+  foreignEntryActions,
+  foreignEntryInvoice,
+  moneyFormatter,
+} from '@/Modules/SalesInvoice/documentCurrency'
+import { findCurrency } from '@/Modules/Procurement/vendorCurrency'
+import HistoryPdfJob from '@/Modules/SalesInvoice/History/HistoryPdfJob'
 import useCompanyCurrency from '@/Modules/Procurement/useCompanyCurrency'
 import { allocateStock, buildStockSummaryRequest, needsChallanStock, readSavedStockSummary, readStockSummary, withSavedStock } from '@/Modules/SalesInvoice/challanStock'
 import InventoryDetailsModal from '@/Modules/SalesInvoice/Components/InventoryDetailsModal'
@@ -569,6 +579,95 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
       }),
     [applicable, figures, gstLedgers, products.byKey, ledgers.byId, bank, logo, signature, paymentQr, documentCurrency, companyCurrency.base, showSku],
   )
+  /* ---- the same document in the party's currency (documentCurrency's foreignCurrencyForm) ----
+     A second calculation beside the one above, never in its place: saved as
+     invoice_master_details.salling_currency_rate, and shown when the preview's
+     currency toggle is on the party's currency. A challan prints no money. */
+  const baseCode = companyCurrency.base?.code ?? 'INR'
+  const foreign = useMemo(() => {
+    const foreignForm = isChallanDoc ? null : foreignCurrencyForm(applicable, documentCurrency)
+    if (!foreignForm) return null
+    const foreignFigures = invoiceFigures(foreignForm)
+    const foreignGst = resolveGstLedgers(chargesGst ? gstByRate(foreignFigures) : [], { ledgerMapping, ledgers: ledgers.named })
+    return { form: foreignForm, figures: foreignFigures, gst: foreignGst }
+  }, [isChallanDoc, applicable, documentCurrency, chargesGst, ledgerMapping, ledgers.named])
+  const partyCurrencyName = documentCurrency ? (findCurrency(currencies, documentCurrency.currency)?.name ?? '') : ''
+  const foreignModel = useMemo(
+    () =>
+      foreign
+        ? toInvoiceModel({
+            form: foreign.form,
+            figures: foreign.figures,
+            gst: foreign.gst,
+            productsByKey: products.byKey,
+            ledgersById: ledgers.byId,
+            bank,
+            images: { logo, signature, paymentQr },
+            baseCode,
+            // Every amount on this sheet is in the party's currency - said under the words, with the company-currency total.
+            money: {
+              code: documentCurrency.currency,
+              name: partyCurrencyName,
+              rate: documentCurrency.conversion_rate,
+              base: baseCode,
+              baseTotal: Math.round(figures.totalPaise) / 100,
+            },
+            showSku,
+          })
+        : null,
+    [foreign, products.byKey, ledgers.byId, bank, logo, signature, paymentQr, baseCode, documentCurrency, partyCurrencyName, figures.totalPaise, showSku],
+  )
+  // The preview's currency toggle: what is SHOWN (and downloaded) only - nothing saved changes with it.
+  // Until it is used, it follows Other Currency: the document in the currency it is entered in.
+  const [previewInParty, setPreviewInParty] = useState(null)
+  const shownModel = (previewInParty ?? Boolean(form.otherCurrency)) && foreignModel ? foreignModel : model
+
+  /* ---- Other Currency: the Products step's amounts typed in the party's currency (documentCurrency) ----
+     The step is given the form, its figures and its GST in that currency;
+     what it types is kept as typed and in the company's currency. */
+  const enteringForeign = Boolean(form.otherCurrency && documentCurrency)
+  const { setField: setFormField, setFields: setFormFields, updateEntry: updateFormEntry, updateCharge: updateFormCharge } = invoice
+  // By its values - the pair is worked out again with every change to the form; the actions stay the same while it does not change.
+  const enteredCode = enteringForeign ? documentCurrency.currency : ''
+  const enteredRate = enteringForeign ? documentCurrency.conversion_rate : null
+  const entryActions = useMemo(
+    () =>
+      enteredCode
+        ? foreignEntryActions(
+            { setField: setFormField, setFields: setFormFields, updateEntry: updateFormEntry, updateCharge: updateFormCharge },
+            { currency: enteredCode, conversion_rate: enteredRate },
+          )
+        : null,
+    [enteredCode, enteredRate, setFormField, setFormFields, updateFormEntry, updateFormCharge],
+  )
+  const productsInvoice = entryActions ? foreignEntryInvoice(invoice, documentCurrency, entryActions) : invoice
+  const entered = useMemo(() => {
+    if (!enteringForeign) return null
+    if (foreign) return { figures: foreign.figures, gst: foreign.gst }
+    // A challan (no party-currency sheet): its figures in that currency all the same.
+    const enteredFigures = invoiceFigures(foreignCurrencyForm(applicable, documentCurrency))
+    return { figures: enteredFigures, gst: resolveGstLedgers(chargesGst ? gstByRate(enteredFigures) : [], { ledgerMapping, ledgers: ledgers.named }) }
+  }, [enteringForeign, foreign, applicable, documentCurrency, chargesGst, ledgerMapping, ledgers.named])
+  const enteredMoney = useMemo(() => (enteredCode ? moneyFormatter(enteredCode) : undefined), [enteredCode])
+  const previewCurrencies = foreignModel
+    ? {
+        options: [
+          { value: 'base', label: baseCode },
+          { value: 'party', label: documentCurrency.currency },
+        ],
+        value: shownModel === foreignModel ? 'party' : 'base',
+        onChange: (value) => setPreviewInParty(value === 'party'),
+      }
+    : null
+  // A PDF of a model the preview is not showing - measured off screen (HistoryPdfJob), one at a time.
+  const [pdfJob, setPdfJob] = useState(null)
+  const pdfJobCount = useRef(0)
+  const makeOffScreenPdf = (printable) =>
+    new Promise((resolve, reject) => {
+      pdfJobCount.current += 1
+      setPdfJob({ id: pdfJobCount.current, model: printable, resolve, reject })
+    }).finally(() => setPdfJob(null))
+
   // The preview's measured layout for the current model - what the PDF is drawn to.
   const layoutRef = useRef(null)
   const keepLayout = useCallback((layout) => {
@@ -860,6 +959,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
     setEditing(null)
     setSaved(null)
     setSavedPdf(null)
+    setPreviewInParty(null)
     setStepIndex(0)
     setPendingPrefill(null)
     setPrefilledFrom(null)
@@ -1061,7 +1161,8 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
      a failed PDF step makes both again. Without E-Way Bill: the invoice's PDF
      alone, as always. */
   const makeDocumentPdfs = (copies) => async () => {
-    const invoice = await makeInvoicePdf(model, layoutRef, isChallanDoc ? copies : undefined)
+    // Always in the company's currency - drawn off screen while the preview shows the party's.
+    const invoice = shownModel === model ? await makeInvoicePdf(model, layoutRef, isChallanDoc ? copies : undefined) : await makeOffScreenPdf(model)
     if (!makesEwayBill) return invoice
     try {
       return { invoice, ewayBill: await makeEwayBillPdf(model, form.documentType) }
@@ -1086,6 +1187,8 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
     if (!savedPdf) return
     try {
       if (savedPdf.file) downloadTextFile(savedPdf.file.name, savedPdf.file, savedPdf.file.type || 'application/octet-stream')
+      // Shown in the party's currency: that sheet's PDF, drawn from the preview (the one saved is the company's currency).
+      else if (shownModel !== model) await saveToDisk(await makeInvoicePdf(shownModel, layoutRef), savedPdf.fileName.replace(/(\.pdf)?$/i, `-${shownModel.money.code}.pdf`))
       else await saveToDisk(savedPdf.bytes, savedPdf.fileName)
     } catch (failure) {
       console.error('[Sales Invoice] PDF download failed:', failure)
@@ -1257,6 +1360,15 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
           },
           chargeLedgerSac: Boolean(flow.chargeLedgerSac),
           currency: documentCurrency,
+          // The same document in that currency - saved as invoice_master_details.salling_currency_rate.
+          foreign: foreign
+            ? {
+                form: foreign.form,
+                figures: foreign.figures,
+                gstCharges: foreign.gst.map((entry) => ({ ...entry, rateText: rateText(entry.rate) })),
+                baseCurrency: baseCode,
+              }
+            : null,
           prefillFrom: editing
             ? editing.prefillFrom
             : buildPrefillFrom(prefilledFrom && prefill.sources.includes(prefilledFrom.documentFrom) ? prefilledFrom : orderPrefillFrom()),
@@ -1401,6 +1513,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
     challanStockFor.current = null
     setSaved(null)
     setSavedPdf(null)
+    setPreviewInParty(null)
     setEditing(null)
     setPendingEdit(null)
     setDocumentFile(null)
@@ -1441,6 +1554,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
 
   return (
     <div ref={topRef} className="scroll-mt-4 space-y-3">
+      {pdfJob ? <HistoryPdfJob key={pdfJob.id} job={pdfJob} /> : null}
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         {/* ---------------- The form - half the width ---------------- */}
         <section aria-label="Document form" className={`@container min-w-0 space-y-3 ${COMPACT_CONTROLS}`}>
@@ -1490,8 +1604,8 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
             </>
           ) : null}
           {step.key === INVOICE_STEP.BUYER ? <BuyerDetails {...stepProps} ledgers={ledgers} countries={countries} /> : null}
-          {/* The ledger party's step (a sale's buyer, a purchase's supplier): its currency, when it is from another country. */}
-          {step.key === (parties.ledger === 'seller' ? INVOICE_STEP.SELLER : INVOICE_STEP.BUYER) && showsDocumentCurrency(currencyEntry) ? (
+          {/* The ledger party's step (a sale's buyer, a purchase's supplier): Other Currency, once the party is chosen. */}
+          {step.key === (parties.ledger === 'seller' ? INVOICE_STEP.SELLER : INVOICE_STEP.BUYER) && currencyEntry ? (
             <PartyCurrencyCard
               {...stepProps}
               entry={currencyEntry}
@@ -1507,20 +1621,31 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
           {step.key === INVOICE_STEP.DOCUMENT ? (
             <DocumentStep {...stepProps} banks={banks} numbering={numbering} numberLocked={Boolean(saved) || Boolean(editing)} />
           ) : null}
+          {step.key === INVOICE_STEP.PRODUCTS && enteringForeign ? (
+            <p className="text-sm text-muted-foreground" data-testid="entered-currency-note">
+              Rates, charges, discount and TCS are entered in <span className="font-semibold text-foreground">{documentCurrency.currency}</span> (1{' '}
+              {documentCurrency.currency} = {documentCurrency.conversion_rate} {baseCode}).
+            </p>
+          ) : null}
           {step.key === INVOICE_STEP.PRODUCTS ? (
             <ProductsStep
               {...stepProps}
+              // Other Currency: everything in the currency it is entered in (see above).
+              invoice={productsInvoice}
+              figures={entered ? entered.figures : figures}
+              formatMoney={enteredMoney}
               products={products}
               ledgers={ledgers}
-              figures={figures}
               mappings={mappings}
-              gstLedgers={gstLedgers}
+              gstLedgers={entered ? entered.gst : gstLedgers}
               gstCheck={gstCheck}
               buyerProducts={buyerProducts}
               orders={orders}
               partyLabel={parties.ledger === 'buyer' ? 'buyer' : 'supplier'}
               showMapping={chargesGst}
               mappingType={mappingType}
+              // Sales Invoice and its other documents only - not Purchase Invoice.
+              productLookup={parties.company === 'seller'}
               chargeSac={
                 chargeSacRule
                   ? {
@@ -1627,7 +1752,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
             <DocumentFileUpload file={documentFile} onChange={setDocumentFile} disabled={busy} />
           ) : (
             // Its PDF is downloaded beside Save, once saved - the preview itself offers no download.
-            <InvoicePreview model={model} onLayout={keepLayout} disabled={busy} />
+            <InvoicePreview model={shownModel} onLayout={keepLayout} disabled={busy} currencies={previewCurrencies} />
           )}
         </aside>
       </div>

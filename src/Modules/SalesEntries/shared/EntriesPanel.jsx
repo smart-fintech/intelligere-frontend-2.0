@@ -1,4 +1,4 @@
-import { AlertCircle, ChevronLeft, ChevronRight, Info, RefreshCw, Send, Upload } from 'lucide-react'
+import { AlertCircle, ChevronLeft, ChevronRight, Info, RefreshCw, Send } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
@@ -106,7 +106,9 @@ function Counts({ batch, entryCount }) {
   )
 }
 
-export default function EntriesPanel({ batch, tally, isTally, busy, entryCount, meta, noDataMessage, ledgers, actions, notes, mapping, onGetAgain, notice, children }) {
+export default function EntriesPanel({ batch, tally, isTally, busy, entryCount, meta, noDataMessage, ledgers, actions, notes, mapping,
+  //  onGetAgain,
+    notice, children }) {
   const firstLoad = batch.status === 'loading' && batch.rows.length === 0 && batch.total === 0
   const failedEmpty = batch.status === 'failed' && batch.rows.length === 0
   const hasEntries = !firstLoad && !failedEmpty && batch.total > 0
@@ -157,11 +159,11 @@ export default function EntriesPanel({ batch, tally, isTally, busy, entryCount, 
       meta={meta}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          {onGetAgain ? (
+          {/* {onGetAgain ? (
             <Button type="button" variant="outline" size="sm" icon={Upload} disabled={busy} onClick={onGetAgain}>
               Upload or fetch again
             </Button>
-          ) : null}
+          ) : null} */}
           <Button type="button" variant="outline" size="sm" icon={RefreshCw} loading={batch.status === 'loading' && !firstLoad} disabled={busy} onClick={batch.reload}>
             Refresh
           </Button>

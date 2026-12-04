@@ -17,6 +17,9 @@ import '@/Modules/SalesInvoice/Document/invoiceSheet.css'
  *   onDownload   Download PDF was pressed
  *   downloading  a PDF is being made - the button waits
  *   disabled     nothing may start now (a save is running)
+ *   currencies   the currency the sheet is shown in, for a party from another
+ *                country - { options: [{ value, label }], value, onChange } -
+ *                or null (no choice: the company's currency, as always)
  *
  * The sheets are always laid out at their true 794 px and only SCALED to the
  * panel ("Fit", the default) or by - / +, so zooming never re-wraps a line and
@@ -27,7 +30,7 @@ const MIN_ZOOM = 0.3
 const MAX_ZOOM = 1.4
 const STEP = 0.1
 
-export default function InvoicePreview({ model, onLayout, onDownload, downloading = false, disabled = false }) {
+export default function InvoicePreview({ model, onLayout, onDownload, downloading = false, disabled = false, currencies = null }) {
   const frameRef = useRef(null)
   const innerRef = useRef(null)
   const [frameWidth, setFrameWidth] = useState(0)
@@ -79,6 +82,24 @@ export default function InvoicePreview({ model, onLayout, onDownload, downloadin
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
         <p className="text-sm font-semibold text-brand">Preview</p>
         <div className="flex items-center gap-1.5">
+          {currencies ? (
+            // Which currency the sheet - and Download PDF - is in. Only what is shown changes.
+            <div role="group" aria-label="Preview currency" className="mr-1 flex rounded-md border border-border p-0.5">
+              {currencies.options.map((option) => (
+                <Button
+                  key={option.value}
+                  type="button"
+                  size="xs"
+                  variant={option.value === currencies.value ? 'secondary' : 'ghost'}
+                  aria-pressed={option.value === currencies.value}
+                  disabled={disabled}
+                  onClick={() => currencies.onChange(option.value)}
+                >
+                  {option.label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
           <span className="mr-1 text-xs text-muted-foreground">
             {pages.length} page{pages.length > 1 ? 's' : ''}
           </span>
