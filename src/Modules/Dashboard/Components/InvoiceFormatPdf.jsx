@@ -1,6 +1,6 @@
 /**
  * The invoice format of Master Details: one PDF that ships with the app
- * (assets/format/InvoiceFormat.pdf). In the form and the saved view alike it
+ * (Assets/format/InvoiceFormat.pdf). In the form and the saved view alike it
  * is a small ticked row - the format in use - and its eye opens the whole PDF
  * in a modal, in the browser's PDF viewer (PdfFrame, as History's PDFs).
  * Nothing is fetched or chosen; the PDF loads only when the modal opens.
@@ -12,7 +12,7 @@ import { Check, Eye, FileText } from 'lucide-react'
 import { FieldLabel } from '@/Components/Common/FormFields'
 import { Modal } from '@/Components/Common/Modal'
 import { Button } from '@/Components/ui/button'
-import invoiceFormatUrl from '@/assets/format/InvoiceFormat.pdf?url'
+import invoiceFormatUrl from '@/Assets/format/InvoiceFormat.pdf?url'
 import { PdfFrame } from '@/Modules/SalesInvoice/History/HistoryPdfModal'
 
 const NAME = 'Sales Invoice format'
