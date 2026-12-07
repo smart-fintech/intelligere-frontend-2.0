@@ -12,8 +12,6 @@
  *   accounting_entries/multi_party_sales_upload/   (old: credit_debit/B2CWithoutInventoryMP/)
  *     POST   multipart { company_id, file }      -> 201, EMPTY body. Replaces every
  *                                                  entry this user uploaded before, sent or not
- *     PUT    { company_id, Invoice_no: [no] }    marks them sent (is_verified), so
- *                                                  later loads leave them out
  *   accounting_entries/get_multi_party_data/       (old: credit_debit/getB2CWithoutInventoryMP/)
  *     POST   { company_id, start_index }         -> { data: [entry], total_len,
  *                                                     Remaining, not_in_tally_count }
@@ -22,7 +20,6 @@
  *   accounting_entries/sales_without_inventory_upload/   (old: credit_debit/UploadB2CWithoutStockAPI/)
  *     POST   multipart { company_id, file }      -> 201, EMPTY body. Replaces EVERY
  *                                                  single-ledger invoice of the company
- *     PUT    { company_id, Invoice_no: [no] }    marks them sent
  *   accounting_entries/get_without_inventory_data/       (old: credit_debit/getB2CWithoutStockAPI/)
  *     POST   { company_id, start_index }         -> { data: [invoice], total_len, Remaining }
  *            The invoice list is the backend's cache of the last upload, kept for an
@@ -55,7 +52,6 @@ import { SALES_ENTRIES_MODULE } from '@/Constants/salesEntries'
 import { hasActiveModule } from '@/Services/Auth/accessService'
 import { api } from '@/Services/Global/apiService'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
-import { fromApiLedger } from '@/Services/Ledger/ledgerFields'
 
 const SALES_LEDGERS_URL = 'accounting_entries/sales_ledger_list/'
 const MULTI_UPLOAD_URL = 'accounting_entries/multi_party_sales_upload/'
@@ -83,7 +79,6 @@ export const hasSalesEntriesModule = (company) => hasActiveModule(company, SALES
 export const getSalesLedgers = async (companyId) => {
   const reply = await api.post(SALES_LEDGERS_URL, { company_id: companyId })
   return (Array.isArray(reply) ? reply : [])
-    .map(fromApiLedger)
     .map((ledger) => ({ id: ledger?.id ?? null, name: String(ledger?.ledger_name ?? '').trim() }))
     .filter((ledger) => ledger.name)
 }
@@ -99,9 +94,6 @@ const upload = async (url, companyId, file) => {
 /* ---- Multi Ledger ---- */
 
 export const uploadMultiLedgerEntries = (companyId, file) => upload(MULTI_UPLOAD_URL, companyId, file)
-
-export const markMultiLedgerEntriesSent = (companyId, invoiceNumbers) =>
-  api.put(MULTI_UPLOAD_URL, { company_id: companyId, Invoice_no: invoiceNumbers })
 
 export const getMultiLedgerEntries = (companyId, startIndex) =>
   api.post(MULTI_ENTRIES_URL, { company_id: companyId, start_index: startIndex })
@@ -130,9 +122,6 @@ export const buildSendMultiLedgerMessage = (companyName, rows) => ({
 /* ---- Single Ledger ---- */
 
 export const uploadSingleLedgerEntries = (companyId, file) => upload(SINGLE_UPLOAD_URL, companyId, file)
-
-export const markSingleLedgerEntriesSent = (companyId, invoiceNumbers) =>
-  api.put(SINGLE_UPLOAD_URL, { company_id: companyId, Invoice_no: invoiceNumbers })
 
 export const getSingleLedgerEntries = (companyId, startIndex) =>
   api.post(SINGLE_ENTRIES_URL, { company_id: companyId, start_index: startIndex })

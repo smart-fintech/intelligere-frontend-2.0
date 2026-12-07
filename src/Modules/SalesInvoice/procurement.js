@@ -25,6 +25,10 @@
  *   QUOTATION_SUBMITTING  ---> QUOTATION_SUCCESS  \ another vendor's Download
  *                        \--> QUOTATION_ERROR    / sends again from either
  *
+ * From History (an order saved earlier), REQUIREMENT_RECEIVED starts at
+ * PURCHASE_METHOD_SELECTION (or NO_PURCHASE_REQUIRED) with the order and the
+ * requirement already fetched - the steps after it are the same.
+ *
  * Quantity allocation is part of the review (each vendor's products, with
  * their quantities), so it is not a state of its own. Back goes one step
  * back - from the review (sent or not) to the vendors, or to the selection
@@ -92,6 +96,7 @@ export const PROCUREMENT_EVENT = Object.freeze({
   SUBMIT: 'submit',
   SUBMIT_SUCCEEDED: 'submitSucceeded',
   SUBMIT_FAILED: 'submitFailed',
+  REQUIREMENT_RECEIVED: 'requirementReceived',
 })
 const E = PROCUREMENT_EVENT
 
@@ -194,6 +199,16 @@ export function procurementReducer(machine, event) {
             error: { message: event.message || 'The request for quotation could not be sent.', ambiguous: Boolean(event.ambiguous), vendorKey: machine.submission.vendorKey },
           }
         : machine
+    case E.REQUIREMENT_RECEIVED:
+      // A saved order's requirement, already fetched (History - inventory/so_order_requirement/): straight into
+      // its steps, with nothing of another order's kept. No stock - the requirement is the server's own.
+      return {
+        ...initialProcurement,
+        attempt: machine.attempt + 1,
+        state: needsPurchase(event.requirement) ? S.PURCHASE_METHOD_SELECTION : S.NO_PURCHASE_REQUIRED,
+        order: event.order,
+        requirement: event.requirement,
+      }
     default:
       return machine
   }

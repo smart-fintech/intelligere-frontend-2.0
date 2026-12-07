@@ -22,7 +22,6 @@ import { PURCHASE_DOCUMENT_TYPE_INBOUND_CHALLAN } from '@/Constants/purchaseInvo
 import { DOCUMENT_TYPE_CHALLAN } from '@/Constants/salesInvoice'
 import { toPaise } from '@/Modules/Payment/pricing'
 import { fileUrlOf } from '@/Services/Global/apiHelpers'
-import { fromApiLedger } from '@/Services/Ledger/ledgerFields'
 
 /** A document of goods alone - History lists its lines without their rates, amounts and taxes. */
 export const isGoodsOnlyType = (documentType) =>
@@ -54,7 +53,7 @@ export const financialYearOptions = (today = new Date()) => {
 /** Last year, this year and next year, as plain year labels ("2025", "2026", "2027"). */
 export const tallyYearOptions = (today = new Date()) => {
   const year = today.getFullYear()
-  return [year - 1, year, year + 1].map((value) => ({ value: String(value), label: String(value) }))
+  return [year - 3,year - 2,year - 1, year, year + 1].map((value) => ({ value: String(value), label: String(value) }))
 }
 
 const MONTH_NAMES = [
@@ -312,7 +311,7 @@ export const isoDateOf = (value) => {
  */
 export const readHistoryRow = (row) => {
   const master = objectOf(row.invoice_master_details)
-  const buyer = fromApiLedger(objectOf(row.buyer_details))
+  const buyer = objectOf(row.buyer_details)
   const documentDate = text(row.document_date ?? master.document_date)
   return {
     id: row.document_id ?? row.id ?? null,

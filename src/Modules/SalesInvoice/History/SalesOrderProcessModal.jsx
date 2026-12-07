@@ -52,7 +52,8 @@ import { useModuleAction } from '@/Hooks/useModuleAccess'
  *      category }]): those products' stock added first - one at a time in the
  *      Inbound Challan / Purchase Invoice booking form (StockBookingModal):
  *      each its product and SKU, add_qty, started on its warehouse_id, sent
- *      with the order's so_no; not closable - then the same PUT with
+ *      with the order's so_no, its warehouse not to be changed (none added
+ *      or removed); not closable - then the same PUT with
  *      inventory_add true. Empty or missing: none of this. A
  *      failure of that last PUT offers it again (Retry Submit) - the stock is
  *      never added twice
@@ -269,7 +270,7 @@ function ProcessStock({ soNo, entries, onDone, onCancel }) {
   const matched = useMemo(() => (list ? inventoryAddItems(entries, list) : null), [list, entries])
 
   if (matched && matched.items.length > 0 && matched.unmatched.length === 0) {
-    return <StockBookingModal items={matched.items} documentId={soNo} documentNo={soNo} extra={{ so_no: soNo }} onDone={onDone} />
+    return <StockBookingModal items={matched.items} documentId={soNo} documentNo={soNo} extra={{ so_no: soNo }} lockWarehouse onDone={onDone} />
   }
   return (
     <Modal open onOpenChange={() => { }} title={`Add stock - ${soNo}`} size="md" closeOnBackdropClick={false} closeOnEsc={false} showCloseButton={false}>

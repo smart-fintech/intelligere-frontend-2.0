@@ -1,30 +1,25 @@
 /**
- * SEND TO TALLY, then MARK AS SENT - every view's Send, built on useTallySync's
- * send-and-wait as Amount Distribution and Journal Voucher send:
+ * SEND TO TALLY - every view's Send, built on useTallySync's send-and-wait as
+ * Amount Distribution and Journal Voucher send:
  *
- *   const tally = useTallySendAndMark({ moduleName, companyName, buildMessage, markSent, onSettled })
+ *   const tally = useTallySendAndMark({ moduleName, companyName, buildMessage, onSent, onSettled })
  *   tally.send([{ invoiceNo, row }])   false when it could not start
- *   tally.busy                         true from the click until marked (or failed)
+ *   tally.busy                         true from the click until Tally's reply (or a failure)
  *   tally.inFlight                     the invoice numbers going now
- *   tally.unmarked, tally.retryMark()  see below
  *
  *   buildMessage(companyName, rows)    the view's message (Services)
- *   markSent(invoiceNumbers)           the view's PUT ... Invoice_no
+ *   onSent(invoiceNumbers)             optional - after Tally answers status "success"
  *   labels                             optional { done, failed, busy } - the texts shown when
  *                                      Tally's reply has none, and for a second click. Default:
  *                                      sales entries (B2B / CNDN pass their own)
  *
- * The invoices are marked sent ONLY when Tally answers status "success" -
- * Tally created every one of them. On "error" nothing is marked and they
- * stay, to be put right and sent again; Tally's own message says which failed.
- *
- * Tally took them but the mark failed: they are in Tally, yet the backend
- * would still offer them. They are kept in `unmarked`, the view locks them,
- * and retryMark() tries the PUT again - they are never offered for a second
- * send, which would put them in Tally twice.
+ * The WebSocket reply settles the send - no further request is made. On
+ * "success" Tally created every one of them: `onSent` runs with their numbers.
+ * On "error", a lost connection or no reply, nothing more is done and they
+ * stay, to be put right and sent again; useTallySync says what went wrong.
  *
  * One send at a time: a second click while one runs is refused. `onSettled`
- * runs after a send that ended (marked or not), to load the batch again.
+ * runs after a send that ended (either way), to load the batch again.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -40,35 +35,15 @@ const SEND_MESSAGES = Object.freeze({
 
 const NOTHING = Object.freeze([])
 
-export default function useTallySendAndMark({ moduleName, companyName, buildMessage, markSent, onSettled, labels = SEND_MESSAGES }) {
+export default function useTallySendAndMark({ moduleName, companyName, buildMessage, onSent, onSettled, labels = SEND_MESSAGES }) {
   const [inFlight, setInFlight] = useState(NOTHING)
-  const [unmarked, setUnmarked] = useState(NOTHING)
-  const [marking, setMarking] = useState(false)
   // The invoice numbers of the running send - a ref, read by Tally's reply.
   const pendingRef = useRef(null)
-  const latestRef = useRef({ markSent, onSettled })
+  const latestRef = useRef({ onSent, onSettled })
 
   useEffect(() => {
-    latestRef.current = { markSent, onSettled }
+    latestRef.current = { onSent, onSettled }
   })
-
-  const mark = async (invoiceNumbers) => {
-    setMarking(true)
-    try {
-      await latestRef.current.markSent(invoiceNumbers)
-      setUnmarked((previous) => previous.filter((number) => !invoiceNumbers.includes(number)))
-      return true
-    } catch (failure) {
-      setUnmarked((previous) => [...new Set([...previous, ...invoiceNumbers])])
-      toast.error(`Tally took the entries, but they could not be marked as sent: ${failure.message}`, {
-        description: 'Use "Mark as sent" - do not send them again.',
-        duration: 10000,
-      })
-      return false
-    } finally {
-      setMarking(false)
-    }
-  }
 
   const finish = () => {
     pendingRef.current = null
@@ -81,16 +56,16 @@ export default function useTallySendAndMark({ moduleName, companyName, buildMess
     companyName,
     buildMessage,
     messages: labels,
-    onSuccess: async () => {
+    onSuccess: () => {
       const numbers = pendingRef.current ?? []
-      if (numbers.length > 0) await mark(numbers)
+      if (numbers.length > 0) latestRef.current.onSent?.(numbers)
       finish()
     },
     onFailure: finish,
   })
 
   const send = async (items) => {
-    if (pendingRef.current || marking) {
+    if (pendingRef.current) {
       toast.error(labels.busy ?? SEND_MESSAGES.busy)
       return false
     }
@@ -108,13 +83,5 @@ export default function useTallySendAndMark({ moduleName, companyName, buildMess
     return started
   }
 
-  const retryMark = async () => {
-    if (unmarked.length === 0 || marking) return
-    if (await mark(unmarked)) {
-      toast.success('Entries marked as sent.')
-      latestRef.current.onSettled?.()
-    }
-  }
-
-  return { busy: sync.syncing || marking, marking, inFlight, unmarked, send, retryMark }
+  return { busy: sync.syncing, inFlight, send }
 }

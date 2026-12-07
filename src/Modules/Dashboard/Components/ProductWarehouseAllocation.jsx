@@ -33,6 +33,9 @@
  *   quantity      the product's own quantity - see productQuantity
  *   warehouses    useWarehouseOptions()
  *   singleWarehouse   the company's plan allows one warehouse - see above
+ *   warehouseLocked   the lines' warehouses are given and stay as they are:
+ *                no warehouse changed, no line added or removed (a Sales
+ *                Order's process stock - StockBookingModal's lockWarehouse)
  *   disabled      the form is saving
  *   onAdd()                          a new, empty line
  *   onChange(id, property, value)    one box of one line changed
@@ -60,6 +63,7 @@ export default function ProductWarehouseAllocation({
   quantity,
   warehouses,
   singleWarehouse = false,
+  warehouseLocked = false,
   disabled,
   onAdd,
   onChange,
@@ -97,7 +101,7 @@ export default function ProductWarehouseAllocation({
           variant="default"
           size="sm"
           icon={Plus}
-          disabled={disabled || loading || noWarehouses || warehouses.status === 'failed'}
+          disabled={disabled || warehouseLocked || loading || noWarehouses || warehouses.status === 'failed'}
           onClick={onAdd}
         >
           {singleWarehouse ? 'Add Stock Location' : 'Add Warehouse'}
@@ -139,7 +143,7 @@ export default function ProductWarehouseAllocation({
                     value={allocation.warehouse}
                     error={found.warehouse}
                     // One warehouse: already chosen, and not to be changed.
-                    disabled={disabled || loading || singleWarehouse}
+                    disabled={disabled || loading || singleWarehouse || warehouseLocked}
                     searchable={warehouses.options.length >= SEARCHABLE_FROM}
                     searchPlaceholder="Search warehouse..."
                     onValueChange={(value) => onChange(allocation.id, 'warehouse', value)}
@@ -200,7 +204,7 @@ export default function ProductWarehouseAllocation({
                   icon={Trash2}
                   tooltip="Remove"
                   aria-label={`Remove warehouse ${index + 1}`}
-                  disabled={disabled}
+                  disabled={disabled || warehouseLocked}
                   onClick={() => onRemove(allocation.id)}
                   className="mt-4.5 size-10"
                 />

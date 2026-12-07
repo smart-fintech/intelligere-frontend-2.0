@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { AlertCircle, ChevronRight, Download, Eye, FileSpreadsheet, FileText, FileX, Info, Pencil, RefreshCcw, Trash2, Truck, X } from 'lucide-react'
+import { AlertCircle, ChevronRight, Download, Eye, FileQuestion, FileSpreadsheet, FileText, FileX, Info, Pencil, RefreshCcw, Trash2, Truck, X } from 'lucide-react'
 
 import { ConfirmPopover } from '@/Components/Common/ConfirmPopover'
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
@@ -27,6 +27,7 @@ import HistoryPdfModal from '@/Modules/SalesInvoice/History/HistoryPdfModal'
 import HistoryChildDocuments from '@/Modules/SalesInvoice/History/HistoryChildDocuments'
 import HistoryProductRows from '@/Modules/SalesInvoice/History/HistoryProductRows'
 import InventorySalesOrderHistory from '@/Modules/SalesInvoice/History/InventorySalesOrderHistory'
+import SalesOrderQuotationModal from '@/Modules/SalesInvoice/History/SalesOrderQuotationModal'
 import TallyFetchModal from '@/Modules/SalesInvoice/History/TallyFetchModal'
 import {
   EMPTY_HISTORY_FILTERS,
@@ -41,7 +42,9 @@ import {
   historyTotal,
   isGoodsOnlyType,
 } from '@/Modules/SalesInvoice/History/historyHelpers'
-import { toDecimalInput } from '@/Modules/SalesInvoice/salesInvoiceForm'
+import { readRequirement } from '@/Modules/SalesInvoice/procurement'
+import { sellerFromCompany, toDecimalInput } from '@/Modules/SalesInvoice/salesInvoiceForm'
+import useProcurement from '@/Modules/SalesInvoice/useProcurement'
 import useDocumentHistory from '@/Modules/SalesInvoice/History/useDocumentHistory'
 import useGstDocumentActions, { GST_DOCUMENT_TYPES } from '@/Modules/SalesInvoice/History/useGstDocumentActions'
 import useHistoryDocumentPdf from '@/Modules/SalesInvoice/History/useHistoryDocumentPdf'
@@ -54,6 +57,7 @@ import {
   regenerateVoucher,
 } from '@/Services/Invoice/documentHistoryService'
 import { getDocumentTypeAccess } from '@/Services/Invoice/salesInvoiceService'
+import { getSalesOrderRequirement } from '@/Services/Procurement/procurementService'
 import { readEinvoiceDetails } from '@/Services/Invoice/gstPortalService'
 import { downloadFileFromUrl } from '@/Utils/fileDownload'
 import { formatIndianCurrency } from '@/Utils/currency'
@@ -473,6 +477,31 @@ const HISTORY_COLUMNS = [
     cellClass: 'truncate font-medium tabular-nums',
   },
   {
+    key: 'quotation',
+    width: 190,
+    align: 'center',
+    // Sales Order (its radio), with Inventory Management: a row whose own document says request_quotation: false.
+    when: (ctx) => ctx.quotation !== null,
+    head: () => 'Request for Quotation',
+    cell: (row, ctx) =>
+      !row.deleted && row.source?.request_quotation === false ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          icon={FileQuestion}
+          loading={ctx.quotation.fetching === ctx.rowKey}
+          disabled={ctx.quotation.fetching !== null}
+          aria-label={`Request for quotation of ${row.documentNo || 'this Sales Order'}`}
+          onClick={() => ctx.quotation.request(row, ctx.rowKey)}
+        >
+          {ctx.quotation.fetching === ctx.rowKey ? 'Loading...' : 'Request for Quotation'}
+        </Button>
+      ) : (
+        '--'
+      ),
+  },
+  {
     key: 'actions',
     // Room for the most a row shows - the arrow, both cancels, Regenerate, PDF, Edit, Delete: 7 x 32 px, the gaps, the padding.
     width: 272,
@@ -506,6 +535,52 @@ export default function DocumentHistory({
   const inventoryOrders = offersInventoryOrders && salesOrderView === 'inventory'
 
   const history = useDocumentHistory({ companyId: company.company_id, documentType, financialYear, refresh })
+
+  /*
+   * Request for Quotation - the Sales Order table (its radio), with Inventory
+   * Management; a row only when its own document says request_quotation: false.
+   * Pressed, the order's saved requirement is asked for
+   * (inventory/so_order_requirement/ - nothing on load), then the request's
+   * own steps open with it (SalesOrderQuotationModal - the same workflow as
+   * Inventory Details', inventory/request_quotation/ on each vendor's
+   * Download). One order at a time.
+   */
+  const offersQuotation = documentType === SALES_ORDER && inventoryAccess.full && !inventoryOrders
+  const procurement = useProcurement({ companyId: company.company_id })
+  // The row whose requirement is being fetched (its key), and { key, documentNo } of the one whose request is open.
+  const [fetchingQuotation, setFetchingQuotation] = useState(null)
+  const [quotationOrder, setQuotationOrder] = useState(null)
+  const requestQuotation = async (row, rowKey) => {
+    if (fetchingQuotation !== null) return
+    setFetchingQuotation(rowKey)
+    try {
+      const reply = await getSalesOrderRequirement({ companyName: company.comp_name, documentNo: row.documentNo })
+      const own = sellerFromCompany(company)
+      // What the request and its Word file name: the order (number, date - DD/MM/YYYY as the history sends it) and the company asking.
+      procurement.requirementReceived(
+        {
+          documentId: row.id,
+          documentNo: row.documentNo,
+          documentDate: row.documentDate,
+          companyName: company.comp_name,
+          buyer: { name: own.name, address: own.address, gstin: own.gstin, phone: own.phone, email: own.email },
+          lines: [],
+          productsByKey: {},
+          booked: null,
+        },
+        readRequirement(reply),
+      )
+      setQuotationOrder({ key: rowKey, documentNo: row.documentNo })
+    } catch (failure) {
+      toast.error(failure.message || 'The requirements could not be loaded.')
+    } finally {
+      setFetchingQuotation(null)
+    }
+  }
+  const closeQuotation = () => {
+    setQuotationOrder(null)
+    procurement.reset()
+  }
 
   /* ---- E-Invoice / E-Way Bill - Sales Invoice, Credit Note, Debit Note ---- */
   const gstApplies = GST_DOCUMENT_TYPES.includes(documentTypeOfRecord(documentType))
@@ -662,6 +737,7 @@ export default function DocumentHistory({
       toggleProducts,
     },
     selection: null,
+    quotation: offersQuotation ? { fetching: fetchingQuotation, request: requestQuotation } : null,
   }
   if (gstApplies && gst.mode) {
     const pageEligible = view.rows.filter((row) => gst.eligible(row))
@@ -897,6 +973,9 @@ export default function DocumentHistory({
       </Card>
 
       <HistoryPdfModal row={pdfView?.row ?? null} ewayBill={Boolean(pdfView?.ewayBill)} onClose={() => setPdfView(null)} />
+      {quotationOrder ? (
+        <SalesOrderQuotationModal key={quotationOrder.key} open documentNo={quotationOrder.documentNo} procurement={procurement} onClose={closeQuotation} />
+      ) : null}
       {/* Out of view: where an E-Invoice / cancelled invoice PDF is measured before it is drawn. */}
       {historyPdfs.host}
 

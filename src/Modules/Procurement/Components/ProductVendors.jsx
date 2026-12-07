@@ -33,7 +33,7 @@ function VendorCurrencyTag({ saved }) {
  *
  * A Bid that has started also shows each vendor's latest bid, its delivery days
  * and its position, lowest bid first; a vendor row opens out into its bid
- * history, its changes of delivery days and its notes (vendor_bid). A Pre Bid
+ * history - each bid with its delivery days and note (VendorHistory). A Pre Bid
  * has no bids - its vendors are listed as invited.
  *
  * Every vendor's arrow opens its documents and certifications under its row
@@ -50,94 +50,106 @@ const asList = (value) => (Array.isArray(value) ? value : [])
 /** An opened row's content: no wider than the table's visible box (100cqw), pinned to its left edge. */
 const OPENED_ROW = 'sticky left-0 max-w-[100cqw]'
 
-/** Bid History cells: tighter on a phone, so the three columns fit its width. */
+/** Bid History cells: tighter on a phone, so the four columns fit its width. */
 const HISTORY_CELL = 'px-2 sm:px-3'
 
+/** The three short columns: only as wide as their content, so the Note takes the rest. */
+const SHORT_COLUMN = 'w-px'
+
+/** Their headings: on one line from `sm` up; on a phone they may wrap. */
+const SHORT_HEAD = 'h-8 whitespace-normal py-1.5 leading-tight sm:whitespace-nowrap'
+
+/** The note's text: shown whole, wrapping anywhere (`anywhere`, not `break-word`, so a long unbroken word cannot widen the table). */
+const NOTE_TEXT = 'whitespace-pre-line [overflow-wrap:anywhere]'
+
 /**
- * A vendor's bid history, delivery day changes and notes. `currency` is its
- * { code, rate } on this auction (bidCurrencyOf) - each bid then shows its own
- * figure too, `lead` saying which comes first ('base' company side, 'own' in
- * the vendor portal); `baseCode` the company's currency where it is known.
+ * bid_time as the backend writes it ("07-Dec-2026 04:04 PM"); bids saved
+ * before that carry an ISO time ("2026-11-18T16:39:00"), shown as before.
+ */
+const bidTimeText = (value) => {
+  const text = String(value ?? '').trim()
+  return /^\d{4}-\d{2}-\d{2}T/.test(text) ? showSentAt(text) : text
+}
+
+/** bidTimeText as "07-Dec-2026" and "04:04 PM", each unbroken - a narrow column breaks between them only. */
+function BidTime({ value }) {
+  const text = bidTimeText(value)
+  const cut = text.indexOf(' ')
+  if (cut < 0) return <span className="whitespace-nowrap">{orDash(text)}</span>
+  return (
+    <>
+      <span className="whitespace-nowrap">{text.slice(0, cut)}</span> <span className="whitespace-nowrap">{text.slice(cut + 1)}</span>
+    </>
+  )
+}
+
+/**
+ * A vendor's bid history: one row per bid_history entry, in the order they
+ * were saved - Date & Time, Bid Amount, Delivery Days and Note, each read
+ * straight from the entry (the backend saves the note with its bid). The Note
+ * column takes the width left over and wraps in full, its row growing to fit.
+ * On a phone (below `sm`) four columns do not fit: the note goes on a line of
+ * its own under its bid, the full width of the table.
  *
- * The bids are a table - Date & Time, Bid Amount, Bid Days - in the order they
- * were saved. A bid_history entry carries no note (the note is the vendor's
- * own field - plain text, or a list from before - not tied to a bid, and can
- * come without one), so it is listed under the table.
+ * `currency` is the vendor's { code, rate } on this auction (bidCurrencyOf) -
+ * each bid then shows its own figure too, `lead` saying which comes first
+ * ('base' company side, 'own' in the vendor portal); `baseCode` the company's
+ * currency where it is known.
  */
 export function VendorHistory({ vendor, showAmounts, currency = null, baseCode = '', lead = 'base' }) {
   const bids = asList(vendor.bid_history)
-  const deliveries = asList(vendor.delivery_days_history)
-  // A note is sent as plain text now; vendors who added notes earlier still have a list.
-  const notes = (Array.isArray(vendor.notes) ? vendor.notes : [vendor.notes]).filter((note) => String(note ?? '').trim())
 
   return (
-    <div className="grid grid-cols-1 gap-4 bg-muted/30 p-3 text-xs md:grid-cols-3">
-      <div className="min-w-0 space-y-4 md:col-span-2">
-        <div>
-          <p className="mb-1 font-semibold text-brand">Bid History</p>
-          {bids.length === 0 ? (
-            <p className="rounded-md border border-dashed border-border bg-card px-3 py-2 text-muted-foreground">No bid yet.</p>
-          ) : (
-            <Table containerClassName="rounded-md border border-border bg-card" className="text-xs" aria-label="Bid History">
-              <TableHeader className="bg-muted">
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className={cn(HISTORY_CELL, 'h-8')}>Date &amp; Time</TableHead>
-                  <TableHead className={cn(HISTORY_CELL, 'h-8 text-right')}>Bid Amount</TableHead>
-                  <TableHead className={cn(HISTORY_CELL, 'h-8 text-right')}>Bid Days</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {bids.map((bid, index) => (
-                  <TableRow key={index}>
-                    <TableCell className={cn(HISTORY_CELL, 'py-2 text-muted-foreground tabular-nums sm:whitespace-nowrap')}>
-                      {orDash(showSentAt(bid?.bid_time))}
+    <div className="min-w-0 bg-muted/30 p-3 text-xs">
+      <p className="mb-1 font-semibold text-brand">Bid History</p>
+      {bids.length === 0 ? (
+        <p className="rounded-md border border-dashed border-border bg-card px-3 py-2 text-muted-foreground">No bid yet.</p>
+      ) : (
+        <Table containerClassName="rounded-md border border-border bg-card" className="text-xs" aria-label="Bid History">
+          <TableHeader className="bg-muted">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className={cn(HISTORY_CELL, SHORT_COLUMN, SHORT_HEAD)}>Date &amp; Time</TableHead>
+              <TableHead className={cn(HISTORY_CELL, SHORT_COLUMN, SHORT_HEAD, 'text-right')}>Bid Amount</TableHead>
+              <TableHead className={cn(HISTORY_CELL, SHORT_COLUMN, SHORT_HEAD, 'text-right')}>Delivery Days</TableHead>
+              <TableHead className={cn(HISTORY_CELL, 'hidden h-8 sm:table-cell')}>Note</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {bids.map((bid, index) => {
+              const note = String(bid?.notes ?? '').trim()
+              return (
+                <Fragment key={index}>
+                  <TableRow className="max-sm:border-b-0">
+                    {/* Date and time each kept whole: two lines on a phone, one from `sm` up. */}
+                    <TableCell className={cn(HISTORY_CELL, SHORT_COLUMN, 'py-2 align-top text-muted-foreground tabular-nums sm:whitespace-nowrap')}>
+                      <BidTime value={bid?.bid_time} />
                     </TableCell>
-                    <TableCell className={cn(HISTORY_CELL, 'py-2 text-right tabular-nums')}>
+                    <TableCell className={cn(HISTORY_CELL, SHORT_COLUMN, 'py-2 align-top text-right tabular-nums whitespace-nowrap')}>
                       {showAmounts ? (
                         <BidAmount value={bid?.bid_amount} currency={currency} baseCode={baseCode} lead={lead} />
                       ) : (
                         'Hidden'
                       )}
                     </TableCell>
-                    <TableCell className={cn(HISTORY_CELL, 'py-2 text-right tabular-nums')}>{orDash(bid?.delivery_days)}</TableCell>
+                    <TableCell className={cn(HISTORY_CELL, SHORT_COLUMN, 'py-2 align-top text-right tabular-nums')}>{orDash(bid?.delivery_days)}</TableCell>
+                    {/* Not the cell's `wrap` (break-word); in a span, so no hover title repeats the note. */}
+                    <TableCell className={cn(HISTORY_CELL, NOTE_TEXT, 'hidden min-w-48 py-2 align-top sm:table-cell', !note && 'text-muted-foreground')}>
+                      <span>{orDash(note)}</span>
+                    </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
-        <div>
-          <p className="mb-1 font-semibold text-brand">Notes</p>
-          {notes.length === 0 ? (
-            <p className="text-muted-foreground">No notes.</p>
-          ) : (
-            <ul className="list-disc space-y-1 pl-4">
-              {notes.map((note, index) => (
-                <li key={index} className="break-words whitespace-pre-line [overflow-wrap:anywhere]">
-                  {note}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-      <div className="min-w-0">
-        <p className="mb-1 font-semibold text-brand">Delivery Days Changes</p>
-        {deliveries.length === 0 ? (
-          <p className="text-muted-foreground">No change.</p>
-        ) : (
-          <ol className="space-y-1">
-            {deliveries.map((change, index) => (
-              <li key={index} className="flex flex-wrap justify-between gap-2 border-b border-border/60 pb-1">
-                <span>
-                  {orDash(change?.old_delivery_days)} &rarr; {orDash(change?.delivery_days)}
-                </span>
-                <span className="text-muted-foreground">{orDash(change?.updated_time)}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+                  {/* A phone: the note under its bid. */}
+                  <TableRow className="hover:bg-transparent sm:hidden">
+                    <TableCell colSpan={3} className={cn(HISTORY_CELL, NOTE_TEXT, 'pt-0 pb-2', !note && 'text-muted-foreground')}>
+                      <span className="font-medium text-muted-foreground">Note: </span>
+                      {orDash(note)}
+                    </TableCell>
+                  </TableRow>
+                </Fragment>
+              )
+            })}
+          </TableBody>
+        </Table>
+      )}
     </div>
   )
 }

@@ -32,10 +32,9 @@
 import { renamerOf } from '@/Modules/SalesEntries/shared/keywordMapping'
 import { readTaxLines, renameTaxJson, sumByName, text, toNumber } from '@/Modules/SalesEntries/shared/ledgerLists'
 import { rowKey } from '@/Modules/SalesEntries/shared/entryBatch'
-import { toApiLedgerKey } from '@/Services/Ledger/ledgerFields'
 
-/** The party address's key in the backend's entry rows (see ledgerFields). */
-const ADDRESS_KEY = toApiLedgerKey('ledger_address')
+/** The party address's key in the backend's entry rows. */
+const ADDRESS_KEY = 'ledger_address'
 
 const NOT_IN_TALLY = 'not in tally'
 const TAXES = Object.freeze(['CGST', 'SGST', 'IGST', 'UGST'])

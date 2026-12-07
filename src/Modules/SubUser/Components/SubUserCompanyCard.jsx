@@ -5,8 +5,8 @@
  * Everything offered here belongs to the chosen company and to no other:
  *
  *   roles            its roles                    useCompanyRoles - only for
- *                    a company with "Multi Department" and "Purchase
- *                    Inventory" in its `features` (canAssignRole); any other
+ *                    a company with "Multi Department" in its
+ *                    `features` (canAssignRole); any other
  *                    has no Role Name field and its roles are not read
  *   warehouses       its warehouses               useWarehouseOptions
  *   Active Modules   its `active_modules`         the company record itself -
@@ -159,8 +159,8 @@ export default function SubUserCompanyCard({
 
   const professional = isAccountingProfessionalType(userType)
 
-  // Roles are this company's to give only with Multi Department and Purchase
-  // Inventory in its `features` (showsRoleField) - never for an Accounting
+  // Roles are this company's to give only with Multi Department in its
+  // `features` (showsRoleField) - never for an Accounting
   // Professional. Without them there is no field and no message, and nothing
   // is asked of the backend. Each block asks of its own company.
   const withRole = canAssignRole(company, userType)

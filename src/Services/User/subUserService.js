@@ -63,8 +63,8 @@
  *                             (premium_modules goes up as [])
  *   MSME                      the company's own active and premium modules, as
  *                             before; one more permission, "Send to Tally"; a
- *                             role only where the company also has Purchase
- *                             Inventory (canAssignRole)
+ *                             role only where the company has Multi
+ *                             Department (canAssignRole)
  *   anyone else               as before
  *
  * A SUB USER creating sub users has no user type. Theirs is a rule of its own,
@@ -73,8 +73,7 @@
  *   modules          the company's own active and premium modules
  *   Send to Tally    offered only where they hold it themselves. Where they do
  *                    not, another sub user's saved value is left as it is
- *   role             where the company has Multi Department AND Purchase
- *                    Inventory
+ *   role             where the company has Multi Department
  *
  * Every helper that depends on it takes the user type as `userType` - which
  * is SUB_USER_ROLE when the parent is a sub user.
@@ -257,15 +256,6 @@ const COMPANY_FEATURE_MULTI_USER = 'Multi User'
 const hasFeature = (company, feature) =>
   Array.isArray(company?.features) && company.features.includes(feature)
 
-/*
- * The entry in a company's `active_modules` that is its Purchase Inventory -
- * matched as listsModule does (case, spaces and punctuation aside).
- */
-const COMPANY_FEATURE_PURCHASE_INVENTORY = 'Purchase Inventory'
-
-/** Whether a company's `features` (tally/user-companies-list/) lists Purchase Inventory. */
-export const hasPurchaseInventory = (company) => hasFeature(company, COMPANY_FEATURE_PURCHASE_INVENTORY)
-
 /**
  * Whether the company has roles at all: only a company with "Multi
  * Department" has departments, and so roles. Without it the form shows no
@@ -274,14 +264,15 @@ export const hasPurchaseInventory = (company) => hasFeature(company, COMPANY_FEA
 export const hasRoles = (company) => hasFeature(company, COMPANY_FEATURE_MULTI_DEPARTMENT)
 
 /**
- * Whether roles exist for this company at all - the Role Name field in the
- * sub user form, and the Role view (Create Role, Edit, Delete): never for an
- * Accounting Professional; otherwise only where the company has roles
- * (hasRoles) AND Purchase Inventory in its `features`. Without either there
- * is nothing about roles on screen - no field, no message - and none is sent.
+ * Whether roles exist for this company at all - the User/Role switch, the
+ * Role view (Create Role, Edit, Delete) and the Role Name field in the sub
+ * user form: never for an Accounting Professional; otherwise exactly where
+ * the company's `features` list "Multi Department" (hasRoles). Without it
+ * there is nothing about roles on screen - no field, no message - and none is
+ * sent. Purchase Inventory plays no part. `userType` is the logged-in user's
+ * own type (SUB_USER_ROLE for a sub user); the company is checked separately.
  */
-export const showsRoleField = (company, userType) =>
-  !isAccountingProfessionalType(userType) && hasRoles(company) && hasPurchaseInventory(company)
+export const showsRoleField = (company, userType) => !isAccountingProfessionalType(userType) && hasRoles(company)
 
 /**
  * Whether a sub user can be given a ROLE in this company - exactly where Role

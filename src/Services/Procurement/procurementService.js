@@ -10,6 +10,9 @@
  *              "GST Rate", "HSN Code", "Per Unit",
  *              "Semi-Finished": { "<key>": { ..., "Raw Material": {...} } },
  *              "Raw Material": { "<key>": {...} } } }
+ *   POST inventory/so_order_requirement/  { company_name, document_no }
+ *        -> the saved Sales Order's requirement, in the same shape as order_requirement/'s answer
+ *           ({} when none) - what History's Request for Quotation starts from
  *   POST inventory/request_quotation/   { company_name, document_no, buyer_company_id,
  *        vendors: [{ vendor_id_seller, products: [{ product_id, quantity, warehouse_id }] }] }
  *        -> { msg: "successfully saved" }
@@ -39,6 +42,7 @@ import { invalidateQueries } from '@/Library/queryCache'
 import { api } from '@/Services/Global/apiService'
 
 const ORDER_REQUIREMENT_URL = 'inventory/order_requirement/'
+const SO_ORDER_REQUIREMENT_URL = 'inventory/so_order_requirement/'
 const REQUEST_QUOTATION_URL = 'inventory/request_quotation/'
 const QUOTATION_REQUESTS_URL = 'inventory/AllRequestSO/'
 const UPLOAD_QUOTATION_URL = 'inventory/updated_quotation/'
@@ -51,6 +55,12 @@ const refused = (fallback) => (reply) => {
 
 /** What each of the order's products needs - its BOM, level by level, with the quantities to buy. */
 export const getOrderRequirement = (body) => api.post(ORDER_REQUIREMENT_URL, body).then(refused('The requirements could not be calculated.'))
+
+/** A saved Sales Order's requirement, as the server keeps it - asked when History's Request for Quotation is pressed. */
+export const getSalesOrderRequirement = ({ companyName, documentNo }) =>
+  api
+    .post(SO_ORDER_REQUIREMENT_URL, { company_name: String(companyName ?? '').trim(), document_no: String(documentNo ?? '').trim() })
+    .then(refused('The requirements could not be loaded.'))
 
 /** Sends a request for quotation - the vendors it names, each with its products. */
 export const requestQuotation = (body) => api.post(REQUEST_QUOTATION_URL, body).then(refused('The request for quotation could not be sent.'))

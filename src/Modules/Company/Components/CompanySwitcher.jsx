@@ -144,7 +144,8 @@ export default function CompanySwitcher() {
           size="sm"
           title="Active company"
           aria-label="Active company"
-          className="w-32 border-brand/30 text-brand sm:w-48"
+          // className="w-32 border-brand/30 text-brand sm:w-48"
+          className="border-brand/30 text-brand"
         >
           {busy ? (
             <span className="flex items-center gap-2 text-muted-foreground">

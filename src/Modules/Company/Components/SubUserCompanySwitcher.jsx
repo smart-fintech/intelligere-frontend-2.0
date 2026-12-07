@@ -56,7 +56,8 @@ export default function SubUserCompanySwitcher() {
         size="sm"
         title={activeCompany ? nameOf(activeCompany) : 'Active company'}
         aria-label="Active company"
-        className="w-32 border-brand/30 text-brand sm:w-48"
+        // className="w-32 border-brand/30 text-brand sm:w-48"
+        className="border-brand/30 text-brand"
       >
         {loading ? (
           <span className="flex items-center gap-2 text-muted-foreground">

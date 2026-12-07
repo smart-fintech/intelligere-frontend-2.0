@@ -11,8 +11,6 @@
  *                                                       batch_size, Remaining }
  *          A batch is the first 100 rows not yet sent (never splitting an invoice). It
  *          moves on only as rows are marked sent - asked again, it answers the same rows.
- *   PUT    [{ company_id, source, gst_number, Vouchernumber, taxable_value,
- *             purchaseLedgerName }]                 marks those rows sent (is_verified)
  *
  * CNDN
  *   POST   multipart { source, company_id, file }  -> 201 { matchedList, unMatchedList,
@@ -20,8 +18,6 @@
  *          of the sheet. Only matched notes are saved; the last row of matchedList is
  *          always { duplicate_data }. There is NO batch: a POST without a file is an
  *          upload that fails - after the backend has already removed this user's notes.
- *   PUT    [the note as uploaded + purchaseLedgerName, source, company_id]  marks them sent.
- *          A row that finds no saved note updates the row before it, so only saved notes go.
  *
  *   accounting_entries/new_b2b_cdnr_matched/
  *     POST { source: "cndn", company_id, gstno, note_no, note_date, note_value, gst_rate }
@@ -115,13 +111,6 @@ export const uploadB2BCndnFile = async (source, companyId, file) => {
 /** B2B only - see the note above on why CNDN must never be asked this. */
 export const getB2BBatch = async (companyId) =>
   readListReply(await api.post(DATA_URL, { source: B2B_CNDN_SOURCE.B2B, company_id: companyId }))
-
-/**
- * `rows` are full PUT rows (toB2BSentRow / toCndnSentRow); ?source= routes the PUT
- * whatever the rows hold. CNDN answers 202 with no body - or, its trial over, a
- * 200 of JSON text, which is a failure.
- */
-export const markB2BCndnSent = async (source, rows) => refuseTextReply(await api.put(`${DATA_URL}?source=${source}`, rows))
 
 /** 201 saved, 226 already saved - both with no body; the trial over is a 200 of JSON text. */
 export const saveCndnAsMatched = async (companyId, note) =>

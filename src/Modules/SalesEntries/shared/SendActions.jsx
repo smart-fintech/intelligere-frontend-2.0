@@ -56,7 +56,7 @@ export default function SendActions({ isTally, count, tally, guard, busy, onMapp
             <span className="text-xs text-muted-foreground">{plural(count, 'entry', 'entries')} selected</span>
           ) : null}
           <Button type="button" size="sm" icon={Send} loading={tally.busy} title={noTally ?? createAction.title} disabled={count === 0 || busy || Boolean(blocked) || !createAction.allowed || !tallyWrite.toTally} onClick={send}>
-            {tally.marking ? 'Marking as sent...' : tally.busy ? 'Sending...' : `Send ${count || ''} to Tally`}
+            {tally.busy ? 'Sending...' : `Send ${count || ''} to Tally`}
           </Button>
         </>
       ) : null}

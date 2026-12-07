@@ -7,8 +7,7 @@
  * An Accounting Professional gives no roles (see showsRoleField in
  * subUserService), so they get no switch and no Role view: the page is the
  * sub user list alone. Nor does anyone for an active company without roles
- * (showsRoleField - Multi Department and Purchase Inventory in its
- * `features`): Create Role and the role list are not shown, and no message
+ * (showsRoleField - Multi Department in its `features`): Create Role and the role list are not shown, and no message
  * says why. A sub user has no user type of their own (SUB_USER_ROLE).
  */
 
@@ -34,7 +33,6 @@ export default function CreateSubUser() {
   const subUser = useSelector(selectIsSubUser)
   const { activeCompany } = useActiveCompany()
   const withoutRoles = !showsRoleField(activeCompany, subUser ? SUB_USER_ROLE : userType)
-
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center">

@@ -8,14 +8,10 @@
  *                         selling_rate, category, product_ids }] }
  *   PUT  invoice/app-ledger-product/   { company_name, ledger: [ledger_obj_id...], product: [product_id...] }
  *        -> { msg: "Send To Tally Successfully" }
- *
- * The ledger rows' field names are the app's (fromApiLedger - see
- * Services/Ledger/ledgerFields); everything else is read as sent.
  */
 
 import { api } from '@/Services/Global/apiService'
 import { text } from '@/Services/Global/apiHelpers'
-import { fromApiLedger } from '@/Services/Ledger/ledgerFields'
 
 const APP_LEDGER_PRODUCT_URL = 'invoice/app-ledger-product/'
 
@@ -37,7 +33,6 @@ export const readAppLedgerProducts = (reply) => {
   const rows = (list) => (Array.isArray(list) ? list.filter((row) => row && typeof row === 'object') : [])
   return {
     ledgers: rows(data.ledger)
-      .map(fromApiLedger)
       .filter((row) => hasId(row.ledger_obj_id))
       .map((row) => ({ id: row.ledger_obj_id, name: text(row.ledger_name), group: text(row.ledger_group_name), platform: text(row.platform) })),
     products: rows(data.product)

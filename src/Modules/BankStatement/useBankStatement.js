@@ -367,12 +367,17 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
     setSendingIds([])
   }
 
-  const verifyRows = (list) =>
-    verifyStatementRows({ companyId, entryId, rows: list.map((entry) => toVerifyRow(entry, remainingLedger)) })
+  // `withRefs`: each row also carries its Agst Ref (the same lines the Tally message sends).
+  const verifyRows = (list, withRefs = false) =>
+    verifyStatementRows({
+      companyId,
+      entryId,
+      rows: list.map((entry) => toVerifyRow(entry, remainingLedger, withRefs ? refs[entry.sr_no] : undefined)),
+    })
 
-  // Intelligere: PUT bankstmnt-entry/, and the rows leave the page.
+  // Intelligere: PUT bankstmnt-entry/ with each entry's Agst Ref, and the rows leave the page.
   const verify = async (list) => {
-    if (isIntelligere) await verifyRows(list)
+    if (isIntelligere) await verifyRows(list, true)
     removeEntries(list.map((entry) => entry.sr_no))
   }
 

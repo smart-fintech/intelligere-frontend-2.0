@@ -35,8 +35,10 @@
  * CATEGORY IS A MANUFACTURER'S. A company whose Master Details say so
  * (useIsManufacturer) has a Category column after Unit - each product's own
  * top-level "Category" (Raw Material, Semi-Finished, Finished), "--" when it
- * has none. Any other company has no such column. (A SKU field that happens
- * to be called Category is something else, and is never shown here.)
+ * has none, and a Category filter first on the filter row (Finished, Semi
+ * Finished, Raw Material - "All Category" or Clear shows every product
+ * again). Any other company has neither. (A SKU field that happens to be
+ * called Category is something else, and is never shown here.)
  *
  * Everything else is the same for every user: the reply has the same
  * shape, a simple product just has less in it. What a page adds is passed
@@ -47,6 +49,8 @@
  * FILTERS
  * ------------------------------------------------------------------
  *   the search box        the product's name
+ *   Category              a Manufacturer's only - the product's own
+ *                         "Category" (see CATEGORY IS A MANUFACTURER'S)
  *   SKU Code              a SKU's code; hovering a choice shows that SKU's
  *                         sku_details (SkuDetailsTooltip)
  *   Warehouse             warehouses some SKU has stock in - as many as
@@ -128,7 +132,14 @@ import { useWindowedRows } from '@/Hooks/useWindowedRows'
 import { cn } from '@/Library/utils'
 import { hasSingleWarehouseLimit } from '@/Services/Inventory/inventoryService'
 import { orDash } from '@/Utils/display'
-import { filterProducts, narrowToWarehouses, PRODUCT_FILTER, productFilterOptions, readProducts } from '../productList'
+import {
+  filterProducts,
+  narrowToWarehouses,
+  PRODUCT_CATEGORY_OPTIONS,
+  PRODUCT_FILTER,
+  productFilterOptions,
+  readProducts,
+} from '../productList'
 import ProductDetailsModal from './ProductDetailsModal'
 import ProductVariantRows from './ProductVariantRows'
 
@@ -452,12 +463,15 @@ export default function ProductTable({
   const products = useMemo(() => readProducts(rows, warehouseNames), [rows, warehouseNames])
   const offered = useMemo(() => {
     const all = productFilterOptions(products)
-    if (!singleWarehouse && showSku) return all
+    // A Manufacturer's Category filter, first on the row - see CATEGORY at the top.
+    const category = withCategory
+      ? { fields: { [PRODUCT_FILTER.CATEGORY]: 'Category' }, options: { [PRODUCT_FILTER.CATEGORY]: PRODUCT_CATEGORY_OPTIONS } }
+      : { fields: {}, options: {} }
 
     const hidden = [...(singleWarehouse ? [PRODUCT_FILTER.WAREHOUSE] : []), ...(showSku ? [] : [PRODUCT_FILTER.SKU_CODE])]
     const fields = Object.fromEntries(Object.entries(all.fields).filter(([field]) => !hidden.includes(field)))
-    return { ...all, fields }
-  }, [products, singleWarehouse, showSku])
+    return { ...all, fields: { ...category.fields, ...fields }, options: { ...category.options, ...all.options } }
+  }, [products, singleWarehouse, showSku, withCategory])
 
   /* ---------------- Filters ----------------
      Kept as { field: value }. A value the products no longer offer - the

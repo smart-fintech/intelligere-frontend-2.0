@@ -12,7 +12,7 @@
  * Why not the API update: for a Tally user, PUT tally/create-ledger/ makes the
  * backend send Tally its own alter, with the country under a name the EXE
  * does not read, so Tally was given India. This message carries the country
- * under the name the EXE reads (buildTallyLedgerMessage - ledgerFields).
+ * under the name the EXE reads (buildTallyLedgerMessage).
  *
  * Resolves false when it did not go through: Tally's error is shown here; a
  * send that failed, a lost connection or no answer in time has already been

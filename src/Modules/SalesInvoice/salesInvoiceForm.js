@@ -666,7 +666,7 @@ export const emptyAddress = () => ({ ...EMPTY_PARTY_ADDRESS })
 
 /**
  * The Buyer Details a ledger fills in, from the ledger row as
- * tally/create-ledger/ lists it (with the app's field names - ledgerFields).
+ * tally/create-ledger/ lists it.
  *
  * EVERY buyer field is replaced, a missing value with '' - so nothing of the
  * previous buyer is left behind. The user may edit any of it afterwards.

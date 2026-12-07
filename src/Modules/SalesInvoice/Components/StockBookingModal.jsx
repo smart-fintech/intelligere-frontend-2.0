@@ -34,9 +34,13 @@ import { hasSingleWarehouseLimit, isSkuManagementEnabled } from '@/Services/Inve
  *   extra         what each product POST carries besides the product -
  *                 { document_id: documentId } unless given (a Sales Order's
  *                 process stock: { so_no } - SalesOrderProcessModal)
+ *   lockWarehouse  each line's named warehouse cannot be changed, and no
+ *                 warehouse added or removed (a Sales Order's process stock) -
+ *                 only when the company has that warehouse; otherwise it is
+ *                 still the user's to choose, so the line can be booked
  *   onDone()      every line booked
  */
-export default function StockBookingModal({ items, documentId, documentNo, extra = null, onDone }) {
+export default function StockBookingModal({ items, documentId, documentNo, extra = null, lockWarehouse = false, onDone }) {
   const { activeCompany, activeCompanyName: companyName } = useActiveCompany()
   const customFields = useCustomFields()
   const masterDetails = useMasterDetails()
@@ -97,6 +101,7 @@ export default function StockBookingModal({ items, documentId, documentNo, extra
         quantity: item.quantity,
         rate: item.rate,
         warehouseId,
+        lockWarehouse: lockWarehouse && warehouseId !== '',
         category: item.category ?? '',
         extra: extra ?? { document_id: documentId },
         title: `Book stock - ${documentNo || 'document'} (${index + 1} of ${items.length})`,

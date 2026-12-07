@@ -32,7 +32,6 @@ import {
   TALLY_SEND_MULTI_LEDGER_MODULE,
   buildSendMultiLedgerMessage,
   getMultiLedgerEntries,
-  markMultiLedgerEntriesSent,
   uploadMultiLedgerEntries,
 } from '@/Services/Accounting/salesEntriesService'
 import { formatDate } from '@/Utils/date'
@@ -100,7 +99,6 @@ export default function MultiLedgerView({
     moduleName: TALLY_SEND_MULTI_LEDGER_MODULE,
     companyName,
     buildMessage: buildSendMultiLedgerMessage,
-    markSent: (numbers) => markMultiLedgerEntriesSent(companyId, [...new Set(numbers)]),
     onSettled: batch.reload,
   })
   const busy = tally.busy || tallyFetch.busy || gstr1.fetching
@@ -108,9 +106,9 @@ export default function MultiLedgerView({
   const salesLedgerOf = (entry) => (entry.needsSalesLedger ? salesLedger : '')
   const problemOf = (entry) => checkMultiEntry(entry, salesLedgerOf(entry))
   const locked = useMemo(() => {
-    const numbers = new Set([...tally.inFlight, ...tally.unmarked])
+    const numbers = new Set(tally.inFlight)
     return new Set(entries.filter((entry) => numbers.has(entry.invoiceNo)).map((entry) => entry.key))
-  }, [entries, tally.inFlight, tally.unmarked])
+  }, [entries, tally.inFlight])
   // As the old screen: Send sends every entry of the batch (all but those already on their way).
   const chosen = entries.filter((entry) => !locked.has(entry.key))
   const guard = useGuardedSend({
@@ -200,7 +198,6 @@ export default function MultiLedgerView({
         // What a GSTR-1 fetch left out, while its card is hidden - nothing after a full success.
         notice={card.hidden ? <Gstr1FetchResult result={gstr1.result} /> : null}
         batch={batch}
-        tally={tally}
         isTally={isTally}
         busy={busy}
         entryCount={entries.length}

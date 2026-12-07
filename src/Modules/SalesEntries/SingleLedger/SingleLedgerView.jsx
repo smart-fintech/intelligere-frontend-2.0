@@ -25,7 +25,6 @@ import {
   TALLY_SEND_SINGLE_LEDGER_MODULE,
   buildSendSingleLedgerMessage,
   getSingleLedgerEntries,
-  markSingleLedgerEntriesSent,
   uploadSingleLedgerEntries,
 } from '@/Services/Accounting/salesEntriesService'
 import { formatDate } from '@/Utils/date'
@@ -70,7 +69,6 @@ export default function SingleLedgerView({ companyId, companyName, isTally, canC
     moduleName: TALLY_SEND_SINGLE_LEDGER_MODULE,
     companyName,
     buildMessage: buildSendSingleLedgerMessage,
-    markSent: (numbers) => markSingleLedgerEntriesSent(companyId, numbers),
     onSettled: batch.reload,
   })
   const busy = tally.busy
@@ -79,9 +77,9 @@ export default function SingleLedgerView({ companyId, companyName, isTally, canC
   const salesLedgerOf = (entry) => entry.ownSalesLedger || salesLedger
   const problemOf = (entry) => checkSingleEntry(entry, partyOf(entry), salesLedgerOf(entry))
   const locked = useMemo(() => {
-    const numbers = new Set([...tally.inFlight, ...tally.unmarked])
+    const numbers = new Set(tally.inFlight)
     return new Set(entries.filter((entry) => numbers.has(entry.invoiceNo)).map((entry) => entry.key))
-  }, [entries, tally.inFlight, tally.unmarked])
+  }, [entries, tally.inFlight])
   // As the old screen: Send sends every entry of the batch (all but those already on their way).
   const chosen = entries.filter((entry) => !locked.has(entry.key))
   const guard = useGuardedSend({
@@ -160,7 +158,6 @@ export default function SingleLedgerView({ companyId, companyName, isTally, canC
       <EntriesPanel
         onGetAgain={card.hidden ? card.reopen : undefined}
         batch={batch}
-        tally={tally}
         isTally={isTally}
         busy={busy}
         entryCount={entries.length}
