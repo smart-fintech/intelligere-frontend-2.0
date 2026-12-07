@@ -5,8 +5,6 @@
  *   accounting_entries/sales_with_inventory_upload/     (old: credit_debit/UploadB2BInvoiceAPI/)
  *     POST   multipart { company_id, file }     -> 201, EMPTY body. Replaces EVERY
  *                                                 inventory invoice of the company
- *     PUT    { company_id, Invoice_no: [no] }   marks them sent (is_verified)
- *                                                 -> { msg: "Invoices Send to Tally successfully" }
  *
  *   accounting_entries/get_inventory_data/              (old: credit_debit/getB2BInvoiceAPI/)
  *     POST   { company_id, start_index }        -> { data: [invoice], total_len, Remaining,
@@ -48,9 +46,6 @@ export const uploadInventoryEntries = async (companyId, file) => {
   body.append('file', file)
   await api.post(UPLOAD_URL, body, MULTIPART)
 }
-
-export const markInventoryEntriesSent = (companyId, invoiceNumbers) =>
-  api.put(UPLOAD_URL, { company_id: companyId, Invoice_no: invoiceNumbers })
 
 export const getInventoryEntries = (companyId, startIndex) =>
   api.post(ENTRIES_URL, { company_id: companyId, start_index: startIndex })

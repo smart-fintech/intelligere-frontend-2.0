@@ -518,6 +518,13 @@ export const isProductCategory = (product, category) => categoryKey(product?.cat
  */
 export const hasMaterialReferences = (product) => isProductCategory(product, PRODUCT_CATEGORY.FINISHED)
 
+/**
+ * The Category filter's choices (a Manufacturer's - see ProductTable), as
+ * the user reads them. Each is compared with a product's own "Category" the
+ * forgiving way above, so "Semi Finished" finds "Semi-Finished" too.
+ */
+export const PRODUCT_CATEGORY_OPTIONS = Object.freeze(['Finished', 'Semi Finished', 'Raw Material'])
+
 /* ------------------------------------------------------------------ */
 /* Edit - a SKU's saved values, for the Product form                   */
 /* ------------------------------------------------------------------ */
@@ -695,6 +702,9 @@ export const detailsInStock = (variant) => {
  * THE FILTERS, as `{ [field]: value }` - the shape the table's filter row
  * works in. A field is one of:
  *
+ *   PRODUCT_FILTER.CATEGORY      the product's own "Category" - one of
+ *                                PRODUCT_CATEGORY_OPTIONS (a product's, not a
+ *                                SKU's: every SKU of the product shares it)
  *   PRODUCT_FILTER.SKU_CODE      a SKU's code
  *   PRODUCT_FILTER.WAREHOUSE     warehouses, by label - a list: stock in any
  *                                of them (narrowToWarehouses then narrows the
@@ -714,6 +724,7 @@ export const detailsInStock = (variant) => {
  * range. An entry with no expiry date is never in a range.
  */
 export const PRODUCT_FILTER = Object.freeze({
+  CATEGORY: 'category',
   SKU_CODE: 'sku_code',
   WAREHOUSE: 'warehouse',
   EXPIRY_FROM: 'expiry_from',
@@ -768,14 +779,25 @@ const variantMatches = (variant, filters, range) => {
  * is asked of the backend: this is the rows already loaded, narrowed.
  */
 export const filterProducts = (products, filters) => {
-  const { [PRODUCT_FILTER.EXPIRY_FROM]: from = '', [PRODUCT_FILTER.EXPIRY_TO]: to = '', ...rest } = filters ?? {}
+  const {
+    [PRODUCT_FILTER.EXPIRY_FROM]: from = '',
+    [PRODUCT_FILTER.EXPIRY_TO]: to = '',
+    [PRODUCT_FILTER.CATEGORY]: category = '',
+    ...rest
+  } = filters ?? {}
 
   // An empty list of warehouses is no filter, the same as an empty value.
   const active = Object.fromEntries(Object.entries(rest).filter(([, value]) => (Array.isArray(value) ? value.length > 0 : value)))
   const range = from || to ? { from, to } : null
-  if (Object.keys(active).length === 0 && !range) return products
+  const bySku = Object.keys(active).length > 0 || range
+  const wantedCategory = category ? categoryKey(category) : null
+  if (!bySku && !wantedCategory) return products
 
-  return products.filter((product) => product.variants.some((variant) => variantMatches(variant, active, range)))
+  return products.filter(
+    (product) =>
+      (!wantedCategory || isProductCategory(product, wantedCategory)) &&
+      (!bySku || product.variants.some((variant) => variantMatches(variant, active, range))),
+  )
 }
 
 /** A sum as the reply writes one: text, no float noise ("0.30000000000000004" -> "0.3"). */

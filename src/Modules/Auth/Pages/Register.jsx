@@ -415,18 +415,21 @@ export default function Register() {
             <FieldError id="terms-error">{errors.agreed}</FieldError>
           </div>
 
-          {/* <div className="flex flex-col gap-2 text-sm sm:items-end">
-            <button
-              type="button"
-              onClick={() => setModalType('requirements')}
-              className="cursor-pointer text-brand hover:underline"
-            >
-              Check System Requirements
-            </button>
-            <a href="#payment" className="text-brand hover:underline">
+          {/* Shown only once the terms box is ticked. */}
+          {form.agreed && (
+            <div className="flex flex-col gap-2 text-sm sm:items-end">
+              <button
+                type="button"
+                onClick={() => setModalType('requirements')}
+                className="cursor-pointer text-brand hover:underline"
+              >
+                Check System Requirements
+              </button>
+            </div>
+          )}
+          {/* <a href="#payment" className="text-brand hover:underline">
               Generate Payment Link
-            </a>
-          </div> */}
+            </a> */}
         </div>
 
         {/* Submit */}
@@ -449,7 +452,7 @@ export default function Register() {
       <Modal
         open={modalType !== null}
         onOpenChange={(open) => !open && setModalType(null)}
-        title={modalType === "terms" ? "Terms and Conditions" : "Check System Requirements"}
+        title={modalType === "terms" ? "Terms and Conditions" : "Minimum System Requirements"}
         description={modalType === "terms" && "Please read these before creating your account."}
         size={modalType === "terms" ? "xxl" : "md"}
         backdrop="blur"

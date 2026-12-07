@@ -20,7 +20,7 @@
  *     bid, or a ₹ amount) - as the old portal's DisplayAuctionData did, whether
  *     or not the company hides the bid amounts; a vendor's first bid has only
  *     the starting amount above it
- *   - delivery days are whole days above 0; a note is added to the vendor's notes
+ *   - delivery days are whole days above 0; a note is saved with the bid (or on the last one)
  * A bid, new delivery days or a note can each be sent on its own.
  *
  * A VENDOR FROM ANOTHER COUNTRY bids in the currency the company gave it on
@@ -184,7 +184,7 @@ export const buildBidBody = ({ event, product, mine, form }) => {
   const entry = { id: mine.id }
   if (amount !== '') entry.last_vender_bid = String(currency ? toBaseAmount(amount, currency.rate) : Number(amount))
   if (days !== '' && days !== asText(mine.delivery_days)) entry.delivery_days = days
-  // The note as plain text ("notes": "hello world"); the backend stores it in place of the earlier one.
+  // The note as plain text ("notes": "hello world"); the backend saves it on the bid sent with it, or on the last bid.
   if (note !== '') entry.notes = note
 
   return {

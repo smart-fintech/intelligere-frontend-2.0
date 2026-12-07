@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, Waypoints } from 'lucide-react'
 
 import { InlineAlert } from '@/Components/Common/DataList'
@@ -16,7 +16,6 @@ import {
   readCndnEntry,
   readCndnUpload,
   toCndnMatchedPayload,
-  toCndnSentRow,
   toCndnTallyRow,
 } from '@/Modules/B2BCNDN/Cndn/cndnEntry'
 import EntriesCard from '@/Modules/B2BCNDN/shared/EntriesCard'
@@ -39,7 +38,7 @@ import useEntrySelection from '@/Modules/SalesEntries/shared/useEntrySelection'
 import useGuardedSend from '@/Modules/SalesEntries/shared/useGuardedSend'
 import useKeywordMapping from '@/Modules/SalesEntries/shared/useKeywordMapping'
 import useTallySendAndMark from '@/Modules/SalesEntries/shared/useTallySendAndMark'
-import { TALLY_SEND_CNDN_MODULE, buildSendCndnMessage, markB2BCndnSent, saveCndnAsMatched, uploadB2BCndnFile } from '@/Services/Accounting/b2bCndnService'
+import { TALLY_SEND_CNDN_MODULE, buildSendCndnMessage, saveCndnAsMatched, uploadB2BCndnFile } from '@/Services/Accounting/b2bCndnService'
 import { KEYWORD_SOURCE } from '@/Services/Accounting/keywordMappingService'
 import { formatIndianCurrency } from '@/Utils/currency'
 import { formatDate } from '@/Utils/date'
@@ -95,7 +94,6 @@ export default function CndnView({ companyId, companyName, isTally, canCreateLed
   const [savingKey, setSavingKey] = useState(null)
   const [mappingOpen, setMappingOpen] = useState(false)
   const [creatingFor, setCreatingFor] = useState(null)
-  const sentRowsRef = useRef(new Map())
 
   const entries = useMemo(
     () =>
@@ -131,16 +129,14 @@ export default function CndnView({ companyId, companyName, isTally, canCreateLed
     moduleName: TALLY_SEND_CNDN_MODULE,
     companyName,
     buildMessage: buildSendCndnMessage,
-    markSent: async (keys) => {
-      await markB2BCndnSent(B2B_CNDN_SOURCE.CNDN, keys.map((key) => sentRowsRef.current.get(key)).filter(Boolean))
-      setNotes((previous) => previous.filter((note) => !keys.includes(note.key)))
-    },
+    // Tally took them (its WebSocket reply): they leave the list.
+    onSent: (keys) => setNotes((previous) => previous.filter((note) => !keys.includes(note.key))),
     labels: SEND_LABELS,
   })
   const busy = tally.busy || savingKey !== null
   const resolving = useResolveTracking()
 
-  const locked = useMemo(() => new Set([...tally.inFlight, ...tally.unmarked]), [tally.inFlight, tally.unmarked])
+  const locked = useMemo(() => new Set(tally.inFlight), [tally.inFlight])
   const pick = useEntrySelection(entries, {
     locked,
     isReady: (entry) => !problemOf(entry) && !entry.notInTally,
@@ -148,13 +144,10 @@ export default function CndnView({ companyId, companyName, isTally, canCreateLed
   const guard = useGuardedSend({
     chosen: pick.chosen,
     problemOf,
-    toItem: (entry) => {
-      sentRowsRef.current.set(entry.key, toCndnSentRow(entry, ledgerOf(entry), companyId))
-      return {
-        invoiceNo: entry.key,
-        row: toCndnTallyRow(entry, ledgerOf(entry)),
-      }
-    },
+    toItem: (entry) => ({
+      invoiceNo: entry.key,
+      row: toCndnTallyRow(entry, ledgerOf(entry)),
+    }),
     tally,
   })
 
@@ -195,7 +188,6 @@ export default function CndnView({ companyId, companyName, isTally, canCreateLed
     pick.clear()
     setOverrides({})
     setNoteNumbers({})
-    sentRowsRef.current = new Map()
     resolving.clear()
     setNotes(read.notes)
     setSimilar(read.similar)
@@ -365,7 +357,6 @@ export default function CndnView({ companyId, companyName, isTally, canCreateLed
 
       <EntriesCard
         status="ready"
-        tally={tally}
         isTally={isTally}
         hasAny={uploaded}
         entryCount={entries.length}

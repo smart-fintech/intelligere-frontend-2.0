@@ -112,7 +112,9 @@ function BidProducts({ event, email, onPlaced }) {
   const amountsShown = event.hide_lowest_bid_amount !== true
 
   return (
-    <Table containerClassName="rounded-md border border-border">
+    // A scroll box (@container): the opened bid panel is pinned to its visible width, so on a
+    // narrow screen the form and Bid History stay in view while the wide table scrolls sideways.
+    <Table containerClassName="@container rounded-md border border-border">
       <TableHeader className="bg-muted">
         <TableRow className="hover:bg-transparent">
           <TableHead width={40}>#</TableHead>
@@ -187,7 +189,9 @@ function BidProducts({ event, email, onPlaced }) {
               {isOpen && mine ? (
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={8} className="p-0 whitespace-normal">
-                    <BidPanel event={event} product={product} mine={mine} onPlaced={onPlaced} />
+                    <div className="sticky left-0 max-w-[100cqw]">
+                      <BidPanel event={event} product={product} mine={mine} onPlaced={onPlaced} />
+                    </div>
                   </TableCell>
                 </TableRow>
               ) : null}

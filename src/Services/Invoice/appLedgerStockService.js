@@ -9,9 +9,9 @@
  *        the Purchase view's per-row "Show Map": the row leaves the list (it is
  *        to be mapped to an existing ledger / product instead of created)
  *
- * The rows are the old backend's, read as they come:
- *   ledger   { id, ledeger_name, ledger_group_name, ledeger_email, ledeger_phone,
- *              ledeger_address, ledeger_state, ledeger_gstin, ledger_pincode, ... }
+ * The rows are read as they come:
+ *   ledger   { id, ledger_name, ledger_group_name, ledger_email, ledger_phone,
+ *              ledger_address, ledger_state, ledger_gstin, ledger_pincode, ... }
  *   stock    { id, Description, Hsn_code, Qty, Per, Rate, group_name,
  *              CGst_rate, SGst_rate, IGst_rate }
  *
@@ -31,7 +31,6 @@
 import { getEmail } from '@/Library/secureStorage'
 import { api } from '@/Services/Global/apiService'
 import { text } from '@/Services/Global/apiHelpers'
-import { fromApiLedger } from '@/Services/Ledger/ledgerFields'
 
 const APP_LEDGER_STOCK_URL = 'invoice/app-ledger-product/'
 
@@ -58,8 +57,7 @@ const number = (value) => {
 }
 
 /** A ledger row, with the app's field names (ledger_*), its own id and the old screen's columns. */
-const readLedger = (raw) => {
-  const record = fromApiLedger(raw)
+const readLedger = (record) => {
   return {
     id: text(record.id ?? record.ledger_obj_id),
     name: text(record.ledger_name),

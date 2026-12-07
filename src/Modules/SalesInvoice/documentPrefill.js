@@ -61,7 +61,6 @@ import {
 } from '@/Modules/SalesInvoice/salesInvoiceForm'
 import { enteredRatesOf, readDocumentCurrency } from '@/Modules/SalesInvoice/documentCurrency'
 import { OTHER_CHARGES_SOURCE, SERVICE_PRODUCT_TYPE, paymentQrOfBank } from '@/Services/Invoice/salesInvoiceService'
-import { fromApiLedger } from '@/Services/Ledger/ledgerFields'
 import { toInputDate } from '@/Utils/date'
 
 /* ------------------------------------------------------------------ */
@@ -213,7 +212,7 @@ export const formFromSavedDocument = (record, { createForm, company, parties, le
 
   /* ---- the parties ---- */
   const ledgerId = textOf(record.buyer_id)
-  const savedLedger = fromApiLedger(objectOf(record.buyer_details))
+  const savedLedger = objectOf(record.buyer_details)
   const ledger = ledgers.byId.get(ledgerId) ?? (Object.keys(savedLedger).length ? savedLedger : null)
   const ledgerParty = ledger ? buyerFromLedger(ledger, ledgerId, countries) : { ...base[parties.ledger], ledgerId }
   const seller = parties.ledger === 'seller' ? ledgerParty : base.seller

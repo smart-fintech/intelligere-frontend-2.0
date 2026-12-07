@@ -35,7 +35,6 @@
 import { ERP, getEmail, getERP } from '@/Library/secureStorage'
 import { api } from '@/Services/Global/apiService'
 import { toList } from '@/Services/Global/apiHelpers'
-import { fromApiLedgers, toApiLedger } from '@/Services/Ledger/ledgerFields'
 
 import { appPlatform, withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
 const LEDGER_URL = 'tally/create-ledger/'
@@ -51,7 +50,7 @@ const TALLY_GROUP_LIST_URL = 'tally/ledger_groups/'
  * A ledger's identifier.
  *
  * The list API sends each ledger with `ledger_obj_id` - there is no `id`
- * field on these rows (shown with the app's field names - see ledgerFields):
+ * field on these rows:
  *
  *   { "ledger_obj_id": 1, "ledger_name": "Demo Ledger 1",
  *     "ledger_group": 1, "ledger_group_name": "Primary", ... }
@@ -89,8 +88,7 @@ export const getLedgerSac = (ledger) => {
 export const getLedgers = async (companyId) => {
   if (!companyId) return []
 
-  // The rows come with the backend's field names; the app reads its own.
-  return fromApiLedgers(toList(await api.post(LEDGER_URL, { company_id: companyId })))
+  return toList(await api.post(LEDGER_URL, { company_id: companyId }))
 }
 
 /** Where the ledger groups come from - one endpoint per ERP, never both. */
@@ -157,7 +155,7 @@ const systemFields = () => ({
  * fields above are added here. Checking what the user typed is the form's
  * job, not this file's.
  */
-export const createLedger = (payload) => api.post(LEDGER_URL, { ...toApiLedger(payload), ...systemFields() })
+export const createLedger = (payload) => api.post(LEDGER_URL, { ...payload, ...systemFields() })
 
 /**
  * Changes a ledger.
@@ -167,7 +165,7 @@ export const createLedger = (payload) => api.post(LEDGER_URL, { ...toApiLedger(p
  * `ledger_obj_id` - see getLedgerId) and company plus whatever the user
  * actually edited.
  */
-export const updateLedger = (payload) => api.put(LEDGER_URL, { ...toApiLedger(payload), ...systemFields() })
+export const updateLedger = (payload) => api.put(LEDGER_URL, { ...payload, ...systemFields() })
 
 /**
  * Gives a ledger its SAC number - the same update as the Ledger Form's edit,
@@ -270,8 +268,7 @@ const TALLY_LEDGER_FIELDS = [
  *                  "data": { ...the ledger fields, created_by, platform } } }
  *
  * `ledger` holds the form's values; `created_by` and `platform` are the
- * session fields every ledger save sends (systemFields). The fields go out
- * under the names the Tally EXE reads (toApiLedger - see ledgerFields).
+ * session fields every ledger save sends (systemFields).
  */
 export const buildTallyLedgerMessage = (moduleName, companyName, ledger) => {
   const { created_by, platform } = systemFields()
@@ -285,7 +282,7 @@ export const buildTallyLedgerMessage = (moduleName, companyName, ledger) => {
     payload: {
       module_name: moduleName,
       company_name: companyName,
-      data: { ...toApiLedger(data), created_by, platform },
+      data: { ...data, created_by, platform },
     },
   }
 }
@@ -390,9 +387,7 @@ const BULK_LEDGER_OMITTED_FIELDS = ['company', 'company_name']
  *                  "data": [ { ...ledger }, { ...ledger } ] } }
  *
  * `ledgers` is the import endpoint's reply, or ledgers the app built with
- * its own field names (useAutoPartyLedgers). Either way each goes out under
- * the names the Tally EXE reads (toApiLedger - see ledgerFields); the
- * import's rows already carry them, so they pass through as they came.
+ * the same field names (useAutoPartyLedgers); each goes out as it came.
  *
  * Only `company` and `company_name` are dropped from each row: the company
  * is named once, at the top of the payload, and Tally does not take it again
@@ -403,11 +398,9 @@ export const buildBulkLedgerMessage = (companyName, ledgers) => ({
     module_name: BULK_LEDGER_CREATE_MODULE,
     company_name: companyName,
     data: (Array.isArray(ledgers) ? ledgers : []).map((ledger) =>
-      toApiLedger(
-        Object.fromEntries(
-          Object.entries(ledger ?? {}).filter(
-            ([field]) => !BULK_LEDGER_OMITTED_FIELDS.includes(field),
-          ),
+      Object.fromEntries(
+        Object.entries(ledger ?? {}).filter(
+          ([field]) => !BULK_LEDGER_OMITTED_FIELDS.includes(field),
         ),
       ),
     ),

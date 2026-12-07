@@ -183,8 +183,7 @@ const starsOf = (value) => {
 const TIDY = { contact: cleanPhone, whatsapp: cleanPhone, gst_no: upperCase }
 
 /**
- * Which ledger property fills which vendor field, under the app's ledger
- * field names (the rows are translated as they arrive - ledgerFields).
+ * Which ledger property fills which vendor field, under the ledger field names.
  */
 const LEDGER_SOURCES = {
   email: ['ledger_email'],

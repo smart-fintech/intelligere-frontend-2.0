@@ -36,7 +36,6 @@ import {
   TALLY_SEND_INVENTORY_MODULE,
   buildSendInventoryMessage,
   getInventoryEntries,
-  markInventoryEntriesSent,
   uploadInventoryEntries,
 } from '@/Services/Accounting/salesInventoryService'
 import { formatDate } from '@/Utils/date'
@@ -125,15 +124,14 @@ export default function InventoryView({ companyId, companyName, isTally, canCrea
     moduleName: TALLY_SEND_INVENTORY_MODULE,
     companyName,
     buildMessage: buildSendInventoryMessage,
-    markSent: (numbers) => markInventoryEntriesSent(companyId, numbers),
     onSettled: batch.reload,
   })
   const busy = tally.busy || auto.busy
 
   const locked = useMemo(() => {
-    const numbers = new Set([...tally.inFlight, ...tally.unmarked])
+    const numbers = new Set(tally.inFlight)
     return new Set(invoices.filter((invoice) => numbers.has(invoice.invoiceNo)).map((invoice) => invoice.key))
-  }, [invoices, tally.inFlight, tally.unmarked])
+  }, [invoices, tally.inFlight])
   // As the old screen: Send sends every invoice of the batch (all but those already on their way).
   const chosen = invoices.filter((invoice) => !locked.has(invoice.key))
   const guard = useGuardedSend({
@@ -245,7 +243,6 @@ export default function InventoryView({ companyId, companyName, isTally, canCrea
       <EntriesPanel
         onGetAgain={card.hidden ? card.reopen : undefined}
         batch={batch}
-        tally={tally}
         isTally={isTally}
         busy={busy}
         entryCount={invoices.length}

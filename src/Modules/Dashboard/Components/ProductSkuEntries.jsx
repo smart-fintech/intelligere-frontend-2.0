@@ -44,6 +44,7 @@
  *   products     useProducts(), for a raw-material or semi-finished field
  *   singleWarehouse   the company's plan allows one warehouse - every
  *                entry's stock is kept in it (see ProductWarehouseAllocation)
+ *   warehouseLocked   the warehouse lines stay as given (ProductWarehouseAllocation)
  *   disabled     the form is saving
  *   onAdd()      a new entry - without it there is no Add SKU (an edit
  *                is of one SKU)
@@ -80,6 +81,7 @@ export default function ProductSkuEntries({
   warehouses,
   products,
   singleWarehouse = false,
+  warehouseLocked = false,
   disabled,
   headerExtra = null,
   onAdd,
@@ -199,6 +201,7 @@ export default function ProductSkuEntries({
                   quantity={quantity}
                   warehouses={warehouses}
                   singleWarehouse={singleWarehouse}
+                  warehouseLocked={warehouseLocked}
                   disabled={disabled}
                   onAdd={() => onAddLine(set.id)}
                   onChange={(lineId, property, value) => onChangeLine(set.id, lineId, property, value)}

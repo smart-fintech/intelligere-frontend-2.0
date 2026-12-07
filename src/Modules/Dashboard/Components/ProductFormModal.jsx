@@ -176,7 +176,8 @@
  *   booking      null, or { productKey, skuIndex, quantity, rate, extra, title,
  *                submitLabel, warehouseId?, category? } - see "Booking a
  *                purchase's stock" above; `warehouseId` starts the line on that
- *                warehouse (still the user's to change), `category` fills the
+ *                warehouse (still the user's to change, unless `lockWarehouse`:
+ *                then it, and the lines, stay as given), `category` fills the
  *                product's Category where it has none
  *   onSaved(response)   after a successful save
  */
@@ -855,6 +856,7 @@ export default function ProductFormModal({
           warehouses={warehouses}
           products={products}
           singleWarehouse={singleWarehouse}
+          warehouseLocked={Boolean(booking?.lockWarehouse)}
           disabled={submitting}
           // An edit is of one SKU - see the note at the top.
           onAdd={edit || booking ? undefined : addSkuSet}
@@ -879,6 +881,7 @@ export default function ProductFormModal({
           quantity={quantity}
           warehouses={warehouses}
           singleWarehouse={singleWarehouse}
+          warehouseLocked={Boolean(booking?.lockWarehouse)}
           disabled={submitting}
           onAdd={addAllocation}
           onChange={changeAllocation}

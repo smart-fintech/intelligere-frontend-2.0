@@ -3,7 +3,6 @@ import { AlertCircle, ChevronLeft, ChevronRight, Info, RefreshCw, Send } from 'l
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
 import { Button } from '@/Components/ui/button'
-import { plural } from '@/Modules/SalesEntries/shared/ledgerLists'
 
 /**
  * The "Entries" card every view shows its batch in, laid out as the old
@@ -18,14 +17,13 @@ import { plural } from '@/Modules/SalesEntries/shared/ledgerLists'
  *   Refresh        reads this batch again
  *   not a Tally account   a note: entries can be uploaded and looked over,
  *                  Send is for a Tally ERP account
- *   sent but not marked   the alert with "Mark as sent" (useTallySendAndMark)
  *   the batch's states    NOTHING while nothing has been asked (the view has
  *                  just opened); then loading (first time), failed, an answer
  *                  with no entries (`noDataMessage`),
  *                  every entry of this batch sent - else `children`, with
  *                  Previous / Next batch again under the list
  *
- * Props: batch (useEntryBatches), tally (useTallySendAndMark), isTally, busy,
+ * Props: batch (useEntryBatches), isTally, busy,
  * entryCount (entries of the batch, after the view's reading), meta,
  * noDataMessage (what to say when an upload / fetch brought no entries),
  * onGetAgain ("Upload or fetch again" in the header, while the Get Entries card
@@ -106,7 +104,7 @@ function Counts({ batch, entryCount }) {
   )
 }
 
-export default function EntriesPanel({ batch, tally, isTally, busy, entryCount, meta, noDataMessage, ledgers, actions, notes, mapping,
+export default function EntriesPanel({ batch, isTally, busy, entryCount, meta, noDataMessage, ledgers, actions, notes, mapping,
   //  onGetAgain,
     notice, children }) {
   const firstLoad = batch.status === 'loading' && batch.rows.length === 0 && batch.total === 0
@@ -175,17 +173,6 @@ export default function EntriesPanel({ batch, tally, isTally, busy, entryCount, 
         <p className="mb-3 rounded-md border border-border bg-muted/40 px-2.5 py-2 text-xs text-muted-foreground">
           Sending to Tally is for a Tally ERP account. You can upload and review the entries here.
         </p>
-      ) : null}
-      {tally.unmarked.length > 0 ? (
-        <InlineAlert
-          action={
-            <Button type="button" variant="outline" size="sm" loading={tally.marking} onClick={tally.retryMark}>
-              Mark as sent
-            </Button>
-          }
-        >
-          {plural(tally.unmarked.length, 'entry is', 'entries are')} in Tally but not marked as sent here. Mark them now - do not send them again.
-        </InlineAlert>
       ) : null}
 
       {hasEntries ? (

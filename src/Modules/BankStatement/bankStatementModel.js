@@ -330,8 +330,23 @@ export const toTallyRow = (entry, { companyName, bankLedger, email, remainingLed
   }
 }
 
-/** One row of the verify update (PUT bankstmnt-entry/) - only `id` is required there. */
-export const toVerifyRow = (entry, remainingLedger) => ({
+/**
+ * One row of the verify update (PUT bankstmnt-entry/) - only `id` is required there.
+ *
+ * Given the entry's Agst Ref, the row carries the same bill lines the Tally
+ * message sends as `ref` (toTallyRow), as the list the PUT reads them in:
+ *   agst_ref: [{ invoice_no, invoice_amount, Bill_type }, ...]
+ * An entry with no ref has no `agst_ref` key - the PUT then keeps what it had.
+ */
+export const toVerifyRow = (entry, remainingLedger, ref) => {
+  const agstRef = Object.values(ref?.lines ?? {})
+  return {
+    ...toVerifyFields(entry, remainingLedger),
+    ...(agstRef.length ? { agst_ref: agstRef } : {}),
+  }
+}
+
+const toVerifyFields = (entry, remainingLedger) => ({
   id: entry.sr_no,
   Date: entry.date,
   Transaction: entry.transaction,

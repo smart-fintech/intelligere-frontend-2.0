@@ -1094,6 +1094,48 @@ tr.clickable-row:hover td {
   border-radius: 999px;
   padding: 1px 7px;
 }
+/* Intelligere 2.0: sidebar = brand + module list (fixed, never scrolls) +
+   Most Used (heading fixed, only its list scrolls). */
+.sidebar .brand,
+.sidebar .modules {
+  flex: 0 0 auto;
+}
+.sidebar .modules {
+  overflow: visible;
+}
+.sidebar-most-used {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sidebar-most-used .sidebar-section-label {
+  flex: 0 0 auto;
+}
+.sidebar-most-used-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+}
+.sidebar-most-used-item {
+  flex-shrink: 0;
+}
+/* Too short for the module list plus a few Most Used rows (phone landscape):
+   the whole sidebar scrolls instead, so there is still only one scrollbar. */
+@media (max-height: 520px) {
+  .sidebar {
+    overflow-y: auto;
+  }
+  .sidebar-most-used {
+    flex: 0 0 auto;
+  }
+  .sidebar-most-used-list {
+    overflow: visible;
+  }
+}
 .page-size-select,
 .date-filter-controls input[type="date"],
 .date-filter-controls select {

@@ -89,10 +89,9 @@ import {
 const TALLY_SAVE_TIMEOUT_MS = 2 * 60 * 1000
 
 /**
- * The fields the form owns, under the app's ledger field names - the same
- * names the ledger list's rows arrive with, so an edit fills the form from
- * the row field for field. createLedger / updateLedger send them under the
- * backend's names (Services/Ledger/ledgerFields).
+ * The fields the form owns, under the ledger field names - the same names
+ * the ledger list's rows arrive with, so an edit fills the form from the
+ * row field for field, and createLedger / updateLedger send them as they are.
  */
 const EMPTY_FORM = {
   ledger_guid: '',

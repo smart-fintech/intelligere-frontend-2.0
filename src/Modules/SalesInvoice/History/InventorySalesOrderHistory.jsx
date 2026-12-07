@@ -26,9 +26,10 @@ import { formatDate } from '@/Utils/date'
  *
  *   table     S.No., Buyer Name, SO Number, SO Date, Booking Status, Process
  *             (a booked order: Book Process - none yet - or Show Process, with
- *             its share done; it opens SalesOrderProcessModal), PDF (the
- *             order's so_pdf, as sent, in the History's PDF modal), Details
- *             (the arrow)
+ *             its share done; it opens SalesOrderProcessModal - no button once
+ *             total_process_done is 100), Action (the arrow to its details,
+ *             and its PDF - the order's so_pdf, as sent, in the History's PDF
+ *             modal)
  *   details   what a row opens out into, three sections:
  *               Booked Product Details    booked_inventory - Product, SKU Code
  *                                         (its SKU Details on hover), Category,
@@ -45,8 +46,7 @@ import { formatDate } from '@/Utils/date'
  *
  *   company   the active company's record - its comp_name is what is asked
  *             for, its company_id names the warehouses booked from (asked
- *             only once an opened order needs their names)
- */
+ *             only once an opened order needs their names) */
 
 const HEADING = 'text-[11px] font-semibold tracking-wide text-muted-foreground uppercase'
 const CELL = 'min-w-0 [overflow-wrap:anywhere]'
@@ -54,6 +54,8 @@ const CELL = 'min-w-0 [overflow-wrap:anywhere]'
 const quantity = (value) => (value === null ? '--' : String(Number(value.toFixed(3))))
 const money = (value) => (value === null ? '--' : formatIndianCurrency(value))
 const filled = (value) => value !== null && value !== '' && !(Array.isArray(value) && value.length === 0)
+/** Its process is done - total_process_done 100 (%) or more. */
+const processComplete = (order) => order.processDone !== null && order.processDone >= 100
 
 /** One arrow, turning as what it opens opens and closes. */
 export function ExpandButton({ open, label, onClick }) {
@@ -257,27 +259,33 @@ const COLUMNS = [
     width: 160,
     head: 'Process',
     // A booked order: Book Process (none yet) or Show Process - with its share done once it has one.
+    // Its process done (100%): no button - its status and share, as an order not booked shows them.
     cell: (order, ctx) =>
-      order.bookedStatus.toLowerCase() === 'booked' ? (
+      order.bookedStatus.toLowerCase() === 'booked' && !processComplete(order) ? (
         <span className="inline-flex flex-col items-start gap-0.5">
           <Button type="button" size="xs" onClick={() => ctx.openProcess(order)} aria-label={`${order.hasProcess ? 'Show' : 'Book'} process of ${order.soNo || 'this Sales Order'}`}>
             {order.hasProcess ? 'Show Process' : 'Book Process'}
           </Button>
           {order.hasProcess && order.processDone !== null ? <span className="text-[11px] text-muted-foreground tabular-nums">{quantity(order.processDone)}% done</span> : null}
         </span>
-      ) : order.process ? (
-        `${statusText(order.process)}${order.processDone !== null ? ` (${quantity(order.processDone)}%)` : ''}`
+      ) : order.process || processComplete(order) ? (
+        `${statusText(order.process) || 'Completed'}${order.processDone !== null ? ` (${quantity(order.processDone)}%)` : ''}`
       ) : (
         '--'
       ),
   },
-  { key: 'pdf', width: 70, head: 'PDF', align: 'center', cell: (order, ctx) => <PdfButton label={order.soNo || 'the Sales Order'} onClick={() => ctx.viewPdf(order)} /> },
   {
-    key: 'details',
-    width: 90,
-    head: 'Details',
+    key: 'actions',
+    width: 100,
+    head: 'Action',
     align: 'center',
-    cell: (order, ctx) => <ExpandButton open={ctx.open} label={`the details of ${order.soNo || 'this Sales Order'}`} onClick={() => ctx.toggle(order.key)} />,
+    // The order's details (the arrow), then its PDF (so_pdf, in the History's PDF modal).
+    cell: (order, ctx) => (
+      <span className="inline-flex items-center justify-center gap-1">
+        <ExpandButton open={ctx.open} label={`the details of ${order.soNo || 'this Sales Order'}`} onClick={() => ctx.toggle(order.key)} />
+        <PdfButton label={order.soNo || 'the Sales Order'} onClick={() => ctx.viewPdf(order)} />
+      </span>
+    ),
   },
 ]
 

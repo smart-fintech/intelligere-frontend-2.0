@@ -1434,7 +1434,7 @@ const SUPPLIER_OUTSTANDING_PEBBLES = buildOutstandingSidePebbles(
 
 const ORDER_STATIC_PEBBLES = [
   { key: "sales_orders", label: "Sales Orders" },
-  { key: "purchase_orders", label: "Purchase Orders" },
+  { key: "purchase_orders", label: "Vendor Purchase Orders" }, // Intelligere 2.0: label only
   { key: "open_orders", label: "Pending Delivery" },
   { key: "pending_dispatch", label: "Pending Dispatch" },
 ];
@@ -1442,7 +1442,7 @@ const ORDER_STATIC_PEBBLES = [
 const ORDER_DYNAMIC_PEBBLES = [
   { key: "all", label: "All Orders" },
   { key: "sales_orders", label: "Sales Orders" },
-  { key: "purchase_orders", label: "Purchase Orders" },
+  { key: "purchase_orders", label: "Vendor Purchase Orders" }, // Intelligere 2.0: label only
   { key: "open_orders", label: "Pending Delivery" },
   { key: "pending_dispatch", label: "Pending Dispatch" },
   { key: "reset", label: "All Companies" },
@@ -2337,6 +2337,9 @@ function renderSidebarMostUsed() {
   } 
   console.log("ranked------->>",ranked)
 
+  // Intelligere 2.0: this list scrolls on its own now; keep its position when
+  // it is redrawn (it is redrawn after every click).
+  const prevScroll = container.querySelector(".sidebar-most-used-list")?.scrollTop || 0;
   container.innerHTML = `
     <div class="sidebar-section-label">⭐ Most Used (Top ${ranked.length})</div>
     <div class="sidebar-most-used-list"></div>
@@ -2346,9 +2349,11 @@ function renderSidebarMostUsed() {
     const btn = document.createElement("button");
     btn.className = "sidebar-most-used-item";
     btn.innerHTML = `<span class="mu-label">${escapeHtml(entry.moduleLabel)}: ${escapeHtml(entry.label)}</span><span class="mu-count">${entry.count}</span>`;
+    btn.title = `${entry.moduleLabel}: ${entry.label}`; // Intelligere 2.0: full name when cut short
     btn.onclick = () => handleSidebarMostUsedClick(entry);
     list.appendChild(btn);
   });
+  list.scrollTop = prevScroll;
 }
 
 async function runLedgerInfo() {
@@ -2374,7 +2379,13 @@ async function runLedgerInfo() {
 
 async function fetchModuleResult(filterKey, ledgerId) {
   const module = MODULES[currentModuleKey];
-  const params = new URLSearchParams({ type: filterKey });
+  // Intelligere 2.0: Order Book's Vendor Purchase Orders chip asks ai_order_query for
+  // outbound purchase orders; the chip keeps its own key everywhere else.
+  const apiType =
+    currentModuleKey === "orders" && filterKey === "purchase_orders"
+      ? "outbound_purchase_orders"
+      : filterKey;
+  const params = new URLSearchParams({ type: apiType });
   if (ledgerId && module.idParam) params.set(module.idParam, ledgerId);
   if (module.companyScoped && currentCompanyId)
     params.set("company_id", currentCompanyId);

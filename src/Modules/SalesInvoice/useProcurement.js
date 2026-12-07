@@ -156,6 +156,8 @@ export default function useProcurement({ companyId }) {
     bookingSkipped: () => dispatch({ type: EVENT.BOOKING_SKIPPED }),
     stockArrived: (documentId, orderStock) => dispatch({ type: EVENT.STOCK_READY, documentId, stock: orderStock }),
     reset: () => dispatch({ type: EVENT.RESET }),
+    // A saved order's requirement, already fetched (History): straight into the request's steps.
+    requirementReceived: (savedOrder, requirement) => dispatch({ type: EVENT.REQUIREMENT_RECEIVED, order: savedOrder, requirement }),
 
     // What the user does.
     loadRequirements: () => dispatch({ type: EVENT.LOAD_REQUIREMENTS }),

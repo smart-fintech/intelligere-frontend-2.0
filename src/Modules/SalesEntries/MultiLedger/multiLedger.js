@@ -43,10 +43,9 @@ import { SALES_BUYER_KIND } from '@/Constants/salesEntries'
 import { mapPartyName, renamerOf } from '@/Modules/SalesEntries/shared/keywordMapping'
 import { readLedgerList, readLines, renameLedgerList, text, toNumber } from '@/Modules/SalesEntries/shared/ledgerLists'
 import { rowKey } from '@/Modules/SalesEntries/shared/entryBatch'
-import { toApiLedgerKey } from '@/Services/Ledger/ledgerFields'
 
-/** The party address's key in the backend's entry rows (see ledgerFields). */
-const ADDRESS_KEY = toApiLedgerKey('ledger_address')
+/** The party address's key in the backend's entry rows. */
+const ADDRESS_KEY = 'ledger_address'
 
 const NOT_IN_TALLY = 'not in tally'
 

@@ -36,7 +36,6 @@
 
 import { isSkuManaged, skuValueOf } from '@/Modules/SalesInvoice/salesInvoiceForm'
 import { getLedgerSac } from '@/Services/Ledger/ledgerService'
-import { fromApiLedger } from '@/Services/Ledger/ledgerFields'
 import { fileUrlOf } from '@/Services/Global/apiHelpers'
 import { OTHER_CHARGES_SOURCE, SERVICE_PRODUCT_TYPE, toDocumentDate } from '@/Services/Invoice/salesInvoiceService'
 import { TALLY_VOUCHER_MODULE } from '@/Services/Invoice/tallyVoucherService'
@@ -241,7 +240,7 @@ const readCharges = (other) => {
  */
 export const readVoucher = (row) => {
   const master = objectOf(row.invoice_master_details)
-  const buyer = fromApiLedger(objectOf(row.buyer_details))
+  const buyer = objectOf(row.buyer_details)
   const other = objectOf(row.other_details)
   const lines = listOf(row.product_data).filter((line) => line && typeof line === 'object').map(readLine)
   return {
@@ -257,7 +256,7 @@ export const readVoucher = (row) => {
       name: textOf(row.buyer_name ?? buyer.ledger_name),
     },
     buyerDetails: buyer,
-    sellerDetails: fromApiLedger(objectOf(row.seller_details)),
+    sellerDetails: objectOf(row.seller_details),
     shipTo: objectOf(row.ship_to),
     dispatchFrom: objectOf(row.dispatch_from),
     master,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CloudDownload, RefreshCw, Waypoints } from 'lucide-react'
 
 import { InlineAlert } from '@/Components/Common/DataList'
@@ -8,7 +8,7 @@ import { B2B_CNDN_PAGE_SIZE, B2B_CNDN_SOURCE } from '@/Constants/b2bCndn'
 import { useListView } from '@/Hooks/useListView'
 import B2BMappingModal from '@/Modules/B2BCNDN/B2B/B2BMappingModal'
 import Gstr2bFetchModal from '@/Modules/B2BCNDN/B2B/Gstr2bFetchModal'
-import { b2bVoucherLines, checkB2BEntry, purchaseTypeText, readB2BBatch, toB2BSentRow, toB2BTallyRow } from '@/Modules/B2BCNDN/B2B/b2bEntry'
+import { b2bVoucherLines, checkB2BEntry, purchaseTypeText, readB2BBatch, toB2BTallyRow } from '@/Modules/B2BCNDN/B2B/b2bEntry'
 import useB2BBatch from '@/Modules/B2BCNDN/B2B/useB2BBatch'
 import EntriesCard from '@/Modules/B2BCNDN/shared/EntriesCard'
 import EntryCounts from '@/Modules/B2BCNDN/shared/EntryCounts'
@@ -30,7 +30,7 @@ import useEntrySelection from '@/Modules/SalesEntries/shared/useEntrySelection'
 import useGuardedSend from '@/Modules/SalesEntries/shared/useGuardedSend'
 import useKeywordMapping from '@/Modules/SalesEntries/shared/useKeywordMapping'
 import useTallySendAndMark from '@/Modules/SalesEntries/shared/useTallySendAndMark'
-import { TALLY_SEND_B2B_MODULE, buildSendB2BMessage, markB2BCndnSent, uploadB2BCndnFile } from '@/Services/Accounting/b2bCndnService'
+import { TALLY_SEND_B2B_MODULE, buildSendB2BMessage, uploadB2BCndnFile } from '@/Services/Accounting/b2bCndnService'
 import { KEYWORD_SOURCE } from '@/Services/Accounting/keywordMappingService'
 import { formatIndianCurrency } from '@/Utils/currency'
 import { formatDate } from '@/Utils/date'
@@ -87,8 +87,6 @@ export default function B2BView({ companyId, companyName, isTally, canCreateLedg
   const [mappingAt, setMappingAt] = useState(null)
   const [portalOpen, setPortalOpen] = useState(false)
   const [creatingFor, setCreatingFor] = useState(null)
-  // The PUT row of every entry handed to Tally, by key - read when it is marked sent (or again, on retry).
-  const sentRowsRef = useRef(new Map())
   const resolving = useResolveTracking()
 
   const read = useMemo(() => readB2BBatch(batch.reply, { mapping: flat, ledgerNames: ledgers.names }), [batch.reply, flat, ledgers.names])
@@ -124,16 +122,15 @@ export default function B2BView({ companyId, companyName, isTally, canCreateLedg
     moduleName: TALLY_SEND_B2B_MODULE,
     companyName,
     buildMessage: buildSendB2BMessage,
-    markSent: (keys) => markB2BCndnSent(B2B_CNDN_SOURCE.B2B, keys.map((key) => sentRowsRef.current.get(key)).filter(Boolean)),
     onSettled: batch.reload,
     labels: SEND_LABELS,
   })
   const busy = tally.busy
 
   const locked = useMemo(() => {
-    const keys = new Set([...tally.inFlight, ...tally.unmarked])
+    const keys = new Set(tally.inFlight)
     return new Set(entries.filter((entry) => keys.has(entry.key)).map((entry) => entry.key))
-  }, [entries, tally.inFlight, tally.unmarked])
+  }, [entries, tally.inFlight])
 
   const pick = useEntrySelection(entries, {
     locked,
@@ -143,13 +140,10 @@ export default function B2BView({ companyId, companyName, isTally, canCreateLedg
   const guard = useGuardedSend({
     chosen: pick.chosen,
     problemOf,
-    toItem: (entry) => {
-      sentRowsRef.current.set(entry.key, toB2BSentRow(entry, purchaseOf(entry), companyId))
-      return {
-        invoiceNo: entry.key,
-        row: toB2BTallyRow(entry, purchaseOf(entry)),
-      }
-    },
+    toItem: (entry) => ({
+      invoiceNo: entry.key,
+      row: toB2BTallyRow(entry, purchaseOf(entry)),
+    }),
     tally,
   })
 
@@ -364,7 +358,6 @@ export default function B2BView({ companyId, companyName, isTally, canCreateLedg
         status={batch.status}
         error={batch.error}
         onRetry={batch.reload}
-        tally={tally}
         isTally={isTally}
         hasAny={read.total > 0}
         entryCount={entries.length}
