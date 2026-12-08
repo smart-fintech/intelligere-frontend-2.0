@@ -3,11 +3,11 @@ import { Check, Copy, Download, Pencil, X } from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import { Loader } from '@/Components/Common/Loader'
-import { PlainHead } from '@/Components/Common/TableTools'
+// import { PlainHead } from '@/Components/Common/TableTools'
 import { Button } from '@/Components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card'
 import { Input } from '@/Components/ui/input'
-import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/Components/ui/table'
+// import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/Components/ui/table'
 import { toast } from '@/Library/toast'
 import {
   fetchProfile,
@@ -22,13 +22,13 @@ import {
   selectSavingField,
   updateProfileField,
 } from '@/Store/Slices/profileSlice'
-import {
-  buildReferralLink,
-  // fetchReferrals,
-  selectReferralError,
-  selectReferrals,
-  selectReferralStatus,
-} from '@/Store/Slices/referralSlice'
+// import {
+//  buildReferralLink,
+//  fetchReferrals,
+//  selectReferralError,
+//  selectReferrals,
+//  selectReferralStatus,
+// } from '@/Store/Slices/referralSlice'
 import { formatDate } from '@/Utils/date'
 import { api } from '@/Services/Global/apiService'
 import { downloadFileFromUrl } from '@/Utils/fileDownload'
@@ -154,18 +154,18 @@ function ProfileFieldItem({
   )
 }
 
-function YesNo({ value }) {
-  return (
-    <span
-      className={
-        'inline-flex rounded-full px-2 py-0.5 text-xs font-medium ' +
-        (value ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground')
-      }
-    >
-      {value ? 'Yes' : 'No'}
-    </span>
-  )
-}
+// function YesNo({ value }) {
+//   return (
+//     <span
+//       className={
+//         'inline-flex rounded-full px-2 py-0.5 text-xs font-medium ' +
+//         (value ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground')
+//       }
+//     >
+//       {value ? 'Yes' : 'No'}
+//     </span>
+//   )
+// }
 
 export default function Profile() {
   const dispatch = useDispatch()
@@ -181,13 +181,13 @@ export default function Profile() {
   // const permissions = useSelector(selectOthersDetails) || {}
   // const isMsme = useSelector(selectIsMsme)
 
-  const referrals = useSelector(selectReferrals)
-  const referralStatus = useSelector(selectReferralStatus)
-  const referralError = useSelector(selectReferralError)
+  // const referrals = useSelector(selectReferrals)
+  // const referralStatus = useSelector(selectReferralStatus)
+  // const referralError = useSelector(selectReferralError)
 
   const [editingField, setEditingField] = useState(null)
   const [draft, setDraft] = useState('')
-  const [copied, setCopied] = useState(false)
+  // const [copied, setCopied] = useState(false)
 
   // Both thunks decide for themselves whether a request is actually needed
   // - already loading, or already loaded, and they do not run (see their
@@ -233,28 +233,28 @@ export default function Profile() {
     }
   }
 
-  const copyReferralLink = async () => {
-    const link = buildReferralLink()
-    if (!link) {
-      toast.error('No referral code is available for this account.')
-      return
-    }
+  // const copyReferralLink = async () => {
+  //   const link = buildReferralLink()
+  //   if (!link) {
+  //     toast.error('No referral code is available for this account.')
+  //     return
+  //   }
 
-    try {
-      await navigator.clipboard.writeText(link)
-    } catch {
-      const textField = document.createElement('textarea')
-      textField.value = link
-      document.body.appendChild(textField)
-      textField.select()
-      document.execCommand('copy')
-      textField.remove()
-    }
+  //   try {
+  //     await navigator.clipboard.writeText(link)
+  //   } catch {
+  //     const textField = document.createElement('textarea')
+  //     textField.value = link
+  //     document.body.appendChild(textField)
+  //     textField.select()
+  //     document.execCommand('copy')
+  //     textField.remove()
+  //   }
 
-    setCopied(true)
-    toast.success('Referral link copied.')
-    setTimeout(() => setCopied(false), 2000)
-  }
+  //   setCopied(true)
+  //   toast.success('Referral link copied.')
+  //   setTimeout(() => setCopied(false), 2000)
+  // }
 
   if (status === 'loading') {
     return <Loader variant="page" label="Loading your profile..." />
@@ -450,7 +450,7 @@ export default function Profile() {
 
       {/* Referrals Section (MSME only) */}
       {/* {isMsme && ( */}
-      <Card className="gap-0 border-border/70 shadow-sm">
+      {/* <Card className="gap-0 border-border/70 shadow-sm">
         <CardHeader className="flex flex-row items-center justify-between py-4">
           <CardTitle className="text-base font-semibold text-brand">
             Referrals
@@ -499,7 +499,7 @@ export default function Profile() {
             </Table>
           )}
         </CardContent>
-      </Card>
+      </Card> */}
       {/* )} */}
     </div>
   )

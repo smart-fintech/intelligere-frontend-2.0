@@ -52,8 +52,7 @@ import {
   currencyErrors,
   currencyVendors,
   isCurrencyErrorKey,
-  listedVendors,
-  pendingVendors,
+  withOtherCurrency,
   withVendorCurrencies,
 } from '@/Modules/Procurement/vendorCurrency'
 import { createEvent, updateEvent } from '@/Services/Procurement/procurementAutomationService'
@@ -76,11 +75,14 @@ import { useModuleAction } from '@/Hooks/useModuleAccess'
  *            new Bid. The Pre Bid's files are not copied (the API takes new
  *            uploads only), nor its technical bid (a Bid has none).
  *
- * A vendor from another country than the company's gets a currency and its
- * conversion rate for THIS event (Vendor Currency, see vendorCurrency), written
- * on its entries as the products are saved - on a create and on an edit alike,
- * where a saved pair can be changed. Nothing is saved while a vendor's country
- * still needs the country list.
+ * Every vendor of the event has its own Other Currency box under Vendor
+ * Currency, as a Sales Invoice's party has (withOtherCurrency): unticked - the
+ * default - it bids in the company's currency (INR) and no pair is saved;
+ * ticked, it gets a currency (USD to start) and its conversion rate for THIS
+ * event, written on its entries as the products are saved - on a create and on
+ * an edit alike, where a vendor with a saved pair opens ticked and can be
+ * changed. A ticked vendor is not saved while the country list (its
+ * currencies) is still loading.
  *
  * Nothing is sent until every check here passes. Each error is shown on its own
  * field (one flat map, see rowErrorKey) and nothing moves the view: the footer
@@ -500,29 +502,34 @@ export default function EventFormModal({ kind, event = null, fromPreBid = null, 
   const products = useProductOptions(companyName)
   const companyVendors = useCompanyVendors(companyId)
 
-  // Each vendor's { currency, conversion_rate } as typed in this form, by vendor key - this event's only.
+  // Each vendor's { otherCurrency, currency, conversion_rate } as set in this form, by vendor key - this event's only.
   const [currencyValues, setCurrencyValues] = useState({})
   const currency = useCompanyCurrency()
-  const vendorsOf = (list) =>
-    currencyVendors({
-      rows: list,
-      companyVendors: companyVendors.data ?? NO_ROWS,
-      countryList: currency.countryList,
-      companyCountry: currency.companyCountry,
-      loaded: currency.loaded,
-    })
-  const eventVendors = useMemo(
-    () =>
+  const vendorsOf = (list, values) =>
+    withOtherCurrency(
       currencyVendors({
-        rows,
+        rows: list,
         companyVendors: companyVendors.data ?? NO_ROWS,
         countryList: currency.countryList,
         companyCountry: currency.companyCountry,
         loaded: currency.loaded,
       }),
-    [rows, companyVendors.data, currency.countryList, currency.companyCountry, currency.loaded],
+      values,
+    )
+  const eventVendors = useMemo(
+    () =>
+      withOtherCurrency(
+        currencyVendors({
+          rows,
+          companyVendors: companyVendors.data ?? NO_ROWS,
+          countryList: currency.countryList,
+          companyCountry: currency.companyCountry,
+          loaded: currency.loaded,
+        }),
+        currencyValues,
+      ),
+    [rows, currencyValues, companyVendors.data, currency.countryList, currency.companyCountry, currency.loaded],
   )
-  const currencyLines = listedVendors(eventVendors)
 
   const setField = (field, value) => {
     setMaster((previous) => ({ ...previous, [field]: value }))
@@ -539,16 +546,17 @@ export default function EventFormModal({ kind, event = null, fromPreBid = null, 
   // After a failed Save, each change re-checks only what was flagged in its part of the form.
   const handleRows = (next) => {
     setRows(next)
-    // A vendor taken off, or now domestic, takes its currency messages with it.
-    const nextCurrencyErrors = currencyErrors(vendorsOf(next), currencyValues, currency.currencies)
+    // A vendor taken off takes its currency messages with it.
+    const nextCurrencyErrors = currencyErrors(vendorsOf(next, currencyValues), currencyValues, currency.currencies)
     setErrors((previous) =>
       recheckErrors(recheckErrors(previous, rowErrors(next), isRowErrorKey), nextCurrencyErrors, isCurrencyErrorKey),
     )
   }
   const handleCurrencies = (next) => {
     setCurrencyValues(next)
+    // An unticked vendor takes its currency messages with it.
     setErrors((previous) =>
-      recheckErrors(previous, currencyErrors(eventVendors, next, currency.currencies), isCurrencyErrorKey),
+      recheckErrors(previous, currencyErrors(vendorsOf(rows, next), next, currency.currencies), isCurrencyErrorKey),
     )
   }
   const handleTechnical = (next) => {
@@ -580,14 +588,10 @@ export default function EventFormModal({ kind, event = null, fromPreBid = null, 
   const handleSave = async () => {
     setProblem(null)
 
-    // A vendor that may be foreign is never saved on a guess: its country, or its currency, needs the country list.
+    // A vendor with Other Currency ticked needs the country list for its currency.
     const listLoading = currency.status === 'idle' || currency.status === 'loading'
-    if (pendingVendors(eventVendors).length > 0 || (listLoading && currencyLines.length > 0)) {
-      setProblem(
-        currency.status === 'failed'
-          ? 'The country list could not be loaded - retry it under Vendor Currency before saving.'
-          : 'The country list is still loading - try again in a moment.',
-      )
+    if (listLoading && eventVendors.some((vendor) => vendor.required)) {
+      setProblem('The country list is still loading - try again in a moment.')
       return
     }
 
@@ -768,7 +772,7 @@ export default function EventFormModal({ kind, event = null, fromPreBid = null, 
           />
         </Section>
 
-        {currencyLines.length > 0 ? (
+        {eventVendors.length > 0 ? (
           <Section
             title="Vendor Currency"
             aside={
@@ -778,7 +782,8 @@ export default function EventFormModal({ kind, event = null, fromPreBid = null, 
             }
           >
             <VendorCurrencyFields
-              vendors={currencyLines}
+              otherCurrency
+              vendors={eventVendors}
               values={currencyValues}
               currencies={currency.currencies}
               base={currency.base}

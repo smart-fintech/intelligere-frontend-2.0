@@ -24,11 +24,14 @@ import { useEffect } from 'react'
 
 import { appSocket } from '@/Services/Global/socketService'
 import { tallySocket } from '@/Services/Tally/tallyConnectionService'
+import { notificationSocket } from '@/Services/Notification/notificationService'
 import { isLoggedIn, onTokensChanged } from '@/Services/Auth/tokenService'
 
-// Every connection whose lifecycle follows the session: the shared one, and
-// the footer's dedicated Tally-check one. Each still opens only when used.
-const SOCKETS = [appSocket, tallySocket]
+// Every connection whose lifecycle follows the session: the shared one, the
+// footer's dedicated Tally-check one, and the bell's receive-only
+// ws/notifications/. Each still opens only when used (the bell's when the
+// bell is on screen), and every one is closed on sign-out.
+const SOCKETS = [appSocket, tallySocket, notificationSocket]
 
 const SocketProvider = ({ children }) => {
   useEffect(() => {

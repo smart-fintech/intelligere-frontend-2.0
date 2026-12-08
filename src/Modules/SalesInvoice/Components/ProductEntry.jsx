@@ -65,6 +65,9 @@ const GST_SLAB_OPTIONS = GST_RATES.map((rate) => ({ value: rate, label: `${rate}
  *   figures         lineFigures(entry) - for the Amount box
  *   withDiscount    the Disc. % box is shown
  *   errors          the form's errors (this form's are 'entry.<field>')
+ *   descriptionFields   the fields a chosen SKU's Description of Goods is
+ *                   made of (invoiceDescriptionFields, lineFromSku) - [] for
+ *                   the product's own Description
  *   lookup          Sales Invoice's documents: the product dropdown also finds
  *                   a product by its Product ID and SKU Code, choosing that
  *                   exact SKU (productSearchOptions), and Quantity shows what
@@ -89,6 +92,7 @@ export default function ProductEntry({
   withDiscount,
   errors,
   lookup = false,
+  descriptionFields = [],
   disabled,
   onUpdate,
 }) {
@@ -151,7 +155,7 @@ export default function ProductEntry({
             // One SKU of a product, found by its code or ID: that SKU, never another of the product.
             if (skuValue) {
               const chosen = productsByKey.get(key)
-              if (chosen) onUpdate((current) => lineFromVariant(current, chosen, skuValue), ['productKey', 'skuValue', 'hsn', 'rate', 'gstRate'])
+              if (chosen) onUpdate((current) => lineFromVariant(current, chosen, skuValue, descriptionFields), ['productKey', 'skuValue', 'hsn', 'rate', 'gstRate'])
               return
             }
             // Radix can report '' on its own (see CodeSelector); re-choosing the
@@ -181,7 +185,7 @@ export default function ProductEntry({
             disabled={disabled}
             onChange={(value) => {
               if (!value || value === entry.skuValue) return
-              onUpdate((current) => lineFromSku(current, product, value), ['skuValue', 'hsn', 'rate', 'gstRate'])
+              onUpdate((current) => lineFromSku(current, product, value, descriptionFields), ['skuValue', 'hsn', 'rate', 'gstRate'])
             }}
           />
         </div>

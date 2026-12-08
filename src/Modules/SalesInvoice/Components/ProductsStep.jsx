@@ -194,6 +194,8 @@ export default function ProductsStep({
   orders = null,
   partyLabel = 'buyer',
   productLookup = false,
+  // The fields a SKU's Description of Goods is made of (invoiceDescriptionFields) - [] for the product's own Description.
+  descriptionFields = [],
   // Amounts in another currency (Other Currency - documentCurrency's moneyFormatter); INR by default.
   formatMoney = formatINR,
   disabled,
@@ -242,7 +244,7 @@ export default function ProductsStep({
   /** A scanned barcode's product and exact SKU: into the entry form, every detail filled - only the quantity is left. */
   const fillFromBarcode = ({ product, skuValue }) => {
     // From the entry as it is by then - a scan put back out of Quantity has just emptied it again.
-    updateEntry((current) => lineFromVariant(current, product, skuValue), ['productKey', 'skuValue', 'hsn', 'rate', 'gstRate'])
+    updateEntry((current) => lineFromVariant(current, product, skuValue, descriptionFields), ['productKey', 'skuValue', 'hsn', 'rate', 'gstRate'])
     const quantity = window.document.getElementById('entry-quantity')
     quantity?.focus()
     // Selected once the filled-in entry is drawn, so what is typed replaces any quantity there.
@@ -260,7 +262,7 @@ export default function ProductsStep({
 
   /** A row of the buyer's earlier products: into the entry form, never straight onto the invoice. */
   const pick = (row) => {
-    const next = lineFromExistingProduct(form.entry, row, products.list)
+    const next = lineFromExistingProduct(form.entry, row, products.list, descriptionFields)
     if (!next) {
       toast.error('That product is no longer in the product list.')
       return
@@ -364,6 +366,7 @@ export default function ProductsStep({
               lut={Boolean(settings.lut)}
               errors={errors}
               lookup={productLookup}
+              descriptionFields={descriptionFields}
               disabled={disabled}
               onUpdate={updateEntry}
             />

@@ -49,12 +49,13 @@ import {
   findDocumentType,
 } from '@/Constants/salesInvoice'
 import { percentOf, toPaise } from '@/Modules/Payment/pricing'
-import { savedValue } from '@/Modules/Dashboard/productList'
+import { PRODUCT_FIELD, savedValue } from '@/Modules/Dashboard/productList'
 import { getLedgerSac } from '@/Services/Ledger/ledgerService'
 import { isValidGstNumber } from '@/Services/Gst/gstService'
 import { fileUrlOf } from '@/Services/Global/apiHelpers'
 import { DEFAULT_COUNTRY } from '@/Services/Global/locationService'
 import { toInputDate } from '@/Utils/date'
+import { skuAttributes } from '@/Utils/skuAttributes'
 import { isValidEmail, isValidPan, isValidPhone, isValidPincode, isValidWebsite } from '@/Utils/validation'
 
 /* ------------------------------------------------------------------ */
@@ -793,10 +794,49 @@ export const lineFromServiceLedger = (line, ledger, ledgerId) => ({
   gstRate: slabOf(ledger?.gst_rate),
 })
 
-/** A line after its SKU is chosen: the SKU's own values, over the product's. */
-export const lineFromSku = (line, product, skuValue) => {
+/**
+ * The Customised Fields a SKU's Description of Goods is made of: those the
+ * company marked "invoice_description": true (inventory/company_dynamic_fields/,
+ * as useCustomFields reads it), in the list's order, each once. Product Name is
+ * left out - the row already prints it. [] when none is marked.
+ */
+export const invoiceDescriptionFields = (customFields) => [
+  ...new Set(
+    (Array.isArray(customFields) ? customFields : [])
+      .filter((field) => field?.invoice_description === true)
+      .map((field) => textOf(field.field_name))
+      .filter((name) => name && name !== PRODUCT_FIELD.NAME),
+  ),
+]
+
+/**
+ * A SKU's Description of Goods from those fields - "Color: Red, Width: 365".
+ * Each value is the SKU's sku_details one (skuAttributes), else the SKU's own
+ * field, else its product's; a field with no value is left out.
+ */
+const skuDescription = (product, variant, fields) => {
+  const details = skuAttributes(variant?.source)
+  return fields
+    .map((name) => {
+      const value = details.find((detail) => detail.name === name)?.value || productValue(product, variant, [name])
+      return value ? `${name}: ${value}` : ''
+    })
+    .filter(Boolean)
+    .join(', ')
+}
+
+/**
+ * A line after its SKU is chosen: the SKU's own values, over the product's.
+ * `descriptionFields` (invoiceDescriptionFields - a company that manages SKUs
+ * and marked some): its Description of Goods is made of them; else it is the
+ * product's own Description, as always.
+ */
+export const lineFromSku = (line, product, skuValue, descriptionFields = []) => {
   const updated = { ...line, skuValue }
-  return { ...updated, ...productFields(product, lineVariant(product, updated)) }
+  const variant = lineVariant(product, updated)
+  const fields = productFields(product, variant)
+  if (descriptionFields.length > 0) fields.description = skuDescription(product, variant, descriptionFields).slice(0, DESCRIPTION_MAX_LENGTH)
+  return { ...updated, ...fields }
 }
 
 /**
@@ -804,9 +844,9 @@ export const lineFromSku = (line, product, skuValue) => {
  * from the search: the product's values, then that SKU's over them. A product
  * without SKUs is filled from its only one, as lineFromProduct does.
  */
-export const lineFromVariant = (line, product, skuValue) => {
+export const lineFromVariant = (line, product, skuValue, descriptionFields = []) => {
   const next = lineFromProduct(line, product)
-  return isSkuManaged(product) ? lineFromSku(next, product, skuValue) : next
+  return isSkuManaged(product) ? lineFromSku(next, product, skuValue, descriptionFields) : next
 }
 
 /**
@@ -894,7 +934,7 @@ export const productSearchOptions = (options, productsByKey, { withSkuCode = tru
  *
  * -> the new entry, or null when that product is no longer in the list.
  */
-export const lineFromExistingProduct = (line, existing, products) => {
+export const lineFromExistingProduct = (line, existing, products, descriptionFields = []) => {
   const name = textOf(existing?.['Product Name'] ?? existing?.product_name ?? existing?.Products)
   const product = products.find((candidate) => sameText(candidate.name, name))
   if (!product) return null
@@ -903,7 +943,7 @@ export const lineFromExistingProduct = (line, existing, products) => {
   const skuCode = textOf(existing?.sku_code)
   if (skuCode && isSkuManaged(product)) {
     const index = product.variants.findIndex((variant) => sameText(variant.skuCode, skuCode))
-    if (index >= 0) next = lineFromSku(next, product, skuValueOf(product.variants[index], index))
+    if (index >= 0) next = lineFromSku(next, product, skuValueOf(product.variants[index], index), descriptionFields)
   }
   const hsn = textOf(existing?.hsn_sac_code ?? existing?.Hsn_code)
   // A GST rate on the row (under the names the product data uses) is the slab

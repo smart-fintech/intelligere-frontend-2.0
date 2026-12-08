@@ -185,7 +185,8 @@ export default function CustomFields() {
         variant="default"
         icon={ArrowUpDown}
         onClick={openSequence}
-        disabled={!actionsEnabled || !companyName || loading || current.rows.length < 2}
+        disabled={!companyName || loading || current.rows.length < 2}
+        // disabled={!actionsEnabled || !companyName || loading || current.rows.length < 2}
       >
         Sequence Fields
       </Button>

@@ -2,13 +2,14 @@ import { Globe, HelpCircle, Loader2 } from 'lucide-react'
 
 import { CurrencySelect } from '@/Components/Common/CurrencySelect'
 import { InlineAlert, RetryButton } from '@/Components/Common/DataList'
-import { Field } from '@/Components/Common/FormFields'
+import { CheckboxField, Field } from '@/Components/Common/FormFields'
 import {
   VENDOR_COUNTRY,
   cleanRate,
   currencyErrorKey,
   currencyValue,
   findCurrency,
+  isOtherCurrency,
   rateSentence,
 } from '@/Modules/Procurement/vendorCurrency'
 
@@ -27,6 +28,12 @@ import {
  *
  * `values` is { [vendor key]: { currency, conversion_rate } }; onChange gets
  * the whole map back.
+ *
+ * With `otherCurrency` (the Add/Edit Bid form) every vendor is listed with its
+ * own Other Currency box, kept in `values` as `otherCurrency` - the Sales
+ * Invoice's box (PartyCurrencyCard), one per vendor: unticked, it bids in the
+ * company's currency and only that is said; ticked, its currency (USD to start,
+ * see withOtherCurrency) and rate. The vendors come in already set by their box.
  */
 
 function CountryLine({ vendor }) {
@@ -37,7 +44,7 @@ function CountryLine({ vendor }) {
       </span>
     )
   }
-  if (vendor.status === VENDOR_COUNTRY.UNKNOWN) {
+  if (vendor.status === VENDOR_COUNTRY.UNKNOWN && !vendor.country) {
     return (
       <span className="inline-flex items-center gap-1">
         <HelpCircle className="size-3.5 shrink-0" aria-hidden="true" /> Country unknown - fill only if it bids in
@@ -45,6 +52,7 @@ function CountryLine({ vendor }) {
       </span>
     )
   }
+  if (!vendor.country) return null
   return (
     <span className="inline-flex items-center gap-1">
       <Globe className="size-3.5 shrink-0" aria-hidden="true" /> {vendor.country}
@@ -110,6 +118,7 @@ export default function VendorCurrencyFields({
   // Another screen's own (an invoice's party - SalesInvoice/Components/PartyCurrencyCard); Procurement's by default.
   idPrefix = 'procurement-currency',
   loadNote = 'Vendors from another country need it for their currency, so this cannot be saved until it loads.',
+  otherCurrency = false,
 }) {
   // Only what was changed is kept, so a field left alone still follows its saved value or its default
   // (a currency that could not be offered while the list was down is picked up once it loads).
@@ -130,6 +139,8 @@ export default function VendorCurrencyFields({
             const currency = findCurrency(currencies, value.currency)
             const id = `${idPrefix}-${vendor.key.replace(/[^a-z0-9_-]/gi, '_')}`
             const waiting = vendor.status === VENDOR_COUNTRY.PENDING
+            const ticked = !otherCurrency || isOtherCurrency(vendor, values)
+            const baseCode = base?.code || 'INR'
             return (
               <li
                 key={vendor.key}
@@ -142,29 +153,47 @@ export default function VendorCurrencyFields({
                   <p className="text-xs text-muted-foreground">
                     <CountryLine vendor={vendor} />
                   </p>
+                  {otherCurrency ? (
+                    <CheckboxField
+                      id={`${id}-other`}
+                      label="Other Currency"
+                      checked={ticked}
+                      disabled={disabled}
+                      onCheckedChange={(checked) => set(vendor, { otherCurrency: checked })}
+                      className="mt-1.5"
+                    />
+                  ) : null}
                 </div>
-                <CurrencySelect
-                  id={`${id}-code`}
-                  label="Currency"
-                  required={vendor.required}
-                  currencies={currencies}
-                  value={value.currency}
-                  loading={status === 'idle' || status === 'loading'}
-                  placeholder={status === 'failed' ? 'Not loaded' : 'Select'}
-                  error={errors[currencyErrorKey(vendor.key, 'currency')]}
-                  disabled={disabled || waiting}
-                  onChange={(code) => set(vendor, { currency: code })}
-                />
-                <RateField
-                  id={`${id}-rate`}
-                  vendor={vendor}
-                  value={value}
-                  currency={currency}
-                  base={base}
-                  error={errors[currencyErrorKey(vendor.key, 'conversion_rate')]}
-                  disabled={disabled || waiting}
-                  onChange={(rate) => set(vendor, { conversion_rate: rate })}
-                />
+                {ticked ? (
+                  <>
+                    <CurrencySelect
+                      id={`${id}-code`}
+                      label="Currency"
+                      required={vendor.required}
+                      currencies={currencies}
+                      value={value.currency}
+                      loading={status === 'idle' || status === 'loading'}
+                      placeholder={status === 'failed' ? 'Not loaded' : 'Select'}
+                      error={errors[currencyErrorKey(vendor.key, 'currency')]}
+                      disabled={disabled || waiting}
+                      onChange={(code) => set(vendor, { currency: code })}
+                    />
+                    <RateField
+                      id={`${id}-rate`}
+                      vendor={vendor}
+                      value={value}
+                      currency={currency}
+                      base={base}
+                      error={errors[currencyErrorKey(vendor.key, 'conversion_rate')]}
+                      disabled={disabled || waiting}
+                      onChange={(rate) => set(vendor, { conversion_rate: rate })}
+                    />
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground sm:col-span-2 sm:pt-5">
+                    This vendor bids in {baseCode}. Tick Other Currency to set another currency for it.
+                  </p>
+                )}
               </li>
             )
           })}

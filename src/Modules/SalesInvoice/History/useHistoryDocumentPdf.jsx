@@ -1,11 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
 
+import useCustomFields from '@/Hooks/useCustomFields'
 import { useSkuManagement } from '@/Hooks/useMasterDetails'
 import { toEwayBillModel } from '@/Modules/SalesInvoice/Document/ewayBillModel'
 import { toInvoiceModel } from '@/Modules/SalesInvoice/Document/invoiceModel'
 import { readFileDataUrl } from '@/Modules/SalesInvoice/Document/useFileDataUrl'
 import { formFromSavedDocument } from '@/Modules/SalesInvoice/documentPrefill'
-import { applicableForm, createInvoiceForm, documentProfile, gstByRate, invoiceFigures } from '@/Modules/SalesInvoice/salesInvoiceForm'
+import { applicableForm, createInvoiceForm, documentProfile, gstByRate, invoiceDescriptionFields, invoiceFigures } from '@/Modules/SalesInvoice/salesInvoiceForm'
 import useDocumentMappings from '@/Modules/SalesInvoice/useDocumentMappings'
 import useInvoiceReferenceData from '@/Modules/SalesInvoice/useInvoiceReferenceData'
 import HistoryPdfJob from '@/Modules/SalesInvoice/History/HistoryPdfJob'
@@ -51,11 +52,14 @@ export default function useHistoryDocumentPdf(company) {
   const mappings = useDocumentMappings(companyId, MAPPING_DOCUMENT_TYPE.SALES)
   // SKU codes printed only for a company that manages SKUs - as the workspace prints them.
   const showSku = useSkuManagement() === true
+  // Its fields marked "invoice_description" - as the workspace prints a SKU's Description of Goods.
+  const customFields = useCustomFields()
   const [job, setJob] = useState(null)
   const queue = useRef(Promise.resolve())
   const jobCount = useRef(0)
 
-  const statuses = [ledgers.status, banks.status, products.status]
+  // A company that manages SKUs waits for its Customised Fields too.
+  const statuses = [ledgers.status, banks.status, products.status, showSku ? customFields.status : 'ready']
   const status = statuses.includes('failed') || mappings.status === 'failed'
     ? 'failed'
     : statuses.some((value) => value === 'idle' || value === 'loading') || mappings.status !== 'ready'
@@ -99,10 +103,11 @@ export default function useHistoryDocumentPdf(company) {
           // The currency it was saved with (documentCurrency) - printed as when it was saved.
           currency: applicable.savedCurrency,
           showSku,
+          descriptionFields: showSku ? invoiceDescriptionFields(customFields.rows) : [],
         }),
       }
     },
-    [status, company, ledgers, products, banks, countries.data, mappings.ledgerMapping, showSku],
+    [status, company, ledgers, products, banks, countries.data, mappings.ledgerMapping, showSku, customFields.rows],
   )
 
   /** One at a time: each PDF starts once the one before it has finished. */

@@ -97,6 +97,7 @@
  */
 
 import {
+  DEFAULT_OTHER_CURRENCY,
   VENDOR_COUNTRY,
   currencyErrorKey,
   currencyErrors,
@@ -113,8 +114,8 @@ import { textOf } from '@/Modules/SalesInvoice/salesInvoiceForm'
 
 const objectOf = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {})
 
-/** The currency Other Currency starts on when ticked - any other can be chosen. */
-export const DEFAULT_OTHER_CURRENCY = 'USD'
+// The currency Other Currency starts on when ticked - Procurement's, shared with its vendors.
+export { DEFAULT_OTHER_CURRENCY }
 
 /** An amount typed in the company's currency, in the party's at `rate` - to the cent, as typed text ('' stays ''). */
 const inPartyCurrency = (value, rate) => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, LogOut, RefreshCw, User } from 'lucide-react'
+import { LogOut, RefreshCw, User } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { Button } from '@/Components/ui/button'
@@ -34,6 +34,7 @@ import {
 import { fetchCompanies } from '@/Store/Slices/companySlice'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import RecentCompaniesModal from '@/Modules/Company/Components/RecentCompaniesModal'
+import NotificationBell from '@/Modules/Notification/Components/NotificationBell'
 
 // import { selectActiveCompany } from '@/Store/Slices/companySlice'
 
@@ -79,8 +80,6 @@ export default function Header({ onToggleSidebar }) {
   // which account they are in.
   // const email = getItem(STORAGE_KEYS.EMAIL) || 'Signed in'
 
-  // TODO: replace with a real unread count from the notifications API.
-  const [notificationCount] = useState(3)
   // True only while the refresh animation is running.
   const [refreshing, setRefreshing] = useState(false)
 
@@ -444,16 +443,12 @@ export default function Header({ onToggleSidebar }) {
         )}
 
 
-        {/* Tally only - and so not shown until the ERP is known. */}
-        {isTally && (
-          <IconAction
-            label="Notifications"
-            icon={Bell}
-            badge={notificationCount}
-            // TODO: open the notifications panel once it exists.
-            onClick={() => toast.info('Notifications are coming soon.')}
-          />
-        )}
+        {/* For everybody - Intelligere and Tally, owners and sub users. It
+            follows the company the store says is active, whoever picked it.
+            The bell keeps its own state (the company's unread count, its
+            panel and its socket), so a new notification re-renders it, not
+            the header. */}
+        <NotificationBell />
         {/* Light / dark mode, for everybody. The choice is saved in this
             browser until logout - see Library/theme.js. */}
         <ThemeToggle />

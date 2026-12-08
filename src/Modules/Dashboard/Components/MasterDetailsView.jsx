@@ -41,7 +41,7 @@ export default function MasterDetailsView({ record, compName, email, onEdit }) {
       </DetailList>
 
       <div className="mt-3">
-        <InvoiceFormatPdf />
+        <InvoiceFormatPdf  onEdit={onEdit} />
       </div>
 
       <FormActions className="mt-3 border-t-0 pt-0 pb-1">

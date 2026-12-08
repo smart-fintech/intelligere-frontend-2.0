@@ -28,6 +28,10 @@
  *   unknown    either side unknown once the list is in -> shown, optional
  *   pending    the list is still needed -> shown, and the form cannot be saved
  *
+ * The Add/Edit Bid form overrides that with each vendor's Other Currency box
+ * (withOtherCurrency), as a Sales Invoice does for its party: unticked is
+ * domestic, ticked is foreign. The country is only shown.
+ *
  * WHAT IS SAVED - on the vendor's own entry in each product of THIS event
  * (product[].vendor[]), so it belongs to this auction only; another auction's
  * entry of the same vendor is never read:
@@ -292,6 +296,27 @@ export const currencyParty = ({ key, name, country, state, saved = null, country
     required: status === VENDOR_COUNTRY.FOREIGN,
   }
 }
+
+/** The currency Other Currency starts on when ticked - any other can be chosen (here and on an invoice's party). */
+export const DEFAULT_OTHER_CURRENCY = 'USD'
+
+/** Whether a vendor's Other Currency box is ticked: as it was set in the form, else whether this event saved a pair. */
+export const isOtherCurrency = (vendor, values) => values?.[vendor.key]?.otherCurrency ?? Boolean(vendor.saved)
+
+/**
+ * The vendors as Other Currency makes them - the Sales Invoice rule
+ * (SalesInvoice/documentCurrency's documentCurrencyParty), one box per vendor
+ * in `values` ({ [vendor key]: { otherCurrency, currency, conversion_rate } }):
+ * unticked, domestic - bids in the company's currency, no pair saved (one it
+ * had is dropped); ticked, foreign - currency and rate required, starting on
+ * USD unless a pair was saved. The country no longer decides.
+ */
+export const withOtherCurrency = (vendors, values) =>
+  asList(vendors).map((vendor) =>
+    isOtherCurrency(vendor, values)
+      ? { ...vendor, status: VENDOR_COUNTRY.FOREIGN, required: true, defaultCurrency: DEFAULT_OTHER_CURRENCY }
+      : { ...vendor, status: VENDOR_COUNTRY.DOMESTIC, required: false },
+  )
 
 /** The vendors the Vendor Currency section lists - all but the domestic ones. */
 export const listedVendors = (vendors) => asList(vendors).filter((vendor) => vendor.status !== VENDOR_COUNTRY.DOMESTIC)

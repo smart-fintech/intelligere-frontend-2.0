@@ -68,8 +68,20 @@ import { getUuid } from '@/Library/secureStorage'
  * this, once, at module level - never inside a component.
  *
  * `name` only labels the console lines, so two connections can be told apart.
+ *
+ * Two options are for a connection that is not the Tally consumer:
+ *
+ *   buildUrl   (uuid) => the full address. Without it the address is
+ *              WS_BASE_URL + WS_PATH + uuid + "/", as before. Either way no
+ *              uuid (signed out) means no connection.
+ *   keepAlive  true for a connection that must stay up for the whole session
+ *              and only listens (the bell's ws/notifications/). It never gives
+ *              up: every drop - and a server that was down at the first try -
+ *              is retried, 1s, 2s, 4s ... then every 30s, until it opens or the
+ *              user signs out. Rule 5 below is for connections that only open
+ *              when the user asks for something; this one nobody asks for.
  */
-export const createSocket = ({ name = 'socket' } = {}) => {
+export const createSocket = ({ name = 'socket', buildUrl: urlFor = null, keepAlive = false } = {}) => {
   const tag = `[${name}]`
 
   /**
@@ -158,6 +170,7 @@ export const createSocket = ({ name = 'socket' } = {}) => {
     const uuid = getUuid()
     if (!uuid) return null
 
+    if (urlFor) return urlFor(uuid)
     return `${ENV.WS_BASE_URL}${ENV.WS_PATH}${uuid}/`
   }
 
@@ -327,7 +340,9 @@ export const createSocket = ({ name = 'socket' } = {}) => {
   const scheduleRetry = () => {
     if (retryTimer || !allowed || !needed()) return
 
-    if (!everConnected || failedTries >= ENV.WS_MAX_RETRIES) {
+    // keepAlive (see createSocket) never stops; the wait below tops out at
+    // MAX_RETRY_MS, so a server that stays down is asked about twice a minute.
+    if (!keepAlive && (!everConnected || failedTries >= ENV.WS_MAX_RETRIES)) {
       stopTrying()
       return
     }

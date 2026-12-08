@@ -294,6 +294,14 @@ export const withRemainderType = (ref, type) => ({
 /* ------------------------------------------------------------------ */
 
 /**
+ * An entry's Agst Ref bill lines as the `ref` field, the same for Tally and for
+ * the Intelligere PUT:
+ *   ref: { 1: { invoice_no, invoice_amount, Bill_type }, ..., n: {...} }
+ * No lines - no `ref` key.
+ */
+const refField = (lines) => (lines && Object.keys(lines).length ? { ref: lines } : {})
+
+/**
  * One row of the Tally message (`bank_statement_data`), field for field as the
  * Tally connector reads it - the amount in Credit and its negative in Debit,
  * whichever side it is on:
@@ -318,7 +326,7 @@ export const toTallyRow = (entry, { companyName, bankLedger, email, remainingLed
     Credit: amount,
     Debit: `-${amount}`,
     Vouchetype: entry.Vouchetype,
-    ...(lines && Object.keys(lines).length ? { ref: lines } : {}),
+    ...refField(lines),
     is_verified: true,
     prevoius_created_on: 'null',
     prevoius_zero_cr_dr: number(entry.credit) > 0 ? 'Credit' : 'Debit',
@@ -333,18 +341,14 @@ export const toTallyRow = (entry, { companyName, bankLedger, email, remainingLed
 /**
  * One row of the verify update (PUT bankstmnt-entry/) - only `id` is required there.
  *
- * Given the entry's Agst Ref, the row carries the same bill lines the Tally
- * message sends as `ref` (toTallyRow), as the list the PUT reads them in:
- *   agst_ref: [{ invoice_no, invoice_amount, Bill_type }, ...]
- * An entry with no ref has no `agst_ref` key - the PUT then keeps what it had.
+ * Given the entry's Agst Ref, the row carries it exactly as the Tally message
+ * does (toTallyRow): `ref: { 1: {...}, 2: {...} }`. An entry with no ref has no
+ * `ref` key - the PUT then keeps what it had.
  */
-export const toVerifyRow = (entry, remainingLedger, ref) => {
-  const agstRef = Object.values(ref?.lines ?? {})
-  return {
-    ...toVerifyFields(entry, remainingLedger),
-    ...(agstRef.length ? { agst_ref: agstRef } : {}),
-  }
-}
+export const toVerifyRow = (entry, remainingLedger, ref) => ({
+  ...toVerifyFields(entry, remainingLedger),
+  ...refField(ref?.lines),
+})
 
 const toVerifyFields = (entry, remainingLedger) => ({
   id: entry.sr_no,

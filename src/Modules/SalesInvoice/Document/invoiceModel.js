@@ -83,11 +83,18 @@ const labelOf = (options, value) => options.find((option) => option.value === va
  *                       party-currency copy (documentCurrency's
  *                       foreignCurrencyForm), and the sheet says which currency
  *                       it is in, with the company-currency total (moneyLine)
- * @param showSku        the company manages SKUs (useSkuManagement): a line's SKU
- *                       code is printed beside its name, and the SKU's own
- *                       details under it (skuDetailsOf) - not otherwise
+ * @param showSku        the company manages SKUs (useSkuManagement): the SKU's
+ *                       own details are printed under a line's name
+ *                       (skuDetailsOf) - not otherwise. The name is the
+ *                       product's alone, never with its SKU code.
+ * @param descriptionFields  the fields marked "invoice_description"
+ *                       (invoiceDescriptionFields) for a company that manages
+ *                       SKUs: a line's Description of Goods is made of them
+ *                       when its SKU is chosen (lineFromSku), so no other SKU
+ *                       details are printed - only its name and description,
+ *                       as saved. [] - the SKU details, as always.
  */
-export function toInvoiceModel({ form, figures, gst, productsByKey, ledgersById, bank, images, currency = null, baseCode = 'INR', money = null, showSku = true }) {
+export function toInvoiceModel({ form, figures, gst, productsByKey, ledgersById, bank, images, currency = null, baseCode = 'INR', money = null, showSku = true, descriptionFields = [] }) {
   const { seller, buyer, document } = form
   const interState = figures.tax.interState
   const ledgerOf = (id) => (id ? ledgersById.get(String(id)) : null)
@@ -114,10 +121,10 @@ export function toInvoiceModel({ form, figures, gst, productsByKey, ledgersById,
         kind: 'product',
         sr: index + 1,
         id: line.id,
-        name: service ? (ledgerOf(line.ledgerId)?.ledger_name ?? '') : [product?.name, skuCode].filter(Boolean).join(' - '),
+        name: service ? (ledgerOf(line.ledgerId)?.ledger_name ?? '') : (product?.name ?? ''),
         service,
         productName: service ? '' : (product?.name ?? ''),
-        skuDetails: skuCode ? skuDetailsOf(variant, line.description) : '',
+        skuDetails: skuCode && descriptionFields.length === 0 ? skuDetailsOf(variant, line.description) : '',
         description: line.description,
         hsn: line.hsn,
         quantity: Number(line.quantity) || 0,

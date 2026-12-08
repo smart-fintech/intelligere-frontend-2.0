@@ -328,7 +328,7 @@ function OrderVendors({ order, warehouseName, onQuote }) {
 const COLUMNS = [
   { key: 'serial', width: 70, head: 'S.No.', cell: (order, ctx) => ctx.serial, cellClass: 'tabular-nums text-brand-muted' },
   { key: 'documentNo', width: 180, head: 'SO Number', cell: (order) => order.documentNo || '--', cellClass: 'truncate font-medium' },
-  { key: 'vendors', width: 320, head: 'Vendors', cell: (order) => order.vendorNames || '--', cellClass: 'truncate' },
+  // { key: 'vendors', width: 320, head: 'Vendors', cell: (order) => order.vendorNames || '--', cellClass: 'truncate' },
   { key: 'count', width: 110, head: 'No. of Vendors', align: 'center', cell: (order) => order.vendors.length, cellClass: 'tabular-nums' },
   {
     key: 'quoted',

@@ -277,7 +277,7 @@ function MoreFiltersPopover({ view, tucked, buttonLabel, title }) {
 
         {/* A long name is cut short, with the whole of it on hover - and a
             long value inside its box the same way. */}
-        <div className="grid min-h-0 grid-cols-1 gap-x-3 gap-y-2.5 overflow-y-auto overscroll-contain p-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid min-h-0 grid-cols-2 gap-x-3 gap-y-2.5 overflow-y-auto overscroll-contain p-3 sm:grid-cols-3 lg:grid-cols-4">
           {tucked.map(([field, label]) => (
             <div key={field} className="min-w-0 space-y-1">
               <p className={cn(fieldLabelClass, 'truncate')} title={label}>

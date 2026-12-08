@@ -17,7 +17,7 @@ import { PdfFrame } from '@/Modules/SalesInvoice/History/HistoryPdfModal'
 
 const NAME = 'Sales Invoice format'
 
-export default function InvoiceFormatPdf() {
+export default function InvoiceFormatPdf({ onEdit }) {
   const [previewing, setPreviewing] = useState(false)
 
   return (
@@ -26,9 +26,11 @@ export default function InvoiceFormatPdf() {
 
       <div className="flex w-full max-w-xs items-center gap-2.5 rounded-md border border-brand bg-brand-soft px-2.5 py-1.5 shadow-xs ring-2 ring-brand/30 transition-colors dark:bg-brand/15">
         {/* Ticked, like a chosen checkbox: this is the format in use. */}
-        <span className="flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-brand text-white" aria-hidden="true">
-          <Check className="size-3" strokeWidth={3} />
-        </span>
+        {!onEdit ? (
+          <span className="flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-brand text-white" aria-hidden="true">
+            <Check className="size-3" strokeWidth={3} />
+          </span>
+        ) : null}
         <FileText className="size-4 shrink-0 text-brand" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-brand">
           {NAME} <span className="font-normal text-muted-foreground">(PDF)</span>

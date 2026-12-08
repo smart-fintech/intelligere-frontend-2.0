@@ -69,6 +69,7 @@ import { isTallyConnectedFor } from '@/Services/Tally/tallyConnectionService'
 import useInventoryAccess from '@/Hooks/useInventoryAccess'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import { useSkuManagement } from '@/Hooks/useMasterDetails'
+import useCustomFields from '@/Hooks/useCustomFields'
 import { isAccountingProfessionalType } from '@/Services/Auth/accessService'
 import { buildPrefillFrom, getPrefillDocumentDetails, readPrefillFrom } from '@/Services/Invoice/documentPrefillService'
 import { downloadTextFile } from '@/Utils/fileDownload'
@@ -84,6 +85,7 @@ import {
   applicableForm,
   createInvoiceForm,
   documentProfile,
+  invoiceDescriptionFields,
   invoiceFigures,
   invoiceNumberOf,
   lineVariant,
@@ -561,6 +563,9 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
   const bank = banks.list.find((entry) => String(entry.id) === String(applicable.document.bankId)) ?? null
   // SKU codes are printed only for a company that manages SKUs.
   const showSku = useSkuManagement() === true
+  // Its Customised Fields marked "invoice_description" - what a SKU's Description of Goods is made of (lineFromSku).
+  const customFieldRows = useCustomFields().rows
+  const descriptionFields = useMemo(() => (showSku ? invoiceDescriptionFields(customFieldRows) : []), [showSku, customFieldRows])
 
   const model = useMemo(
     () =>
@@ -576,8 +581,9 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
         currency: documentCurrency,
         baseCode: companyCurrency.base?.code ?? 'INR',
         showSku,
+        descriptionFields,
       }),
-    [applicable, figures, gstLedgers, products.byKey, ledgers.byId, bank, logo, signature, paymentQr, documentCurrency, companyCurrency.base, showSku],
+    [applicable, figures, gstLedgers, products.byKey, ledgers.byId, bank, logo, signature, paymentQr, documentCurrency, companyCurrency.base, showSku, descriptionFields],
   )
   /* ---- the same document in the party's currency (documentCurrency's foreignCurrencyForm) ----
      A second calculation beside the one above, never in its place: saved as
@@ -613,9 +619,10 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
               baseTotal: Math.round(figures.totalPaise) / 100,
             },
             showSku,
+            descriptionFields,
           })
         : null,
-    [foreign, products.byKey, ledgers.byId, bank, logo, signature, paymentQr, baseCode, documentCurrency, partyCurrencyName, figures.totalPaise, showSku],
+    [foreign, products.byKey, ledgers.byId, bank, logo, signature, paymentQr, baseCode, documentCurrency, partyCurrencyName, figures.totalPaise, showSku, descriptionFields],
   )
   // The preview's currency toggle: what is SHOWN (and downloaded) only - nothing saved changes with it.
   // Until it is used, it follows Other Currency: the document in the currency it is entered in.
@@ -1646,6 +1653,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
               mappingType={mappingType}
               // Sales Invoice and its other documents only - not Purchase Invoice.
               productLookup={parties.company === 'seller'}
+              descriptionFields={descriptionFields}
               chargeSac={
                 chargeSacRule
                   ? {
