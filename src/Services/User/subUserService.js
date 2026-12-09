@@ -71,8 +71,9 @@
  * read from the company's record, which is already what they were given in it:
  *
  *   modules          the company's own active and premium modules
- *   Send to Tally    offered only where they hold it themselves. Where they do
- *                    not, another sub user's saved value is left as it is
+ *   Send to Tally,   each offered only where they hold it themselves. Where
+ *   Product Details  they do not, another sub user's saved value is left as
+ *                    it is
  *   role             where the company has Multi Department
  *
  * Every helper that depends on it takes the user type as `userType` - which
@@ -177,14 +178,15 @@ export const PROFESSIONAL_SUB_USER_MODULES = [
  * Where the company has it, it goes up when ticked as above; where it does
  * not, Product Details is a plain permission and nothing more goes up.
  *
- * A SUB USER parent is the other way round (usesProductDetailsAsModule):
+ * A SUB USER parent (usesProductDetailsAsModule is false for them):
  *
- *   company without Inventory Management     Product Details offered, as a
- *                                            plain permission - nothing more
- *                                            goes up with it
- *   company with Inventory Management        no Product Details; Inventory
- *                                            Management is a premium module
- *                                            to tick like any other
+ *   Product Details     offered only where they hold it themselves - the
+ *                       company record's Permissions["Product Details"] is
+ *                       true - as a plain permission: nothing more goes up
+ *                       with it. Where they do not, another sub user's saved
+ *                       value is left as it is, as with Send to Tally
+ *   Inventory Management  a premium module to tick like any other, where the
+ *                       company's `premium_modules` (theirs) lists it
  *
  * The company record is left as it came; only what the form offers changes.
  */
@@ -225,20 +227,32 @@ export const getCompanyModules = (company, userType) => {
 }
 
 /**
+ * Whether the signed-in sub user holds a permission in a company - its
+ * record's own `Permissions` (tally/user-companies-list/). Only `true` is yes.
+ */
+const holdsPermission = (company, key) => company?.Permissions?.[key] === true
+
+/**
+ * The permissions a sub user parent hands out only where they hold them,
+ * and whose saved value they leave alone where they do not.
+ */
+const HELD_ONLY_PERMISSIONS = [PRODUCT_DETAILS_PERMISSION, SEND_TO_TALLY_PERMISSION]
+
+/**
  * The permissions offered for one company, in the usual order: Product
  * Details always for an Accounting Professional; for a sub user parent only
- * for a company WITHOUT Inventory Management; for anyone else (an MSME) only
- * for a company with it (its `premium_modules`) - and Send to Tally only for
+ * where they hold it; for anyone else (an MSME) only for a company with
+ * Inventory Management (its `premium_modules`) - and Send to Tally only for
  * an MSME, or a sub user who holds it in this company.
  */
 export const getCompanyPermissions = (company, userType) => {
   const withProductDetails = isAccountingProfessionalType(userType)
     ? true
-    : usesProductDetailsAsModule(userType)
-      ? hasInventoryManagement(company)
-      : !hasInventoryManagement(company)
+    : isSubUserParent(userType)
+      ? holdsPermission(company, PRODUCT_DETAILS_PERMISSION)
+      : hasInventoryManagement(company)
   const withSendToTally = isSubUserParent(userType)
-    ? company?.Permissions?.[SEND_TO_TALLY_PERMISSION] === true
+    ? holdsPermission(company, SEND_TO_TALLY_PERMISSION)
     : isMsmeType(userType)
   return SUB_USER_PERMISSIONS.filter(
     (name) =>
@@ -597,8 +611,8 @@ const toFormPermission = (key) => SUB_USER_PERMISSIONS.find((name) => permission
  * company offers (getCompanyPermissions), true or false; one it does not
  * offer is left out. Over `stored` (a block's own, when it is changed), each
  * goes under the key it was stored under, and keys the form does not know
- * stay as they were - as does Send to Tally when a sub user who does not hold
- * it makes the change.
+ * stay as they were - as do Send to Tally and Product Details when a sub user
+ * who does not hold them makes the change (HELD_ONLY_PERMISSIONS).
  */
 const toPermissionsBlock = (company, selected, stored = {}, userType) => {
   const offered = getCompanyPermissions(company, userType)
@@ -607,7 +621,7 @@ const toPermissionsBlock = (company, selected, stored = {}, userType) => {
     const storedKeys = Object.keys(stored).filter((key) => toFormPermission(key) === name)
 
     if (!offered.includes(name)) {
-      if (name === SEND_TO_TALLY_PERMISSION && isSubUserParent(userType)) return
+      if (HELD_ONLY_PERMISSIONS.includes(name) && isSubUserParent(userType)) return
       storedKeys.forEach((key) => delete block[key])
       return
     }

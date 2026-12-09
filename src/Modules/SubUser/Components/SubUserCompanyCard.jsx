@@ -21,7 +21,7 @@
  *                    Professional; otherwise only for a company with
  *                    Inventory Management in its `premium_modules`, which
  *                    it sends up when ticked (a sub user
- *                    parent: only for a company WITHOUT it); and Send to
+ *                    parent: only where they hold Product Details themselves); and Send to
  *                    Tally: only for an MSME (getCompanyPermissions)
  *
  * The card holds no form state: `config` is this company's part of the form

@@ -17,6 +17,9 @@
  *   1. the section's own permission is true       Permissions["Bank Details"]
  *   2. the action's permission is true            Permissions["View"]
  *   3. the company is entitled to the section     SECTION_ENTITLEMENTS below
+ *                                                 (none today - Product
+ *                                                 Details does not need
+ *                                                 Inventory Management)
  *
  * PRODUCT MODULES follow the same pattern (getModuleAccess): an action on a
  * module needs the module in the company's `active_modules` or
@@ -39,7 +42,6 @@
 
 import { B2B_CNDN_MODULE, B2B_MODULE_NAMES, CNDN_MODULE_NAMES } from '@/Constants/b2bCndn'
 import { SUB_USER_ROLE } from '@/Library/secureStorage'
-import { hasInventoryManagement } from '@/Services/Inventory/inventoryService'
 
 // Kept beside the saved role it is compared with; offered here with the rules.
 export { SUB_USER_ROLE }
@@ -88,14 +90,13 @@ const ACTIONS = {
 
 /**
  * What a company must have for a section to be offered at all, beyond the
- * permissions. Only the mapping the app already has is used: Product Details
- * is Inventory Management's (see hasInventoryManagement, and the sub user
- * form, which gives Product Details only with it). Ledger and Bank Details
- * have no module of their own in the app, so they are not held to one.
+ * permissions. None today: Product Details follows Permissions["Product
+ * Details"] alone - an Accounting Professional's companies have no Inventory
+ * Management, yet their sub users are given Product Details (the simple
+ * Product page). Ledger and Bank Details have no module of their own in the
+ * app, so they are not held to one either.
  */
-const SECTION_ENTITLEMENTS = {
-  [ACCESS_SECTIONS.PRODUCT]: hasInventoryManagement,
-}
+const SECTION_ENTITLEMENTS = {}
 
 /* ------------------------------------------------------------------ */
 /* Product modules a company has                                      */
