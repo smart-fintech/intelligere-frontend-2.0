@@ -49,7 +49,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
-import { useWebSocket } from '@/Hooks/useWebSocket'
 import { getEmail } from '@/Library/secureStorage'
 import { toast } from '@/Library/toast'
 import { isLoggedIn, onTokensChanged } from '@/Services/Auth/tokenService'
@@ -474,14 +473,22 @@ export const useNotifications = () => {
   // The panel is gone with the bell; forget that it was open.
   useEffect(() => () => setPanelOpen(false), [])
 
-  // connectOnMount: the bell only listens, so nothing would open it otherwise.
-  useWebSocket({
-    socket: notificationSocket,
-    module: NOTIFICATION_MODULE,
-    connectOnMount: true,
-    onMessage: handleSocketMessage,
-    onOpen: handleSocketOpen,
-  })
+  // Only listens. The connection itself is SocketProvider's: opened once at
+  // sign-in and kept for the whole session, whether or not the bell is on
+  // screen. Subscribing here directly rather than through useWebSocket keeps
+  // the bell from re-rendering on every connecting/closed change - nothing
+  // in it shows the connection status. Both handlers live at module level,
+  // so this runs once per mount.
+  useEffect(() => {
+    const stopMessages = notificationSocket.onMessage(handleSocketMessage, {
+      module: NOTIFICATION_MODULE,
+    })
+    const stopOpen = notificationSocket.onOpen(handleSocketOpen)
+    return () => {
+      stopMessages()
+      stopOpen()
+    }
+  }, [])
 
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 

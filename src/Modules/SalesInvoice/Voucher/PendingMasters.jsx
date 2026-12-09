@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Boxes, BookUser, Plus, TriangleAlert } from 'lucide-react'
+import { Boxes, BookUser, MapPinned, Plus, TriangleAlert } from 'lucide-react'
 
 import { ConfirmDialog } from '@/Components/Common/ConfirmDialog'
+import { Modal } from '@/Components/Common/Modal'
 import { Button } from '@/Components/ui/button'
 import { Card, CardContent } from '@/Components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select'
 import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import useTallyExchange from '@/Modules/GstCompare/useTallyExchange'
+import PurchaseLedgerMapping from '@/Modules/SalesInvoice/Components/PurchaseLedgerMapping'
+import { sameKeyword } from '@/Modules/SalesInvoice/Voucher/voucherModel'
 import {
   LEDGER_GROUP_CHOICES,
   PRIMARY_GROUP,
@@ -39,8 +42,16 @@ import { useModuleAction } from '@/Hooks/useModuleAccess'
  *                Indirect / Direct Income (Sales), Indirect / Direct Expenses
  *                (Purchase) - Create Ledger refuses until each has one.
  *   Stock Item   Stock Name, HSN Code, Qty, Per, Rate
- *   Purchase     each row has Show Map: the row leaves the list
- *                (PUT app-ledger-product/ source "delete"), to be mapped instead.
+ *   Show Map     at the top and on every row (Action): the keyword mapping of this
+ *                side's document type (invoice/keyword-mapping/ - PurchaseLedgerMapping,
+ *                as Create Document's), for the names on these lists only
+ *                (app-ledger-product/'s ledgers and stock items - the keywords; none
+ *                typed), each to an existing ledger or product; their saved mappings
+ *                are shown, and a keyword already mapped opens with its name chosen.
+ *                From a row it opens on that row's name. A mapping saved takes that
+ *                keyword's rows off this list (PUT app-ledger-product/, as the Purchase
+ *                view's Show Map did) - the vouchers then find that ledger or product
+ *                through the mapping (resolveVoucher).
  *
  * Each list has its own button, used independently of the other:
  *
@@ -63,6 +74,8 @@ import { useModuleAction } from '@/Hooks/useModuleAccess'
  *   pending      useAppLedgerStock's answer
  *   companyId, companyName
  *   isTally, erpKnown   which way they are created - nothing is pressable until known
+ *   keywordMappings     useKeywordMappings(companyId, this side's document type)
+ *   ledgers, products   useInvoiceReferenceData's - what a keyword is mapped to
  */
 
 const TALLY_SETTLE_MS = 5000
@@ -100,7 +113,7 @@ function Head({ columns }) {
   )
 }
 
-export default function PendingMasters({ side, pending, companyId, companyName, isTally, erpKnown, onLedgersCreated, onStockCreated }) {
+export default function PendingMasters({ side, pending, companyId, companyName, isTally, erpKnown, onLedgersCreated, onStockCreated, keywordMappings, ledgers, products }) {
   const createAction = useModuleAction('create')
   const purchase = side === 'purchase'
   const groupChoices = LEDGER_GROUP_CHOICES[purchase ? 'purchase' : 'sales']
@@ -112,8 +125,8 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
   // What is running: 'ledger' | 'stock' | null - a ref as well, so a double press is refused at once.
   const [running, setRunning] = useState(null)
   const runningRef = useRef(null)
-  // The row Show Map is taking off the list.
-  const [removing, setRemoving] = useState(null)
+  // The keyword mapping open: { kind: 'ledger' | 'stock' | null, row } - the row it was opened for (none from the top) - or null.
+  const [mapping, setMapping] = useState(null)
   const settleTimer = useRef(null)
 
   useEffect(() => () => clearTimeout(settleTimer.current), [])
@@ -258,18 +271,31 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
     if (!started) end()
   }
 
-  /* ---- Purchase: Show Map - the row off the list ---- */
+  /* ---- Show Map: the keyword mapping, for this side's document type ---- */
 
-  const showMap = async (kind, row) => {
-    if (running || removing) return
-    setRemoving(`${kind}:${row.id}`)
+  const showMap = (kind, row) => {
+    if (running) return
+    setMapping({ kind, row })
+  }
+
+  // The only keywords Show Map offers - the names on these lists.
+  const keywords = [
+    ...pending.ledgers.map((ledger) => ({ name: ledger.name, mode: 'ledger' })),
+    ...pending.stock.map((item) => ({ name: item.name, mode: 'product' })),
+  ]
+
+  /** A keyword mapped: its rows (that name, on either list) leave the list. */
+  const mapped = async (keyword) => {
+    const ledgerIds = pending.ledgers.filter((ledger) => sameKeyword(ledger.name, keyword)).map((ledger) => ledger.id)
+    const stockIds = pending.stock.filter((item) => sameKeyword(item.name, keyword)).map((item) => item.id)
+    setMapping(null)
+    if (ledgerIds.length === 0 && stockIds.length === 0) return
     try {
-      await removeAppLedgerStock({ companyName, ...(kind === 'ledger' ? { ledgerIds: [row.id] } : { stockIds: [row.id] }) })
-      pending.reload()
+      await removeAppLedgerStock({ companyName, companyId, ledgerIds, stockIds })
     } catch (failure) {
-      toast.error(failure.message || 'The row could not be removed from the list.')
+      toast.error(failure.message || 'The mapping was saved, but the row could not be taken off the list.')
     } finally {
-      setRemoving(null)
+      pending.reload()
     }
   }
 
@@ -280,9 +306,9 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
       type="button"
       variant="outline"
       size="sm"
-      loading={removing === `${kind}:${row.id}`}
-      disabled={locked || Boolean(removing)}
-      title="Take it off this list, to map it to an existing one instead"
+      disabled={locked}
+      title="Map it to an existing one instead of creating it"
+      aria-label={`Show Map for ${row.name || `this ${kind === 'ledger' ? 'ledger' : 'stock item'}`}`}
       onClick={() => showMap(kind, row)}
     >
       Show Map
@@ -292,10 +318,15 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
   return (
     <Card className="border-border/70 py-3 shadow-sm" data-testid="pending-masters">
       <CardContent className="space-y-4 px-3">
-        <p className="flex items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-300" role="status">
-          <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-          These ledgers and stock items are used by the vouchers but do not exist yet{isTally ? ' in Tally' : ''}. Create them to continue to the vouchers.
-        </p>
+        <div className="flex flex-wrap items-start gap-2">
+          <Button type="button" variant="outline" size="sm" icon={MapPinned} disabled={locked} title="Map keywords to existing ledgers and products" onClick={() => showMap(null, null)}>
+            Show Map
+          </Button>
+          <p className="flex min-w-0 flex-1 items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-300" role="status">
+            <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+            These ledgers and stock items are used by the vouchers but do not exist yet{isTally ? ' in Tally' : ''}. Create them to continue to the vouchers.
+          </p>
+        </div>
 
         {pending.ledgers.length > 0 ? (
           <Section
@@ -316,9 +347,9 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
                 <col className="w-[11%]" />
                 <col className="w-[18%]" />
                 <col className="w-[13%]" />
-                {purchase ? <col className="w-[110px]" /> : null}
+                <col className="w-[110px]" />
               </colgroup>
-              <Head columns={['Ledger Name', 'Ledger Group', 'Email', 'Phone', 'Address', 'State', ...(purchase ? ['Action'] : [])]} />
+              <Head columns={['Ledger Name', 'Ledger Group', 'Email', 'Phone', 'Address', 'State', 'Action']} />
               <tbody>
                 {pending.ledgers.map((ledger) => (
                   <tr key={ledger.id} className="border-t border-border" data-testid="pending-ledger-row">
@@ -345,7 +376,7 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
                     <td className={cn(cell, 'break-words')}>{orDash(ledger.phone)}</td>
                     <td className={cn(cell, 'break-words')}>{orDash(ledger.address)}</td>
                     <td className={cn(cell, 'break-words')}>{orDash(ledger.state)}</td>
-                    {purchase ? <td className={cell}>{mapButton('ledger', ledger)}</td> : null}
+                    <td className={cell}>{mapButton('ledger', ledger)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -365,7 +396,7 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
             }
           >
             <table className="w-full min-w-[560px] text-sm">
-              <Head columns={['Stock Name', 'HSN Code', 'Qty', 'Per', 'Rate', ...(purchase ? ['Action'] : [])]} />
+              <Head columns={['Stock Name', 'HSN Code', 'Qty', 'Per', 'Rate', 'Action']} />
               <tbody>
                 {pending.stock.map((item) => (
                   <tr key={item.id} className="border-t border-border" data-testid="pending-stock-row">
@@ -374,7 +405,7 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
                     <td className={cn(cell, 'tabular-nums')}>{orDash(item.quantity)}</td>
                     <td className={cell}>{orDash(item.unit)}</td>
                     <td className={cn(cell, 'tabular-nums')}>{orDash(item.rate)}</td>
-                    {purchase ? <td className={cn(cell, 'w-[110px]')}>{mapButton('stock', item)}</td> : null}
+                    <td className={cn(cell, 'w-[110px]')}>{mapButton('stock', item)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -382,6 +413,27 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
           </Section>
         ) : null}
       </CardContent>
+
+      {/* The keyword mapping - mounted afresh each time it opens, with the row's name as its keyword. */}
+      <Modal
+        open={Boolean(mapping)}
+        onOpenChange={(open) => (!open ? setMapping(null) : null)}
+        size="lg"
+        title={`Show Mapping - ${purchase ? 'Purchase Invoice' : 'Sales Invoice'}`}
+        description={mapping?.row ? `Map "${mapping.row.name}" to an existing ${mapping.kind === 'stock' ? 'product' : 'ledger'} instead of creating it.` : undefined}
+      >
+        {mapping && keywordMappings ? (
+          <PurchaseLedgerMapping
+            mappings={keywordMappings}
+            ledgers={ledgers}
+            products={products}
+            keywords={keywords}
+            initialKeyword={mapping.row?.name ?? ''}
+            initialMode={mapping.kind === 'stock' ? 'product' : 'ledger'}
+            onSaved={mapped}
+          />
+        ) : null}
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(confirming)}

@@ -55,7 +55,6 @@ import SubUserFormModal from './SubUserFormModal'
 
 const SEARCH_FIELDS = ['name', 'email', 'designation', 'company_text', 'role_text']
 const FILTER_FIELDS = { designation: 'Designation' }
-
 /** The two filters a row can hold several values for - see the note at the top. */
 const NO_PICK = { company: '', role: '' }
 
@@ -163,7 +162,7 @@ export default function SubUserList() {
      beside them. */
   const filterView = {
     ...view,
-    filterFields: { company: 'Company', ...view.filterFields, role: 'Role' },
+    filterFields: { company: 'Company', ...view.filterFields,  role: 'Role' },
     filterOptions: {
       ...view.filterOptions,
       company: sortedUnique(rows.flatMap((row) => row.companyNames)),

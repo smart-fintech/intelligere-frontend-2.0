@@ -24,6 +24,9 @@
  * time - a press while one is on its way does nothing. Once the server accepts
  * it, the vendor's Word file ("<vendor>_Request_Quotation.docx" - its products
  * and the quantities entered) is saved; refused, no file.
+ *
+ * financialBidDraft() - the request as it stands, for Create Procurement's
+ * Financial Bid (buildFinancialBidDraft); nothing is sent for it here.
  */
 
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
@@ -36,6 +39,7 @@ import {
   PROCUREMENT_STATE as STATE,
   allocate,
   allocationsAreValid,
+  buildFinancialBidDraft,
   buildQuotationBody,
   buildQuotationDocument,
   buildRequirementBody,
@@ -147,6 +151,8 @@ export default function useProcurement({ companyId }) {
     vendorStep,
     vendorsOf,
     problems: { selection: selectionProblems, allocations: allocationProblems },
+    /** The Financial Bid Create Procurement opens - the request as it stands (buildFinancialBidDraft). */
+    financialBidDraft: () => buildFinancialBidDraft({ order, companyId, lines, choices }),
     /** Whether a vendor has anything to be asked for - a quantity above 0. */
     hasRequestFor: (vendorKey) => hasQuotation(requestFor(vendorKey)),
 

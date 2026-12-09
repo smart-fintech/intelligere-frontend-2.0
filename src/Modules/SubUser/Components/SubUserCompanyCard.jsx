@@ -13,11 +13,15 @@
  *                    for an Accounting Professional, only the six modules
  *                    they can hand out (getCompanyModules)
  *   Premium Modules  its `premium_modules`        the company record itself,
- *                    all but Inventory Management. Not shown at all to an
- *                    Accounting Professional
+ *                    all but Inventory Management (a sub user parent gets
+ *                    it too) - for every user type, an Accounting
+ *                    Professional's included
  *   Permissions      the fixed list - the same for every company, except
- *                    Product Details: only for a company with Inventory
- *                    Management, which it sends up when ticked; and Send to
+ *                    Product Details: always for an Accounting
+ *                    Professional; otherwise only for a company with
+ *                    Inventory Management in its `premium_modules`, which
+ *                    it sends up when ticked (a sub user
+ *                    parent: only for a company WITHOUT it); and Send to
  *                    Tally: only for an MSME (getCompanyPermissions)
  *
  * The card holds no form state: `config` is this company's part of the form
@@ -171,16 +175,14 @@ export default function SubUserCompanyCard({
   const warehouses = useWarehouseOptions(Boolean(companyId), companyId)
   // A module the signed-in user's type is denied is not theirs to hand out,
   // whatever the company's own list says (useModuleVisibility). An
-  // Accounting Professional's list is already the fixed six of
-  // getCompanyModules, which is the rule for them here.
+  // Accounting Professional's active list is already the fixed six of
+  // getCompanyModules, which is the rule for them there.
   const { isNameHidden } = useModuleVisibility()
   const companyModules = getCompanyModules(company, userType)
-  const modules = professional
-    ? companyModules
-    : {
-        active: companyModules.active.filter((name) => !isNameHidden(name)),
-        premium: companyModules.premium.filter((name) => !isNameHidden(name)),
-      }
+  const modules = {
+    active: professional ? companyModules.active : companyModules.active.filter((name) => !isNameHidden(name)),
+    premium: companyModules.premium.filter((name) => !isNameHidden(name)),
+  }
 
   // Each role name once; the one already chosen is kept even if the company
   // no longer has it, so the select can still show it.
@@ -195,7 +197,7 @@ export default function SubUserCompanyCard({
     ? [
         withRole && config.roleName,
         `${modules.active.filter((name) => config.activeModules.includes(name)).length} active`,
-        !professional && `${modules.premium.filter((name) => config.premiumModules.includes(name)).length} premium`,
+        `${modules.premium.filter((name) => config.premiumModules.includes(name)).length} premium`,
       ]
         .filter(Boolean)
         .join(' \u00b7 ')
@@ -340,17 +342,15 @@ export default function SubUserCompanyCard({
                   onChange={(activeModules) => onChange({ activeModules })}
                 />
 
-                {professional ? null : (
-                  <CheckboxGroup
-                    idPrefix={`${idPrefix}-premium`}
-                    label="Premium Modules"
-                    options={asOptions(modules.premium)}
-                    selected={config.premiumModules}
-                    disabled={disabled}
-                    emptyText="This company has no premium modules."
-                    onChange={(premiumModules) => onChange({ premiumModules })}
-                  />
-                )}
+                <CheckboxGroup
+                  idPrefix={`${idPrefix}-premium`}
+                  label="Premium Modules"
+                  options={asOptions(modules.premium)}
+                  selected={config.premiumModules}
+                  disabled={disabled}
+                  emptyText="This company has no premium modules."
+                  onChange={(premiumModules) => onChange({ premiumModules })}
+                />
 
                 <CheckboxGroup
                   idPrefix={`${idPrefix}-permission`}

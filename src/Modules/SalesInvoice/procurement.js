@@ -304,7 +304,7 @@ export const buildRequirementBody = ({ companyName, documentNo, products }) => (
  *
  *   { roots: [id], byId: { [id]: node } }
  *   node   { id, level: 'finished' | 'semi' | 'raw', parentId, productId, name, skuCode,
- *            skuDetails, warehouseId, requiredQty, orderQty, availableQty, minQty, vendors,
+ *            skuDetails, warehouseId, warehouseName, rate, requiredQty, orderQty, availableQty, minQty, vendors,
  *            hsn, per, gstRate, semis: [id], raws: [id] }
  *
  * The parents and children are the answer's, however deep: a node's
@@ -325,6 +325,8 @@ export const readRequirement = (reply) => {
       skuCode: textOf(raw.sku_code),
       skuDetails: objectOf(raw.sku_details),
       warehouseId: textOf(listOf(raw.warehouse)[0]?.warehouse_id),
+      warehouseName: textOf(listOf(raw.warehouse)[0]?.warehouse_name),
+      rate: textOf(raw.rate),
       requiredQty: numberOf(raw.required_qty),
       orderQty: numberOf(raw.order_qty),
       availableQty: numberOf(raw.available_qty),
@@ -370,9 +372,11 @@ export const childrenOf = (tree, node) => [...node.semis, ...node.raws].map((id)
 /**
  * A node's vendors, each once, as the answer gives them:
  *
- *   [{ key, id, name, email, contact, address, gstin, usable }]
+ *   [{ key, id, name, email, contact, address, gstin, gstNo, usable }]
  *
- * `usable` - it has an id, which is what the request names it by.
+ * `usable` - it has an id, which is what the request names it by. `gstNo` - its
+ * GST number as the answer sends it (gst_no; gstin read too), for the Financial
+ * Bid Create Procurement opens.
  */
 export const resolveVendors = (node) => {
   const seen = new Set()
@@ -388,6 +392,7 @@ export const resolveVendors = (node) => {
         contact: textOf(vendor.contact),
         address: textOf(vendor.address),
         gstin: textOf(vendor.gstin),
+        gstNo: textOf(vendor.gst_no) || textOf(vendor.gstin),
         usable: textOf(id) !== '',
       }
     })
@@ -726,3 +731,46 @@ export const buildQuotationDocument = ({ order, lines, choices, vendorKey }) => 
 
 /** Whether a request has anything to send. */
 export const hasQuotation = (body) => Boolean(body) && body.vendors.length > 0
+
+/**
+ * What Create Procurement hands Procurement Automation's Add Financial Bid
+ * (Modules/Procurement/procurement - rowsFromQuotation) - the request as it
+ * stands, the same lines, vendors and quantities as buildQuotationBody:
+ *
+ *   { companyId, documentNo,
+ *     products: [{ product_id, product_name, sku_code, sku_details, hsn, Per, gst_rate, rate,
+ *                  warehouse_id, warehouse_name, qty,
+ *                  vendors: [{ id, name, email, contact, address, gst_no }] }] }
+ *
+ * Each product bought, with only the vendors ticked for it that are asked for
+ * it above 0 (0 leaves it out of that vendor's request); its qty is the most
+ * any of them is asked for. A product no vendor is asked for is left out -
+ * with none left, there is no Financial Bid to make (hasFinancialBid).
+ */
+export const buildFinancialBidDraft = ({ order, companyId, lines, choices }) => {
+  const products = []
+  lines.forEach(({ key, node, selected }) => {
+    const asked = selected
+      .map((vendor) => ({ vendor, qty: allocated(choices, key, vendor.key) ?? 0 }))
+      .filter((entry) => entry.qty > EPSILON)
+    if (asked.length === 0) return
+    products.push({
+      product_id: node.productId,
+      product_name: node.name,
+      sku_code: node.skuCode,
+      sku_details: node.skuDetails,
+      hsn: node.hsn,
+      Per: node.per,
+      gst_rate: node.gstRate,
+      rate: node.rate,
+      warehouse_id: node.warehouseId,
+      warehouse_name: node.warehouseName,
+      qty: round(Math.max(...asked.map((entry) => entry.qty))),
+      vendors: asked.map(({ vendor }) => ({ id: vendor.id, name: vendor.name, email: vendor.email, contact: vendor.contact, address: vendor.address, gst_no: vendor.gstNo })),
+    })
+  })
+  return { companyId, documentNo: textOf(order?.documentNo), products }
+}
+
+/** Whether Create Procurement has anything to put in a Financial Bid. */
+export const hasFinancialBid = (draft) => Boolean(draft) && draft.products.length > 0

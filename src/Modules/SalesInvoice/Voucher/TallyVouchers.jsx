@@ -11,8 +11,10 @@ import { Card, CardContent } from '@/Components/ui/card'
 import { Label } from '@/Components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/Components/ui/radio-group'
 import { toast } from '@/Library/toast'
+import PurchaseLedgerMapping from '@/Modules/SalesInvoice/Components/PurchaseLedgerMapping'
 import useInvoiceReferenceData from '@/Modules/SalesInvoice/useInvoiceReferenceData'
 import PendingMasters from '@/Modules/SalesInvoice/Voucher/PendingMasters'
+import useKeywordMappings from '@/Modules/SalesInvoice/Voucher/useKeywordMappings'
 import VoucherCard from '@/Modules/SalesInvoice/Voucher/VoucherCard'
 import useAppLedgerStock from '@/Modules/SalesInvoice/Voucher/useAppLedgerStock'
 import useTallyVouchers from '@/Modules/SalesInvoice/Voucher/useTallyVouchers'
@@ -87,7 +89,18 @@ import { useTallyWrite } from '@/Hooks/useModuleAccess'
  * leaving it (another page or document type) with changes not saved asks
  * first. Send / Verified / Delete wait while it is being edited.
  *
- * The actions: Preview (Preview / Mapping); Edit / Save Changes; Send to Tally (a Tally
+ * KEYWORD MAPPING (invoice/keyword-mapping/ - useKeywordMappings, the company's
+ * for this screen's side, Sales Invoice or Purchase Invoice, one shared
+ * answer): a ledger the voucher names by a ledger keyword is found as the
+ * ledger it is mapped to (resolveVoucher's keywordMapping), and a product
+ * line whose name or description contains a product keyword gets the product
+ * it is mapped to as its Product Name (productKeywordMapping); the cards wait
+ * for it as for the lists. Preview's Keyword Mapping shows it (PurchaseLedgerMapping -
+ * Assign Product / Ledger: a keyword typed, the product or ledger, Submit, the
+ * saved keywords) in the panel in place of the PDF; PendingMasters' Show Map
+ * maps the names app-ledger-product/ lists.
+ *
+ * The actions: Preview (Preview / Mapping / Keyword Mapping); Edit / Save Changes; Send to Tally (a Tally
  * company) or Verified (any other), which checks every mapping first, then
  * runs useVoucherTallySend - for Tally the WebSocket and, only once Tally
  * confirms, the voucher update; otherwise the update alone; Delete, which
@@ -168,6 +181,8 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
   // screen, Sales Invoice for the sales one (whatever voucher type is shown).
   const pendingDocumentType = types.includes('Purchase Invoice') ? 'Purchase Invoice' : 'Sales Invoice'
   const pendingMasters = useAppLedgerStock({ companyId, companyName: company.comp_name, documentType: pendingDocumentType, selection })
+  // The keyword mapping of the same side - what the vouchers' names are mapped by.
+  const keywordMappings = useKeywordMappings(companyId, pendingDocumentType)
   const { ledgers, products } = useInvoiceReferenceData(companyId)
   const voucherTypeList = useVoucherTypes(company.comp_name)
   const tally = useVoucherTallySend(companyId)
@@ -235,12 +250,16 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
     accountLabel: labels.account,
     voucherTypes: ready ? groupTypeNames : null,
     defaultVoucherType: ready ? defaultTypeName : '',
+    keywordMapping: keywordMappings.ledgerMapping,
+    productKeywordMapping: keywordMappings.productMapping,
   }
   const mappingOf = (entry) => resolveVoucher(entry, choices[choiceKey(entry)], refs)
 
   const [previewing, setPreviewing] = useState(null)
   // Mapping, in the panel in place of the PDF - the company's, for this document type, whatever the voucher shown.
   const [mappingOpen, setMappingOpen] = useState(false)
+  // Keyword Mapping, in the same panel - the keyword mapping of this screen's side.
+  const [keywordsOpen, setKeywordsOpen] = useState(false)
   // The mapping's document type: Purchase Invoice for its vouchers, Sales Invoice for the sales ones (Credit / Debit Note included).
   const mappingType = type === 'Purchase Invoice' ? 'Purchase Invoice' : 'Sales Invoice'
   const [deleting, setDeleting] = useState(null)
@@ -257,7 +276,8 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
   const [leaving, setLeaving] = useState(null)
 
   const loading = vouchers.status === 'loading' || vouchers.status === 'idle'
-  const listsLoading = ledgers.status === 'loading' || products.status === 'loading'
+  // The keyword mapping too - only its first answer is waited for (one that failed is said, and not waited for).
+  const listsLoading = ledgers.status === 'loading' || products.status === 'loading' || (keywordMappings.status === 'loading' && !keywordMappings.ledgerMapping)
   const previewVoucher = previewing && voucher && previewing.id === voucher.id ? voucher : null
 
   const mapping = voucher ? mappingOf(voucher) : null
@@ -379,8 +399,14 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
     if (action === 'preview') {
       setPreviewing(entry.pdfUrl ? entry : null)
       setMappingOpen(false)
+      setKeywordsOpen(false)
     } else if (action === 'mapping') {
       setMappingOpen(true)
+      setKeywordsOpen(false)
+      setPreviewing(null)
+    } else if (action === 'keywords') {
+      setKeywordsOpen(true)
+      setMappingOpen(false)
       setPreviewing(null)
     } else if (action === 'delete') setDeleting(entry)
     else if (action === 'send' || action === 'verify') complete(entry, action)
@@ -416,6 +442,9 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
         erpKnown={erp.known}
         onLedgersCreated={ledgers.retry}
         onStockCreated={products.retry}
+        keywordMappings={keywordMappings}
+        ledgers={ledgers}
+        products={products}
       />
     )
   }
@@ -486,6 +515,9 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
             {products.status === 'failed' ? (
               <InlineAlert action={<RetryButton onClick={products.retry} />}>The product list could not be loaded, so no product can be matched: {products.error}</InlineAlert>
             ) : null}
+            {keywordMappings.status === 'failed' ? (
+              <InlineAlert action={<RetryButton onClick={keywordMappings.reload} />}>The keyword mapping could not be loaded, so no keyword is mapped: {keywordMappings.error}</InlineAlert>
+            ) : null}
 
             <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
               {/* ---- left: the voucher card (its actions at the bottom), then the pages ---- */}
@@ -541,11 +573,12 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
                           <ActionDropdown
                             label="Preview"
                             icon={Eye}
-                            variant={previewVoucher || mappingOpen ? 'default' : 'outline'}
+                            variant={previewVoucher || mappingOpen || keywordsOpen ? 'default' : 'outline'}
                             size="sm"
                             options={[
                               { label: 'Preview', value: 'preview', disabled: !voucher.pdfUrl, description: voucher.pdfUrl ? undefined : 'This voucher has no PDF' },
                               { label: 'Mapping', value: 'mapping', description: `Map ${mappingType} ledgers and products` },
+                              { label: 'Keyword Mapping', value: 'keywords', description: `Map ${pendingDocumentType} keywords to ledgers and products` },
                             ]}
                             onSelect={(value) => act(voucher, value)}
                           />
@@ -601,7 +634,17 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
               {/* ---- right: the preview - always there ---- */}
               <aside className="min-w-0 lg:sticky lg:top-3" aria-label="Voucher preview">
                 <div className="rounded-lg border border-border bg-card shadow-xs" aria-label="PDF preview">
-                  {mappingOpen ? (
+                  {keywordsOpen ? (
+                    <div className="flex h-[75vh] flex-col" aria-label="Keyword mapping">
+                      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+                        <p className="truncate text-sm font-semibold text-brand">Keyword Mapping - {pendingDocumentType}</p>
+                        <Button type="button" variant="ghost" size="sm" icon={X} aria-label="Close keyword mapping" onClick={() => setKeywordsOpen(false)} />
+                      </div>
+                      <div className="min-h-0 flex-1 overflow-auto p-3">
+                        <PurchaseLedgerMapping key={`${companyId}|${pendingDocumentType}`} mappings={keywordMappings} ledgers={ledgers} products={products} initialMode="product" />
+                      </div>
+                    </div>
+                  ) : mappingOpen ? (
                     // A new mount for another company or document type - no tick carries over.
                     <AppLedgerProductMapping
                       key={`${company.comp_name}|${mappingType}`}

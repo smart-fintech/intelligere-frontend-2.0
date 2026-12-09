@@ -58,9 +58,9 @@
  * BY THE PARENT'S USER TYPE (profile_details.user_type)
  * ------------------------------------------------------------------
  *   Accounting Professional   Active Modules: only PROFESSIONAL_SUB_USER_MODULES,
- *                             and of those only what the company has. No
- *                             premium modules at all - none offered, none sent
- *                             (premium_modules goes up as [])
+ *                             and of those only what the company has. Premium
+ *                             modules and Product Details as for an MSME -
+ *                             the company's own `premium_modules`
  *   MSME                      the company's own active and premium modules, as
  *                             before; one more permission, "Send to Tally"; a
  *                             role only where the company has Multi
@@ -172,12 +172,32 @@ export const PROFESSIONAL_SUB_USER_MODULES = [
  *   company without Inventory Management     no "Product Details" key, and no
  *                                            Inventory Management
  *
+ * An ACCOUNTING PROFESSIONAL is always offered Product Details, whatever the
+ * company's plan - their companies normally have no Inventory Management.
+ * Where the company has it, it goes up when ticked as above; where it does
+ * not, Product Details is a plain permission and nothing more goes up.
+ *
+ * A SUB USER parent is the other way round (usesProductDetailsAsModule):
+ *
+ *   company without Inventory Management     Product Details offered, as a
+ *                                            plain permission - nothing more
+ *                                            goes up with it
+ *   company with Inventory Management        no Product Details; Inventory
+ *                                            Management is a premium module
+ *                                            to tick like any other
+ *
  * The company record is left as it came; only what the form offers changes.
  */
 const PRODUCT_DETAILS_PERMISSION = 'Product Details'
 
 /** Whether `userType` stands for a parent who is a sub user - see the top of this file. */
 const isSubUserParent = (userType) => userType === SUB_USER_ROLE
+
+/**
+ * Whether Product Details stands in for Inventory Management - see Product
+ * Details above: for everyone but a sub user parent.
+ */
+const usesProductDetailsAsModule = (userType) => !isSubUserParent(userType)
 
 /** A company's module list, always as an array of names. */
 const toModuleList = (modules) =>
@@ -186,33 +206,37 @@ const toModuleList = (modules) =>
 /**
  * What one company can hand to a sub user: { active, premium }, each in the
  * company's own spelling. Inventory Management is not among the premium
- * modules - see Product Details above. An Accounting Professional hands out
- * only PROFESSIONAL_SUB_USER_MODULES the company has, and no premium module.
+ * modules, except for a sub user parent - see Product Details above. An
+ * Accounting Professional hands out only the PROFESSIONAL_SUB_USER_MODULES
+ * the company has as active modules; their premium modules are the
+ * company's, as for anyone.
  */
 export const getCompanyModules = (company, userType) => {
   const active = toModuleList(company?.active_modules)
 
-  if (isAccountingProfessionalType(userType)) {
-    return {
-      active: active.filter((name) => PROFESSIONAL_SUB_USER_MODULES.some((moduleKey) => isModuleNamed(name, moduleKey))),
-      premium: [],
-    }
-  }
-
   return {
-    active,
-    premium: toModuleList(company?.premium_modules).filter((name) => name !== PREMIUM_MODULE_INVENTORY_MANAGEMENT),
+    active: isAccountingProfessionalType(userType)
+      ? active.filter((name) => PROFESSIONAL_SUB_USER_MODULES.some((moduleKey) => isModuleNamed(name, moduleKey)))
+      : active,
+    premium: toModuleList(company?.premium_modules).filter(
+      (name) => !usesProductDetailsAsModule(userType) || name !== PREMIUM_MODULE_INVENTORY_MANAGEMENT,
+    ),
   }
 }
 
 /**
  * The permissions offered for one company, in the usual order: Product
- * Details only for a company with Inventory Management - never an Accounting
- * Professional's, as it goes up with a premium module - and Send to Tally
- * only for an MSME, or a sub user who holds it in this company.
+ * Details always for an Accounting Professional; for a sub user parent only
+ * for a company WITHOUT Inventory Management; for anyone else (an MSME) only
+ * for a company with it (its `premium_modules`) - and Send to Tally only for
+ * an MSME, or a sub user who holds it in this company.
  */
 export const getCompanyPermissions = (company, userType) => {
-  const withProductDetails = !isAccountingProfessionalType(userType) && hasInventoryManagement(company)
+  const withProductDetails = isAccountingProfessionalType(userType)
+    ? true
+    : usesProductDetailsAsModule(userType)
+      ? hasInventoryManagement(company)
+      : !hasInventoryManagement(company)
   const withSendToTally = isSubUserParent(userType)
     ? company?.Permissions?.[SEND_TO_TALLY_PERMISSION] === true
     : isMsmeType(userType)
@@ -225,12 +249,15 @@ export const getCompanyPermissions = (company, userType) => {
 
 /**
  * The premium modules sent for one company: those ticked, and Inventory
- * Management when Product Details is - see Product Details above. None for
- * an Accounting Professional.
+ * Management when Product Details is and the company has it - see Product
+ * Details above. A sub user parent's Product Details is only a permission:
+ * their Inventory Management is ticked like any premium module.
  */
 const toPremiumModules = (company, config, userType) => [
   ...getCompanyModules(company, userType).premium.filter((name) => config.premiumModules.includes(name)),
-  ...(getCompanyPermissions(company, userType).includes(PRODUCT_DETAILS_PERMISSION) &&
+  ...(usesProductDetailsAsModule(userType) &&
+  hasInventoryManagement(company) &&
+  getCompanyPermissions(company, userType).includes(PRODUCT_DETAILS_PERMISSION) &&
   config.permissions.includes(PRODUCT_DETAILS_PERMISSION)
     ? [PREMIUM_MODULE_INVENTORY_MANAGEMENT]
     : []),

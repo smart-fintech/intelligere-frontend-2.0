@@ -7,7 +7,14 @@
  *                        branch on the kind for a URL or a key name
  *   EVENT_STAGES         the stages a list reply is grouped in, in tab order
  *   LIVE_SOCKET          Procurement's live sockets' keep-alive and close codes (useLiveSocket)
+ *   PROCUREMENT_MODULE   the module's key in PRODUCT_MODULES (its path, its access)
+ *   FROM_QUOTATION_STATE the router state key a Sales Order's Request for Quotation
+ *                        (Create Procurement) opens the module with - its Financial
+ *                        Bid draft, taken once (ProcurementScreen)
  */
+
+export const PROCUREMENT_MODULE = 'Procurement Automation'
+export const FROM_QUOTATION_STATE = 'financialBidFromQuotation'
 
 export const EVENT_KIND = Object.freeze({
   BID: 'bid',

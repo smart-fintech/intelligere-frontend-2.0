@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertCircle, Plus, RefreshCw } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
 
 import { ConfirmDialog } from '@/Components/Common/ConfirmDialog'
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
 import { ViewSwitch } from '@/Components/Common/ViewSwitch'
 import { Button } from '@/Components/ui/button'
-import { EVENT_KIND, EVENT_KINDS, EVENT_STAGE, EVENT_STAGES } from '@/Constants/procurementAutomation'
+import { EVENT_KIND, EVENT_KINDS, EVENT_STAGE, EVENT_STAGES, FROM_QUOTATION_STATE } from '@/Constants/procurementAutomation'
 import { updateQueryData, useQuery } from '@/Library/queryCache'
 import { toast } from '@/Library/toast'
 import AuctionBidLive from '@/Modules/Procurement/Components/AuctionBidLive'
@@ -38,6 +39,12 @@ import { useModuleAction } from '@/Hooks/useModuleAccess'
  *
  * On the Bid list each ongoing bid keeps a live socket (AuctionBidLive): a
  * vendor's bid updates its card as soon as it is saved.
+ *
+ * Opened by a Sales Order's Request for Quotation (Create Procurement - router
+ * state FROM_QUOTATION_STATE, this company's only), it opens on Financial
+ * Bids with Add Financial Bid prefilled from that request (EventFormModal's
+ * fromQuotation). The state is taken once and cleared, so a refresh or Back
+ * does not open it again.
  */
 
 const KIND_OPTIONS = [
@@ -47,10 +54,21 @@ const KIND_OPTIONS = [
 
 export default function ProcurementScreen({ companyId, companyName }) {
   const createAction = useModuleAction('create')
+  const location = useLocation()
+  const navigate = useNavigate()
+  // Create Procurement's Financial Bid draft - taken once as the screen opens, for this company only.
+  const [quotation] = useState(() => {
+    const draft = location.state?.[FROM_QUOTATION_STATE]
+    return draft && String(draft.companyId) === String(companyId) ? draft : null
+  })
+  const hasRouterState = Boolean(location.state?.[FROM_QUOTATION_STATE])
+  useEffect(() => {
+    if (hasRouterState) navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
+  }, [hasRouterState, navigate, location.pathname, location.search])
   const [kind, setKind] = useState(EVENT_KIND.BID)
   const [stage, setStage] = useState(EVENT_STAGE.ONGOING)
-  // { mode: 'view' | 'edit' | 'chat' | 'cancel' | 'createBid', id } or { mode: 'create' }
-  const [open, setOpen] = useState(null)
+  // { mode: 'view' | 'edit' | 'chat' | 'cancel' | 'createBid', id } or { mode: 'create' | 'fromQuotation' }
+  const [open, setOpen] = useState(() => (quotation ? { mode: 'fromQuotation' } : null))
   const [cancelling, setCancelling] = useState(false)
 
   const { label } = EVENT_KINDS[kind]
@@ -199,6 +217,17 @@ export default function ProcurementScreen({ companyId, companyName }) {
 
       {open?.mode === 'create' ? (
         <EventFormModal kind={kind} companyId={companyId} companyName={companyName} onClose={close} />
+      ) : null}
+
+      {open?.mode === 'fromQuotation' && quotation ? (
+        // A Sales Order's Request for Quotation: the Add Financial Bid form and save, its products prefilled.
+        <EventFormModal
+          kind={EVENT_KIND.BID}
+          fromQuotation={quotation}
+          companyId={companyId}
+          companyName={companyName}
+          onClose={close}
+        />
       ) : null}
 
       {open?.mode === 'edit' && current ? (

@@ -80,6 +80,8 @@ import { getUuid } from '@/Library/secureStorage'
  *              is retried, 1s, 2s, 4s ... then every 30s, until it opens or the
  *              user signs out. Rule 5 below is for connections that only open
  *              when the user asks for something; this one nobody asks for.
+ *              The wait goes back to 1s only after a connection has stayed up
+ *              for STABLE_MS, and an outage is logged once, not per attempt.
  */
 export const createSocket = ({ name = 'socket', buildUrl: urlFor = null, keepAlive = false } = {}) => {
   const tag = `[${name}]`
@@ -101,6 +103,11 @@ export const createSocket = ({ name = 'socket', buildUrl: urlFor = null, keepAli
   // How MANY tries is VITE_API_WEBSOCKET_RETRIES in the .env file.
   const FIRST_RETRY_MS = 1000
   const MAX_RETRY_MS = 30000
+
+  // keepAlive only: a connection must stay up this long before the wait goes
+  // back to 1s. Without it, a server (or proxy) that accepts and then drops
+  // at once would be knocked on every second, forever.
+  const STABLE_MS = 5000
 
   // Most messages that may wait for the socket to open. Past this the oldest is
   // dropped (and its promise resolves false), so an outage cannot grow the list
@@ -141,6 +148,13 @@ export const createSocket = ({ name = 'socket', buildUrl: urlFor = null, keepAli
   // the two cases in scheduleRetry(): a connection that DROPPED is worth
   // chasing, a server that never answered in the first place is not.
   let everConnected = false
+
+  // keepAlive only. When the current socket opened (0 while it is not open),
+  // and whether the current outage has already been reported - one console
+  // line per outage, not one per attempt (the browser still prints its own
+  // red line for every failed attempt).
+  let openedAt = 0
+  let outageReported = false
 
   /**
    * Messages waiting for the socket to open, each with the resolve() of the
@@ -338,13 +352,13 @@ export const createSocket = ({ name = 'socket', buildUrl: urlFor = null, keepAli
    * a cold attempt gets exactly ONE try, one console line, and one clear answer.
    */
   const scheduleRetry = () => {
-    if (retryTimer || !allowed || !needed()) return
+    if (retryTimer || !allowed || !needed()) return 0
 
     // keepAlive (see createSocket) never stops; the wait below tops out at
     // MAX_RETRY_MS, so a server that stays down is asked about twice a minute.
     if (!keepAlive && (!everConnected || failedTries >= ENV.WS_MAX_RETRIES)) {
       stopTrying()
-      return
+      return 0
     }
 
     const wait = Math.min(FIRST_RETRY_MS * 2 ** failedTries, MAX_RETRY_MS)
@@ -354,6 +368,8 @@ export const createSocket = ({ name = 'socket', buildUrl: urlFor = null, keepAli
       retryTimer = null
       openSocket()
     }, wait)
+
+    return wait
   }
 
   /**
@@ -378,7 +394,13 @@ export const createSocket = ({ name = 'socket', buildUrl: urlFor = null, keepAli
 
     socket.onopen = () => {
       debug('Connected')
-      failedTries = 0
+      if (outageReported) console.info(tag, 'Connected again')
+      outageReported = false
+      openedAt = Date.now()
+
+      // A keepAlive connection earns its 1s wait back only by staying up
+      // (STABLE_MS) - onclose decides that.
+      if (!keepAlive) failedTries = 0
       gaveUp = false
 
       // From here on a drop is worth retrying - see scheduleRetry().
@@ -424,20 +446,36 @@ export const createSocket = ({ name = 'socket', buildUrl: urlFor = null, keepAli
     }
 
     // The browser's error event carries little more than `{ isTrusted: true }`,
-    // and onclose always follows it - so this only logs.
+    // and onclose always follows it - so this only logs. A keepAlive
+    // connection says something more useful in onclose instead, once per
+    // outage rather than on every attempt.
     socket.onerror = (error) => {
-      console.error(tag, 'Error:', error)
+      if (!keepAlive) console.error(tag, 'Error:', error)
     }
 
     socket.onclose = (event) => {
       debug('Closed:', { code: event?.code, reason: event?.reason })
+      const address = String(socket.url || url).split('?')[0]
+      const wasOpen = openedAt > 0
+      if (keepAlive && wasOpen && Date.now() - openedAt >= STABLE_MS) failedTries = 0
+      openedAt = 0
+
       detach(socket)
       socket = null
       lastFailureAt = Date.now()
       setStatus('closed')
 
       // Closed by hand (logout) stops here; anything else is retried.
-      scheduleRetry()
+      const wait = scheduleRetry()
+
+      if (keepAlive && wait && !outageReported) {
+        outageReported = true
+        console.error(
+          tag,
+          `${wasOpen ? 'Connection lost' : 'Could not connect'}: ${address} (code ${event?.code}).`,
+          `Trying again in ${wait / 1000}s, then less often (at most every ${MAX_RETRY_MS / 1000}s) until it answers.`,
+        )
+      }
     }
   }
 
@@ -515,6 +553,8 @@ export const createSocket = ({ name = 'socket', buildUrl: urlFor = null, keepAli
     gaveUp = false
     failedTries = 0
     everConnected = false
+    openedAt = 0
+    outageReported = false
     clearRetry()
 
     queue.forEach((item) => item.settle(false))
@@ -533,6 +573,7 @@ export const createSocket = ({ name = 'socket', buildUrl: urlFor = null, keepAli
   const reconnect = () => {
     const ws = socket
     socket = null
+    openedAt = 0
     detach(ws)
     if (ws) ws.close()
 

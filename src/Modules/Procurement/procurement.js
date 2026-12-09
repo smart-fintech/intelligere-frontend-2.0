@@ -629,6 +629,73 @@ export const productIdentity = (name, skuCode) => `${asText(name).toLowerCase()}
 export const hasProduct = (rows, name, skuCode) =>
   rows.some((row) => productIdentity(row.product.product_name, row.product.sku_code) === productIdentity(name, skuCode))
 
+/* ------------------------------------------------------------------ */
+/* A Financial Bid from a Sales Order's Request for Quotation         */
+/* ------------------------------------------------------------------ */
+
+/** The fields of a quotation's product kept on the Bid's row as they came (no box shows them) - only those with a value. */
+const QUOTATION_KEPT_FIELDS = ['product_id', 'gst_rate', 'rate']
+
+/**
+ * Create Procurement's draft (Modules/SalesInvoice/procurement -
+ * buildFinancialBidDraft) as new rows of Add Financial Bid, each like a row
+ * added in the form (newProductRow) and as changeable:
+ *
+ *   product_name, hsn, Per, sku_code + sku_details (a SKU only)   as the quotation has them
+ *   Specification   the SKU's details, "Name: value, ..." - Description stays empty
+ *                   (the quotation has none)
+ *   qty             the quantity asked of its vendors
+ *   vendor          the vendors ticked and asked for it - the event's vendor shape (toEventVendor)
+ *   product_id, gst_rate, rate   kept on the row, saved with it
+ *   warehouse       [{ warehouse_id, warehouse_name, qty }] - where it is needed
+ *
+ * The same product needed in two warehouses (two lines of the request) is one
+ * row - an event names a product once: its quantities added up, its vendors
+ * once each, both warehouses listed.
+ */
+export const rowsFromQuotation = (draft) => {
+  const rows = new Map()
+  asList(draft?.products).forEach((item) => {
+    const name = asText(item?.product_name)
+    if (!name) return
+    const skuCode = asText(item.sku_code)
+    const identity = productIdentity(name, skuCode)
+    const qty = Number(item.qty) > 0 ? Number(item.qty) : 0
+    const vendors = asList(item.vendors).map(toEventVendor)
+    const place = asText(item.warehouse_id) ? [{ warehouse_id: asText(item.warehouse_id), warehouse_name: asText(item.warehouse_name), qty }] : []
+    const known = rows.get(identity)
+    if (known) {
+      known.product.qty = String(Number((Number(known.product.qty) + qty).toFixed(3)))
+      vendors.forEach((vendor) => {
+        if (!known.product.vendor.some((entry) => vendorKey(entry) === vendorKey(vendor))) known.product.vendor.push(vendor)
+      })
+      known.product.warehouse.push(...place)
+      return
+    }
+    const kept = Object.fromEntries(QUOTATION_KEPT_FIELDS.filter((field) => asText(item[field]) !== '').map((field) => [field, item[field]]))
+    rows.set(identity, {
+      key: nextRowKey(),
+      locked: false,
+      lockedVendorKeys: [],
+      product: {
+        sr_no: rows.size + 1,
+        product_name: name,
+        hsn: asText(item.hsn),
+        Per: asText(item.Per),
+        ...(skuCode ? { sku_code: skuCode, sku_details: item.sku_details ?? {} } : {}),
+        Description: '',
+        Specification: skuDetailList(item.sku_details).map(({ name: detail, value }) => `${detail}: ${value}`).join(', '),
+        qty: qty > 0 ? String(qty) : '',
+        delivery_days: '',
+        ...kept,
+        warehouse: place,
+        vendor: vendors,
+      },
+    })
+  })
+  return [...rows.values()]
+}
+
 /**
  * The form's errors are one flat { key: message } map, so each message sits on
  * the field it is about:

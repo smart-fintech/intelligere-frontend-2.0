@@ -27,7 +27,11 @@
  * WHICH ledger / product of the company a value belongs to.
  *
  * MAPPING STATUS - every ledger, product and SKU the voucher names is one of
- *   matched   found in the company's lists - by id first, else by its exact name
+ *   matched   found in the company's lists - by id first, else by its exact name,
+ *             else by the company's keyword mapping (invoice/keyword-mapping/ - a
+ *             ledger by the keyword that IS its name, mappedNameOf; a product line
+ *             by a keyword its name or description CONTAINS, keywordProductOf):
+ *             a mapping never replaces a name that is already found as it is
  *   selected  chosen by the user
  *   missing   the voucher names one the lists do not have - the user must choose
  *   unset     the voucher names none, and one is needed (the account ledger)
@@ -390,15 +394,58 @@ export const findLedgerId = (ledgers, { id, name }) => {
 
 const ledgerNameOf = (ledgers, id) => textOf(ledgers.byId.get(textOf(id))?.ledger_name)
 
+/** A keyword as the mapping compares it - case and extra spaces aside. */
+const keywordOf = (value) => textOf(value).replace(/\s+/g, ' ').toLowerCase()
+
+/** Whether two names are the same keyword (case and extra spaces aside) - an empty one is none. */
+export const sameKeyword = (a, b) => keywordOf(a) !== '' && keywordOf(a) === keywordOf(b)
+
+/**
+ * The name a keyword mapping ({ keyword: ledger or product name } - the
+ * company's for the voucher's side, invoice/keyword-mapping/) gives a name the
+ * voucher carries: the keyword that IS that name (case and extra spaces
+ * aside), never one found inside it. '' when none.
+ */
+export const mappedNameOf = (keywordMapping, name) => {
+  if (!keywordMapping) return ''
+  const keyword = Object.keys(keywordMapping).find((key) => sameKeyword(key, name))
+  return keyword ? textOf(keywordMapping[keyword]) : ''
+}
+
+/**
+ * The product name the company's product keywords ({ keyword: product name })
+ * give a product line: a keyword its name or description CONTAINS (case and
+ * extra spaces aside) - the longest such keyword when several are, so the most
+ * particular one wins ("blue notebook" over "notebook"). '' when none.
+ */
+export const keywordProductOf = (productMapping, ...texts) => {
+  if (!productMapping) return ''
+  const haystacks = texts.map(keywordOf).filter(Boolean)
+  if (haystacks.length === 0) return ''
+  const keyword = Object.keys(productMapping)
+    .filter((key) => keywordOf(key) !== '' && textOf(productMapping[key]) !== '' && haystacks.some((text) => text.includes(keywordOf(key))))
+    .sort((a, b) => keywordOf(b).length - keywordOf(a).length)[0]
+  return keyword ? textOf(productMapping[keyword]) : ''
+}
+
+/** The company ledger the ledger keywords give a name (mappedNameOf) - '' when they give none, or one the company does not have. */
+const keywordLedgerId = (ledgers, keywordMapping, name) => {
+  if (!keywordMapping) return ''
+  const mappedTo = mappedNameOf(keywordMapping, name)
+  return mappedTo ? findLedgerId(ledgers, { name: mappedTo }) : ''
+}
+
 /**
  * One ledger slot: the user's choice when there is one (and it is still a
- * ledger of this company), else the exact match, else missing / unset.
+ * ledger of this company), else the ledger of the id the voucher carries,
+ * else the exact name, else the keyword mapping's (keywordLedgerId), else
+ * missing / unset.
  */
-const ledgerSlot = (ledgers, chosen, expected) => {
+const ledgerSlot = (ledgers, chosen, expected, keywordMapping = null) => {
   const chosenId = textOf(chosen)
   if (chosenId && ledgers.byId.has(chosenId)) return { status: MAPPING_STATUS.SELECTED, ledgerId: chosenId, ledgerName: ledgerNameOf(ledgers, chosenId) }
   if (!expected || (!textOf(expected.id) && !textOf(expected.name))) return { status: MAPPING_STATUS.UNSET, ledgerId: '', ledgerName: '' }
-  const found = findLedgerId(ledgers, expected)
+  const found = findLedgerId(ledgers, expected) || keywordLedgerId(ledgers, keywordMapping, expected.name)
   return found
     ? { status: MAPPING_STATUS.MATCHED, ledgerId: found, ledgerName: ledgerNameOf(ledgers, found) }
     : { status: MAPPING_STATUS.MISSING, ledgerId: '', ledgerName: '' }
@@ -408,19 +455,21 @@ const ledgerSlot = (ledgers, chosen, expected) => {
  * A product line, matched in the company's product list (readProducts) -
  * Product Name first, then its SKU Code under THAT product only:
  *
- *   1. the product of exactly the line's name (case and outer spaces aside);
- *      none -> not matched
+ *   1. the product of exactly the line's name (case and outer spaces aside)
  *   2. its SKU of exactly the line's sku_code - only among that product's own
  *      SKUs (a SKU of another product is never taken, whatever its code). A
  *      product kept without SKUs matches a line with no SKU code.
  *
  * Both must match, or neither is mapped (`reason` says which failed:
  * 'product' - no product of that name, 'sku' - the product is there but not
- * with that SKU code). The user's choice ({ productKey, skuValue }) stands
- * over all of it.
+ * with that SKU code) - unless a product keyword (keywordProductOf - one the
+ * line's name or description contains) names a product of the list: that
+ * product is then selected - with its SKU of the line's sku_code when it has
+ * one, a product kept without SKUs as it is, otherwise with its SKU left to
+ * choose. The user's choice ({ productKey, skuValue }) stands over all of it.
  * -> { status, skuStatus, reason, product, variant, productKey, skuValue }
  */
-const productSlot = (products, line, chosen) => {
+const productSlot = (products, line, chosen, productMapping = null) => {
   const choice = chosen && typeof chosen === 'object' ? chosen : null
   const chosenProduct = choice?.productKey ? products.find((product) => String(product.key) === String(choice.productKey)) : null
   if (chosenProduct) {
@@ -440,18 +489,33 @@ const productSlot = (products, line, chosen) => {
 
   const notMapped = (reason) => ({ status: MAPPING_STATUS.MISSING, skuStatus: MAPPING_STATUS.MISSING, reason, product: null, variant: null, productKey: '', skuValue: '' })
 
-  // 1. Product Name
-  const product = products.find((candidate) => sameText(candidate.name, line.name))
-  if (!product) return notMapped('product')
-
-  // 2. SKU Code - under this product only
-  if (!isSkuManaged(product)) {
-    if (textOf(line.skuCode)) return notMapped('sku')
-    return { status: MAPPING_STATUS.MATCHED, skuStatus: MAPPING_STATUS.MATCHED, reason: null, product, variant: product.variants[0] ?? null, productKey: String(product.key), skuValue: '' }
+  // 2. SKU Code - under this product only; null when it does not match.
+  const matchedUnder = (product) => {
+    if (!isSkuManaged(product)) {
+      if (textOf(line.skuCode)) return null
+      return { status: MAPPING_STATUS.MATCHED, skuStatus: MAPPING_STATUS.MATCHED, reason: null, product, variant: product.variants[0] ?? null, productKey: String(product.key), skuValue: '' }
+    }
+    const index = textOf(line.skuCode) ? product.variants.findIndex((variant) => sameText(variant.skuCode, line.skuCode)) : -1
+    if (index < 0) return null
+    return { status: MAPPING_STATUS.MATCHED, skuStatus: MAPPING_STATUS.MATCHED, reason: null, product, variant: product.variants[index], productKey: String(product.key), skuValue: skuValueOf(product.variants[index], index) }
   }
-  const index = textOf(line.skuCode) ? product.variants.findIndex((variant) => sameText(variant.skuCode, line.skuCode)) : -1
-  if (index < 0) return notMapped('sku')
-  return { status: MAPPING_STATUS.MATCHED, skuStatus: MAPPING_STATUS.MATCHED, reason: null, product, variant: product.variants[index], productKey: String(product.key), skuValue: skuValueOf(product.variants[index], index) }
+
+  // 1. Product Name - the line's own name first (with its SKU)
+  const own = products.find((candidate) => sameText(candidate.name, line.name))
+  const ownMatch = own ? matchedUnder(own) : null
+  if (ownMatch) return ownMatch
+
+  // then the product a keyword of its name or description is mapped to
+  const mappedTo = keywordProductOf(productMapping, line.name, line.description)
+  const mapped = mappedTo ? products.find((candidate) => sameText(candidate.name, mappedTo)) : null
+  if (mapped) {
+    // The line's SKU code is another product's - the mapped one is kept without SKUs, or with its SKU to choose.
+    if (!isSkuManaged(mapped)) return { status: MAPPING_STATUS.MATCHED, skuStatus: MAPPING_STATUS.MATCHED, reason: null, product: mapped, variant: mapped.variants[0] ?? null, productKey: String(mapped.key), skuValue: '' }
+    const mappedMatch = matchedUnder(mapped)
+    if (mappedMatch) return mappedMatch
+    return { status: MAPPING_STATUS.MATCHED, skuStatus: MAPPING_STATUS.UNSET, reason: null, product: mapped, variant: null, productKey: String(mapped.key), skuValue: '' }
+  }
+  return notMapped(own ? 'sku' : 'product')
 }
 
 /** Whether a line's product AND its SKU are mapped (matched or chosen) - a product kept without SKUs needs none. */
@@ -579,12 +643,15 @@ export const groupGstByLedger = (gst, gstEdits = {}) => {
  *
  *   choices    { account, party, lines: { [line.key]: ledgerId | { productKey, skuValue } },
  *                charges: { [key]: ledgerId }, narration, voucherType, mode, edits }
- *   refs       { ledgers, products, accountLabel, voucherTypes, defaultVoucherType } -
+ *   refs       { ledgers, products, accountLabel, voucherTypes, defaultVoucherType, keywordMapping, productKeywordMapping } -
  *              voucherTypes every voucher_type_name of tally/voucher-list/ (null
  *              while unknown); defaultVoucherType the document type's default
- *              as Tally names it (defaultVoucherTypeFor), '' when it has none
+ *              as Tally names it (defaultVoucherTypeFor), '' when it has none;
+ *              keywordMapping / productKeywordMapping the company's ledger / product
+ *              keywords for the voucher's side (useKeywordMappings' ledgerMapping /
+ *              productMapping), null for none
  */
-export const resolveVoucher = (sourceVoucher, choices, { ledgers, products, accountLabel = 'Account', voucherTypes = null, defaultVoucherType = '' }) => {
+export const resolveVoucher = (sourceVoucher, choices, { ledgers, products, accountLabel = 'Account', voucherTypes = null, defaultVoucherType = '', keywordMapping = null, productKeywordMapping = null }) => {
   const picked = { ...EMPTY_CHOICES, ...(choices ?? {}) }
   const edited = editedVoucher(sourceVoucher, picked.edits)
   const mode = picked.mode === INVOICE_MODE.ACCOUNTING ? INVOICE_MODE.ACCOUNTING : INVOICE_MODE.ITEM
@@ -597,16 +664,16 @@ export const resolveVoucher = (sourceVoucher, choices, { ledgers, products, acco
         ? defaultVoucherType
         : ''
   const account = ledgerSlot(ledgers, picked.account, null)
-  const party = ledgerSlot(ledgers, picked.party, edited.party)
+  const party = ledgerSlot(ledgers, picked.party, edited.party, keywordMapping)
   // Each product line found (or chosen) in the product list, and shown / sent as it maps (mappedLine).
   const productRows = edited.products.map((line) => {
-    const slot = productSlot(products, line, picked.lines?.[line.key])
+    const slot = productSlot(products, line, picked.lines?.[line.key], productKeywordMapping)
     return { ...slot, line: mappedLine(line, slot), sourceLine: line }
   })
   const voucher = { ...edited, products: productRows.map((row) => row.line) }
-  const services = voucher.services.map((line) => ({ line, ...ledgerSlot(ledgers, picked.lines?.[line.key], { id: line.ledgerId, name: line.name }) }))
-  const charges = voucher.charges.map((charge) => ({ charge, ...ledgerSlot(ledgers, picked.charges?.[charge.key], { name: charge.ledgerName }) }))
-  const gst = voucher.gstLedgers.map((entry) => ({ entry, ...ledgerSlot(ledgers, picked.charges?.[entry.key], { name: entry.ledgerName }) }))
+  const services = voucher.services.map((line) => ({ line, ...ledgerSlot(ledgers, picked.lines?.[line.key], { id: line.ledgerId, name: line.name }, keywordMapping) }))
+  const charges = voucher.charges.map((charge) => ({ charge, ...ledgerSlot(ledgers, picked.charges?.[charge.key], { name: charge.ledgerName }, keywordMapping) }))
+  const gst = voucher.gstLedgers.map((entry) => ({ entry, ...ledgerSlot(ledgers, picked.charges?.[entry.key], { name: entry.ledgerName }, keywordMapping) }))
   const gstGroups = groupGstByLedger(gst, picked.edits?.gst)
 
   const problems = []

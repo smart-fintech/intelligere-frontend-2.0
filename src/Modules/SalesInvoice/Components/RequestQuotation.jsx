@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Download } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Download, Workflow } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 
 import { InlineAlert } from '@/Components/Common/DataList'
 import { SkuDetailsTooltip } from '@/Components/Common/SkuDetailsTooltip'
@@ -8,11 +9,16 @@ import { Button } from '@/Components/ui/button'
 import { Checkbox } from '@/Components/ui/checkbox'
 import { Label } from '@/Components/ui/label'
 import { Switch } from '@/Components/ui/switch'
+import { PRODUCT_MODULES } from '@/Constants/dashboardModules'
+import { FROM_QUOTATION_STATE, PROCUREMENT_MODULE } from '@/Constants/procurementAutomation'
 import { useSkuManagement } from '@/Hooks/useMasterDetails'
+import useModuleAccess from '@/Hooks/useModuleAccess'
+import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import { cn } from '@/Library/utils'
 import {
   NO_VENDOR_MESSAGE,
   PROCUREMENT_STATE as STATE,
+  hasFinancialBid,
   heldByChildren,
   heldByVendors,
   isBuyable,
@@ -45,6 +51,12 @@ import { toDecimalInput } from '@/Modules/SalesInvoice/salesInvoiceForm'
  *                       change, never added up). Download sends that vendor's
  *                       request (inventory/request_quotation/) and, accepted,
  *                       saves its Word file (useProcurement). Done closes.
+ *                       Create Procurement, before Done, opens Procurement
+ *                       Automation's Add Financial Bid prefilled with the
+ *                       request as it stands (financialBidDraft) - only while
+ *                       something is being bought from a ticked vendor (a
+ *                       quantity above 0), and for a user who may open that
+ *                       module.
  *
  * A product without vendors stays, with its Required quantity, and says where
  * to link one (NO_VENDOR_MESSAGE): a raw material can still be ticked, a
@@ -53,6 +65,8 @@ import { toDecimalInput } from '@/Modules/SalesInvoice/salesInvoiceForm'
  *
  * Which buttons work is procurement.actions - never decided here.
  */
+
+const PROCUREMENT_PATH = PRODUCT_MODULES.find((module) => module.key === PROCUREMENT_MODULE)?.path
 
 const STEPS = [
   { key: 'products', title: 'Products' },
@@ -529,13 +543,27 @@ export function QuotationSteps({ procurement }) {
  * The request's buttons - Inventory Details' footer while a request is being made.
  *
  *   onStock        back to the stock tables (from the first step)
- *   onDone         Done - closes Inventory Details
+ *   onDone         Done - closes Inventory Details (also before Create Procurement leaves for its Financial Bid)
  */
 export function QuotationFooter({ procurement, onStock, onDone }) {
   const { state, actions, problems } = procurement
   const submitting = state === STATE.QUOTATION_SUBMITTING
   const selecting = state === STATE.PURCHASE_METHOD_SELECTION
   const choosingVendors = state === STATE.VENDOR_SELECTION
+
+  // Create Procurement: the request's purchase - something asked of a ticked vendor - for a user who may open the module.
+  const navigate = useNavigate()
+  const { isHidden } = useModuleVisibility()
+  const procurementAccess = useModuleAccess(PROCUREMENT_MODULE)
+  const reviewing = !selecting && !choosingVendors
+  const draft = reviewing ? procurement.financialBidDraft() : null
+  const canProcure =
+    Boolean(PROCUREMENT_PATH) && !isHidden(PROCUREMENT_MODULE) && procurementAccess.available && procurementAccess.view && hasFinancialBid(draft)
+  const createProcurement = () => {
+    if (!canProcure || submitting) return
+    onDone()
+    navigate(PROCUREMENT_PATH, { state: { [FROM_QUOTATION_STATE]: draft } })
+  }
 
   // What still stands in the way - said beside the buttons.
   const blocker = selecting
@@ -565,9 +593,16 @@ export function QuotationFooter({ procurement, onStock, onDone }) {
           Continue
         </Button>
       ) : (
-        <Button type="button" disabled={submitting} onClick={onDone}>
-          Done
-        </Button>
+        <>
+          {canProcure ? (
+            <Button type="button" variant="outline" icon={Workflow} disabled={submitting} onClick={createProcurement}>
+              Create Procurement
+            </Button>
+          ) : null}
+          <Button type="button" disabled={submitting} onClick={onDone}>
+            Done
+          </Button>
+        </>
       )}
     </div>
   )

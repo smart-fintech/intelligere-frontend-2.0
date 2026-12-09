@@ -69,9 +69,18 @@ export const NOTIFICATION_MODULE = 'notification'
  */
 export const notificationSocket = createSocket({
   name: 'Notification WS',
-  buildUrl: (uuid) => `${ENV.WS_BASE_URL}${SOCKET_PATH}?uuid=${encodeURIComponent(uuid)}`,
+  // ws://127.0.0.1:8000/ locally, wss://api.digitaldocsys.in/ in production -
+  // both from VITE_API_WEBSOCKET_URL. Without it there is no address to use
+  // (env.js already says so in development), so nothing is attempted.
+  buildUrl: (uuid) =>
+    ENV.WS_BASE_URL ? `${ENV.WS_BASE_URL}${SOCKET_PATH}?uuid=${encodeURIComponent(uuid)}` : null,
   keepAlive: true,
 })
+
+// Development only: when Vite hot-reloads this file it builds a new
+// connection, and the old one - which never gives up - would go on retrying
+// (or stay open) beside it until the page is reloaded.
+if (import.meta.hot) import.meta.hot.dispose(() => notificationSocket.disconnect())
 
 /* ------------------------------------------------------------------ */
 /* API                                                                */

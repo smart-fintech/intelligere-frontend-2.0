@@ -8,6 +8,8 @@
  *   PRODUCT_UNITS       POST inventory/product_units/    [PRODUCT_UNITS, companyName]
  *   DOCUMENT_MAPPINGS   POST invoice/document-mapping/   [DOCUMENT_MAPPINGS, companyId, documentType] -
  *                       'Sales Invoice' or 'Purchase Invoice', each its own mappings
+ *   KEYWORD_MAPPINGS    POST invoice/keyword-mapping/    [KEYWORD_MAPPINGS, companyId, documentType] - the
+ *                       Voucher's product and ledger keywords, per side (useKeywordMappings)
  *   TALLY_VOUCHERS      POST invoice/tally-vouchers/     [TALLY_VOUCHERS, companyId] - one
  *                       answer per company, shared by Sales and Purchase Invoice
  *   TALLY_VOUCHER_TYPES POST tally/voucher-list/        [TALLY_VOUCHER_TYPES, companyName] - the
@@ -81,6 +83,7 @@ export const QUERY = Object.freeze({
   PRODUCT_GROUPS: 'productGroups',
   PRODUCT_UNITS: 'productUnits',
   DOCUMENT_MAPPINGS: 'documentMappings',
+  KEYWORD_MAPPINGS: 'keywordMappings',
   TALLY_VOUCHERS: 'tallyVouchers',
   TALLY_VOUCHER_TYPES: 'tallyVoucherTypes',
   APP_LEDGER_PRODUCTS: 'appLedgerProducts',

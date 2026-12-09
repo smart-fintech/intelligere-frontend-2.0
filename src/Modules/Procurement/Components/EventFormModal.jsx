@@ -38,6 +38,7 @@ import {
   rowErrors,
   rowsFromEvent,
   rowsFromPreBid,
+  rowsFromQuotation,
   SELECTED_VENDORS_ERROR,
   selectedVendorsError,
   serverFieldErrors,
@@ -74,6 +75,13 @@ import { useModuleAction } from '@/Hooks/useModuleAccess'
  *            ticked ones are saved, and at least one must be. Saved as any
  *            new Bid. The Pre Bid's files are not copied (the API takes new
  *            uploads only), nor its technical bid (a Bid has none).
+ *
+ *   create a Bid from a Sales Order's Request for Quotation (`fromQuotation`,
+ *            its Create Procurement) - the Add Bid form with its products
+ *            prefilled (rowsFromQuotation): each product, its quantity, SKU
+ *            details and the vendors ticked for it in the request, all
+ *            changeable as rows added here. The master details start empty.
+ *            Saved as any new Bid.
  *
  * Every vendor of the event has its own Other Currency box under Vendor
  * Currency, as a Sales Invoice's party has (withOtherCurrency): unticked - the
@@ -473,7 +481,7 @@ function SavedFiles({ urls }) {
   )
 }
 
-export default function EventFormModal({ kind, event = null, fromPreBid = null, companyId, companyName, onClose }) {
+export default function EventFormModal({ kind, event = null, fromPreBid = null, fromQuotation = null, companyId, companyName, onClose }) {
   const editing = Boolean(event)
   const saveAction = useModuleAction(editing ? 'edit' : 'create')
   const preBid = kind === EVENT_KIND.PRE_BID
@@ -483,7 +491,10 @@ export default function EventFormModal({ kind, event = null, fromPreBid = null, 
 
   // The Pre Bid's rows and the vendor checklist made from them, once - the checklist keeps each vendor's own entries.
   const [start] = useState(() => {
-    if (!createBid) return { rows: editing ? rowsFromEvent(event) : NO_ROWS, vendorChoices: NO_ROWS }
+    if (!createBid) {
+      if (!editing && fromQuotation) return { rows: rowsFromQuotation(fromQuotation), vendorChoices: NO_ROWS }
+      return { rows: editing ? rowsFromEvent(event) : NO_ROWS, vendorChoices: NO_ROWS }
+    }
     const prefilled = rowsFromPreBid(fromPreBid)
     return { rows: prefilled, vendorChoices: preBidVendorChoices(prefilled) }
   })
@@ -662,7 +673,9 @@ export default function EventFormModal({ kind, event = null, fromPreBid = null, 
           ? `Edit ${label} ${event.Auction_no}`
           : createBid
             ? `Create Financial Bid from Technical Bid ${fromPreBid.Auction_no || ''}`.trim()
-            : `Add ${label}`
+            : fromQuotation
+              ? `Add ${label} from Sales Order ${fromQuotation.documentNo || ''}`.trim()
+              : `Add ${label}`
       }
       closeOnBackdropClick={false}
       closeOnEsc={!saving}
