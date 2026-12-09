@@ -255,3 +255,20 @@
   font-size: clamp(1.5rem, min(8cqw, 36cqh), 9rem);
   font-size: clamp(1.5rem, min(calc(hypot(100cqw, 100cqh) * 0.08), 36cqh), 9rem);
 }
+
+/* ------------------------------------------------------------------ */
+/* Floating ASK button                                                 */
+/* ------------------------------------------------------------------ */
+
+/* A slow 3 px rise and fall of the Copilot's ASK button while it sits idle
+   (CopilotLauncher). Used as motion-safe:animate-[floating-button-bob_...],
+   so it is off for anyone who asked for reduced motion, and off mid-drag. */
+@keyframes floating-button-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}

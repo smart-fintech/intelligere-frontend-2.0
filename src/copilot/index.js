@@ -1,7 +1,8 @@
 /**
  * Intelligere Copilot - everything it needs lives in this folder.
  *
- *   CopilotLauncher.jsx       floating button + full-screen window (mounted by AppLayout)
+ *   CopilotLauncher.jsx       floating ASK button (draggable, see Hooks/useDraggablePosition)
+ *                             + full-screen window (mounted by AppLayout)
  *   buildCopilotDocument.js   puts the original Copilot page together for the iframe
  *   copilotFetch.js           the Copilot's API calls, sent with the app's axios instance
  *   copilotConfig.js          the Copilot API routes, on top of VITE_API_END_POINT

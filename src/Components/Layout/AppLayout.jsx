@@ -135,12 +135,13 @@ export default function AppLayout() {
 
       <Footer />
 
-      {/* Pinned to the right edge of the window, outside the scrolling area,
-          so it stays put on every page. */}
+      {/* The HELP tab and its drawer (help for the screen that is open). On
+          the right edge by default, draggable anywhere; outside the
+          scrolling area, so it stays put on every page. */}
       <HelpTab />
 
-      {/* Floating Intelligere Copilot button + its full-screen window
-          (everything Copilot lives in src/copilot). */}
+      {/* Floating Intelligere Copilot (ASK) button, draggable on its own, +
+          its full-screen window (everything Copilot lives in src/copilot). */}
       <CopilotLauncher />
     </div>
   )

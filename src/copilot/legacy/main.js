@@ -3667,12 +3667,13 @@ function renderWideBody(data, k) {
       <div class="air-tab-panel" data-panel="warehouses">${whTable}${actionLine}</div>
       ${similarPanel}`;
   } else if (data._wideKind === "allocation") {
-    // Supplier performance (monthly): one row per (product, vendor).
-    const perfTable = (data.performance || []).length
+     // Prefer the selected card's own table (only that product); fall back to the combined one.
+    const perfRows = c.performance || data.performance || [];
+    const perfTable = perfRows.length
       ? renderAirSimilar({
-          title: data.perf_title || "Supplier performance (monthly)",
-          headers: data.perf_headers || ["Product", "Vendor", "Allocation", "On-time delivery %", "Action"],
-          rows: data.performance,
+          title: (c.performance && c.perf_title) || data.perf_title || "Supplier performance (monthly)",
+          headers: (c.performance && c.perf_headers) || data.perf_headers || ["Product", "Vendor", "Allocation", "On-time delivery %", "Action"],
+          rows: perfRows,
         })
       : `<div class="air-empty">No supplier performance data.</div>`;
     const mathRows = (c.math || [])
