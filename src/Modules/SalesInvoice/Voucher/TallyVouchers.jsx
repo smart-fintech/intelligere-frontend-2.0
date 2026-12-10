@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react'
 import { AlertCircle, BadgeCheck, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Eye, FileText, Pencil, RefreshCw, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react'
 
 import { ActionDropdown } from '@/Components/Common/ActionDropdown'
-import AppLedgerProductMapping from '@/Modules/SalesInvoice/Voucher/AppLedgerProductMapping'
 import { ConfirmDialog } from '@/Components/Common/ConfirmDialog'
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Modal } from '@/Components/Common/Modal'
@@ -98,20 +97,23 @@ import { useTallyWrite } from '@/Hooks/useModuleAccess'
  * for it as for the lists. Preview's Keyword Mapping shows it (PurchaseLedgerMapping -
  * Assign Product / Ledger: a keyword typed, the product or ledger, Submit, the
  * saved keywords) in the panel in place of the PDF; PendingMasters' Show Map
- * maps the names app-ledger-product/ lists.
+ * maps the names app-ledger-product/ lists. Each save or delete that succeeds
+ * reads app-ledger-product/ again (useKeywordMappings' onChanged), and that
+ * answer alone decides what is listed and whether the vouchers show.
  *
- * The actions: Preview (Preview / Mapping / Keyword Mapping); Edit / Save Changes; Send to Tally (a Tally
+ * The actions: Preview (Preview / Keyword Mapping); Edit / Save Changes; Send to Tally (a Tally
  * company) or Verified (any other), which checks every mapping first, then
  * runs useVoucherTallySend - for Tally the WebSocket and, only once Tally
  * confirms, the voucher update; otherwise the update alone; Delete, which
  * asks first, then POSTs the voucher to invoice/tally-vouchers/ and - only
  * once that succeeds - reads the vouchers again.
  *
- * LEDGERS AND STOCK ITEMS TO CREATE FIRST (the old ERP's step): while
- * invoice/app-ledger-product/ lists any (useAppLedgerStock - read on open and
- * each time Voucher is chosen), PendingMasters is shown in place of the
- * vouchers, to create them in Tally or Intelligere; once both lists are empty
- * the vouchers are back. A check that failed never hides the vouchers - it is
+ * LEDGERS AND PRODUCTS TO CREATE FIRST (the old ERP's step): while
+ * invoice/app-ledger-product/ lists any - `ledger` or `product` not empty
+ * (useAppLedgerStock - read on open, each time Voucher is chosen and after a
+ * keyword mapping change) - PendingMasters is shown in place of the vouchers,
+ * to create them in Tally or Intelligere or map them; once both lists are
+ * empty the vouchers are back. A check that failed never hides the vouchers - it is
  * said above them, with Retry.
  *
  *   company   the active company's record
@@ -182,7 +184,8 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
   const pendingDocumentType = types.includes('Purchase Invoice') ? 'Purchase Invoice' : 'Sales Invoice'
   const pendingMasters = useAppLedgerStock({ companyId, companyName: company.comp_name, documentType: pendingDocumentType, selection })
   // The keyword mapping of the same side - what the vouchers' names are mapped by.
-  const keywordMappings = useKeywordMappings(companyId, pendingDocumentType)
+  // A save or delete there reads the ledgers and products to create again.
+  const keywordMappings = useKeywordMappings(companyId, pendingDocumentType, { onChanged: pendingMasters.reload })
   const { ledgers, products } = useInvoiceReferenceData(companyId)
   const voucherTypeList = useVoucherTypes(company.comp_name)
   const tally = useVoucherTallySend(companyId)
@@ -256,12 +259,8 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
   const mappingOf = (entry) => resolveVoucher(entry, choices[choiceKey(entry)], refs)
 
   const [previewing, setPreviewing] = useState(null)
-  // Mapping, in the panel in place of the PDF - the company's, for this document type, whatever the voucher shown.
-  const [mappingOpen, setMappingOpen] = useState(false)
-  // Keyword Mapping, in the same panel - the keyword mapping of this screen's side.
+  // Keyword Mapping, in the panel in place of the PDF - the keyword mapping of this screen's side.
   const [keywordsOpen, setKeywordsOpen] = useState(false)
-  // The mapping's document type: Purchase Invoice for its vouchers, Sales Invoice for the sales ones (Credit / Debit Note included).
-  const mappingType = type === 'Purchase Invoice' ? 'Purchase Invoice' : 'Sales Invoice'
   const [deleting, setDeleting] = useState(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [problemsFor, setProblemsFor] = useState(null)
@@ -398,15 +397,9 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
   const act = (entry, action) => {
     if (action === 'preview') {
       setPreviewing(entry.pdfUrl ? entry : null)
-      setMappingOpen(false)
       setKeywordsOpen(false)
-    } else if (action === 'mapping') {
-      setMappingOpen(true)
-      setKeywordsOpen(false)
-      setPreviewing(null)
     } else if (action === 'keywords') {
       setKeywordsOpen(true)
-      setMappingOpen(false)
       setPreviewing(null)
     } else if (action === 'delete') setDeleting(entry)
     else if (action === 'send' || action === 'verify') complete(entry, action)
@@ -573,11 +566,10 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
                           <ActionDropdown
                             label="Preview"
                             icon={Eye}
-                            variant={previewVoucher || mappingOpen || keywordsOpen ? 'default' : 'outline'}
+                            variant={previewVoucher || keywordsOpen ? 'default' : 'outline'}
                             size="sm"
                             options={[
                               { label: 'Preview', value: 'preview', disabled: !voucher.pdfUrl, description: voucher.pdfUrl ? undefined : 'This voucher has no PDF' },
-                              { label: 'Mapping', value: 'mapping', description: `Map ${mappingType} ledgers and products` },
                               { label: 'Keyword Mapping', value: 'keywords', description: `Map ${pendingDocumentType} keywords to ledgers and products` },
                             ]}
                             onSelect={(value) => act(voucher, value)}
@@ -644,14 +636,6 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
                         <PurchaseLedgerMapping key={`${companyId}|${pendingDocumentType}`} mappings={keywordMappings} ledgers={ledgers} products={products} initialMode="product" />
                       </div>
                     </div>
-                  ) : mappingOpen ? (
-                    // A new mount for another company or document type - no tick carries over.
-                    <AppLedgerProductMapping
-                      key={`${company.comp_name}|${mappingType}`}
-                      companyName={company.comp_name}
-                      documentType={mappingType}
-                      onClose={() => setMappingOpen(false)}
-                    />
                   ) : previewVoucher ? (
                     <>
                       <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">

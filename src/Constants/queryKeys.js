@@ -14,11 +14,10 @@
  *                       answer per company, shared by Sales and Purchase Invoice
  *   TALLY_VOUCHER_TYPES POST tally/voucher-list/        [TALLY_VOUCHER_TYPES, companyName] - the
  *                       company's voucher types, for every voucher of both modules
- *   APP_LEDGER_PRODUCTS POST invoice/app-ledger-product/  [APP_LEDGER_PRODUCTS, companyName, documentType] -
- *                       the ledgers and products the Voucher view's Mapping lists
  *   APP_LEDGER_STOCK    POST invoice/app-ledger-product/    [APP_LEDGER_STOCK, companyId, documentType] - the ledgers and
- *                       stock items to create before the vouchers (PendingMasters), read again
- *                       each time the Voucher view is chosen and after every create
+ *                       products to create before the vouchers (PendingMasters), read again
+ *                       each time the Voucher view is chosen, after every create and after
+ *                       each keyword mapping save / delete
  *   WAREHOUSES          POST inventory/warehouse_create/  [WAREHOUSES, companyId] - the list, read
  *                       again after a warehouse is created, changed or deleted (useWarehouses)
  *   QUOTATION_REQUESTS  POST inventory/AllRequestSO/      [QUOTATION_REQUESTS, companyName] - read
@@ -86,7 +85,6 @@ export const QUERY = Object.freeze({
   KEYWORD_MAPPINGS: 'keywordMappings',
   TALLY_VOUCHERS: 'tallyVouchers',
   TALLY_VOUCHER_TYPES: 'tallyVoucherTypes',
-  APP_LEDGER_PRODUCTS: 'appLedgerProducts',
   APP_LEDGER_STOCK: 'appLedgerStock',
   WAREHOUSES: 'warehouses',
   QUOTATION_REQUESTS: 'quotationRequests',

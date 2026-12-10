@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Boxes, BookUser, MapPinned, Plus, TriangleAlert } from 'lucide-react'
 
 import { ConfirmDialog } from '@/Components/Common/ConfirmDialog'
+import { SelectField } from '@/Components/Common/FormFields'
 import { Modal } from '@/Components/Common/Modal'
 import { Button } from '@/Components/ui/button'
 import { Card, CardContent } from '@/Components/ui/card'
@@ -10,12 +11,10 @@ import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import useTallyExchange from '@/Modules/GstCompare/useTallyExchange'
 import PurchaseLedgerMapping from '@/Modules/SalesInvoice/Components/PurchaseLedgerMapping'
-import { sameKeyword } from '@/Modules/SalesInvoice/Voucher/voucherModel'
 import {
   LEDGER_GROUP_CHOICES,
   PRIMARY_GROUP,
   finalLedgerGroup,
-  removeAppLedgerStock,
   toIntelligereProductForm,
   toLedgerCreatePayload,
   toTallyLedger,
@@ -31,6 +30,7 @@ import {
 } from '@/Services/Product/productService'
 
 import { useModuleAction } from '@/Hooks/useModuleAccess'
+import useProductGroups from '@/Hooks/useProductGroups'
 /**
  * LEDGERS AND STOCK ITEMS TO CREATE - the old Intelligere ERP's step before
  * the Sales and Purchase vouchers (InvoiceQRCode / ImportInvoiceQRCreate),
@@ -41,17 +41,23 @@ import { useModuleAction } from '@/Hooks/useModuleAccess'
  *                A "Primary" ledger has its group chosen here first -
  *                Indirect / Direct Income (Sales), Indirect / Direct Expenses
  *                (Purchase) - Create Ledger refuses until each has one.
- *   Stock Item   Stock Name, HSN Code, Qty, Per, Rate
+ *   Stock Item   Stock Name, Group, HSN Code, Qty, Per, Rate
+ *                Group is the company's product groups (useProductGroups, as the
+ *                Inventory Product form) - required: the row's own group is chosen
+ *                when it is one of them, and Create Stock Item refuses until each
+ *                row has one. It is sent as the product's `group` (Intelligere) /
+ *                `group_name` (Tally), the group's name, as the Inventory form sends it.
  *   Show Map     at the top and on every row (Action): the keyword mapping of this
  *                side's document type (invoice/keyword-mapping/ - PurchaseLedgerMapping,
  *                as Create Document's), for the names on these lists only
  *                (app-ledger-product/'s ledgers and stock items - the keywords; none
  *                typed), each to an existing ledger or product; their saved mappings
  *                are shown, and a keyword already mapped opens with its name chosen.
- *                From a row it opens on that row's name. A mapping saved takes that
- *                keyword's rows off this list (PUT app-ledger-product/, as the Purchase
- *                view's Show Map did) - the vouchers then find that ledger or product
- *                through the mapping (resolveVoucher).
+ *                From a row it opens on that row's name. A mapping saved or deleted
+ *                reads app-ledger-product/ again (useKeywordMappings' onChanged, set by
+ *                TallyVouchers) - what it answers is what stays listed; nothing is
+ *                taken off here. The vouchers find a mapped ledger or product through
+ *                the mapping (resolveVoucher).
  *
  * Each list has its own button, used independently of the other:
  *
@@ -81,6 +87,7 @@ import { useModuleAction } from '@/Hooks/useModuleAccess'
 const TALLY_SETTLE_MS = 5000
 
 const cell = 'px-2 py-1.5 align-middle'
+const SEARCHABLE_FROM = 8
 const orDash = (value) => (value ? value : '--')
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 
@@ -120,6 +127,10 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
 
   // The group chosen for each "Primary" ledger, by its id.
   const [groups, setGroups] = useState({})
+  // The product group chosen for each stock row, by its id; shown as an error once a create was refused.
+  const productGroups = useProductGroups()
+  const [stockGroups, setStockGroups] = useState({})
+  const [stockGroupErrors, setStockGroupErrors] = useState(false)
   // 'ledger' | 'stock' - the Tally confirmation open.
   const [confirming, setConfirming] = useState(null)
   // What is running: 'ledger' | 'stock' | null - a ref as well, so a double press is refused at once.
@@ -183,12 +194,24 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
   /** The old check: every "Primary" ledger needs its group chosen. */
   const missingGroup = () => pending.ledgers.find((ledger) => ledger.group === PRIMARY_GROUP && !finalLedgerGroup(ledger, groups[ledger.id]))
 
+  /** A stock row's group: the one chosen, else its own when the company has that group. */
+  const stockGroupOf = (item) => stockGroups[item.id] ?? (productGroups.options.some((option) => option.value === item.group) ? item.group : '')
+  const withStockGroup = (item) => ({ ...item, group: stockGroupOf(item) })
+
   const askCreate = (what) => {
     if (running || !erpKnown) return
     if (what === 'ledger') {
       const missing = missingGroup()
       if (missing) {
         toast.error(`Ledger Group is required for "${missing.name || 'this ledger'}"`)
+        return
+      }
+    }
+    if (what === 'stock') {
+      const missing = pending.stock.find((item) => !stockGroupOf(item))
+      if (missing) {
+        setStockGroupErrors(true)
+        toast.error(`Group is required for "${missing.name || 'this stock item'}"`)
         return
       }
     }
@@ -230,7 +253,7 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
 
   const createStockInIntelligere = async () => {
     if (!begin('stock')) return
-    const list = pending.stock
+    const list = pending.stock.map(withStockGroup)
     try {
       const created = await createEach(
         list,
@@ -266,7 +289,7 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
               pending.ledgers.map((ledger) => toTallyLedger(ledger, finalLedgerGroup(ledger, groups[ledger.id]))),
             ),
           )
-        : await stockExchange.start(buildTallyProductImportMessage(companyName, pending.stock.map(toTallyProduct)))
+        : await stockExchange.start(buildTallyProductImportMessage(companyName, pending.stock.map((item) => toTallyProduct(withStockGroup(item)))))
     // Not sent (the exchange has said why) - nothing is waited for.
     if (!started) end()
   }
@@ -284,20 +307,8 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
     ...pending.stock.map((item) => ({ name: item.name, mode: 'product' })),
   ]
 
-  /** A keyword mapped: its rows (that name, on either list) leave the list. */
-  const mapped = async (keyword) => {
-    const ledgerIds = pending.ledgers.filter((ledger) => sameKeyword(ledger.name, keyword)).map((ledger) => ledger.id)
-    const stockIds = pending.stock.filter((item) => sameKeyword(item.name, keyword)).map((item) => item.id)
-    setMapping(null)
-    if (ledgerIds.length === 0 && stockIds.length === 0) return
-    try {
-      await removeAppLedgerStock({ companyName, companyId, ledgerIds, stockIds })
-    } catch (failure) {
-      toast.error(failure.message || 'The mapping was saved, but the row could not be taken off the list.')
-    } finally {
-      pending.reload()
-    }
-  }
+  /** A keyword mapped: the dialog closes - the lists were read again with the save (onChanged). */
+  const mapped = () => setMapping(null)
 
   const locked = Boolean(running) || !erpKnown
   const busyLabel = (what) => (isTally ? `Creating in Tally...` : what === 'ledger' ? 'Creating ledgers...' : 'Creating stock items...')
@@ -395,12 +406,26 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
               </Button>
             }
           >
-            <table className="w-full min-w-[560px] text-sm">
-              <Head columns={['Stock Name', 'HSN Code', 'Qty', 'Per', 'Rate', 'Action']} />
+            <table className="w-full min-w-[760px] text-sm">
+              <Head columns={['Stock Name', 'Group', 'HSN Code', 'Qty', 'Per', 'Rate', 'Action']} />
               <tbody>
                 {pending.stock.map((item) => (
                   <tr key={item.id} className="border-t border-border" data-testid="pending-stock-row">
                     <td className={cn(cell, 'font-medium break-words')}>{orDash(item.name)}</td>
+                    <td className={cn(cell, 'w-[200px]')}>
+                      <SelectField
+                        size="sm"
+                        ariaLabel={`Group for ${item.name || 'this stock item'}`}
+                        placeholder={productGroups.status === 'loading' && productGroups.options.length === 0 ? 'Loading...' : productGroups.options.length === 0 ? 'No options' : 'Select Group'}
+                        options={productGroups.options}
+                        value={stockGroupOf(item)}
+                        error={stockGroupErrors && !stockGroupOf(item) ? 'Group is required' : undefined}
+                        disabled={locked || productGroups.options.length === 0}
+                        searchable={productGroups.options.length >= SEARCHABLE_FROM}
+                        searchPlaceholder="Search group..."
+                        onValueChange={(value) => value && setStockGroups((all) => ({ ...all, [item.id]: value }))}
+                      />
+                    </td>
                     <td className={cell}>{orDash(item.hsn)}</td>
                     <td className={cn(cell, 'tabular-nums')}>{orDash(item.quantity)}</td>
                     <td className={cell}>{orDash(item.unit)}</td>

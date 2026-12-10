@@ -3,7 +3,7 @@
  * keywordMappingService), in the shape the mapping screen
  * (PurchaseLedgerMapping) reads, as useDocumentMappings has it:
  *
- *   const mappings = useKeywordMappings(companyId, 'Sales Invoice' | 'Purchase Invoice')
+ *   const mappings = useKeywordMappings(companyId, 'Sales Invoice' | 'Purchase Invoice', { onChanged })
  *
  *   status          'idle' | 'loading' | 'ready' | 'failed'
  *   rows            [{ key, value, kind: 'product' | 'ledger' }] - products first, in the server's order
@@ -14,6 +14,8 @@
  *   save(key, value, kind)   adds one, then reads them again
  *   remove(row)              deletes that one (its own kind), then reads them again
  *   busy            a save or delete is on its way
+ *   onChanged()     optional - called after each save or delete that succeeded
+ *                   (the Voucher reads invoice/app-ledger-product/ again)
  *
  * One answer per company and side in the shared cache (Library/queryCache);
  * the list shown is only ever what the server answered - a save or delete is
@@ -28,7 +30,7 @@ import { KEYWORD_KIND, deleteKeywordMapping, getKeywordMappings, saveKeywordMapp
 
 const KIND_ORDER = [KEYWORD_KIND.PRODUCT, KEYWORD_KIND.LEDGER]
 
-export default function useKeywordMappings(companyId, documentType) {
+export default function useKeywordMappings(companyId, documentType, { onChanged } = {}) {
   const active = Boolean(documentType && companyId)
   const query = useQuery({
     key: active ? [QUERY.KEYWORD_MAPPINGS, companyId, documentType] : null,
@@ -50,12 +52,12 @@ export default function useKeywordMappings(companyId, documentType) {
       setBusy(true)
       try {
         await request()
-        await reload()
+        await Promise.all([reload(), onChanged?.()])
       } finally {
         setBusy(false)
       }
     },
-    [reload],
+    [reload, onChanged],
   )
 
   const save = useCallback(

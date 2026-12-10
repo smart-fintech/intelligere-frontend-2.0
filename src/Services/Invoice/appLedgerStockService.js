@@ -4,16 +4,14 @@
  * voucher views (InvoiceQRCode / ImportInvoiceQRCreate: GetCreateProductLedger):
  *
  *   POST invoice/app-ledger-product/   { company_name, document_type }   ('Sales Invoice' | 'Purchase Invoice')
- *        -> { ledger: [ ...ledger rows ], stock: [ ...stock rows ] }   (GET is not allowed)
- *   PUT  invoice/app-ledger-product/   { company_name, company_id, ledger: ["<id>"], stock: ["<id>"], source: "delete" }
- *        the Purchase view's per-row "Show Map": the row leaves the list (it is
- *        to be mapped to an existing ledger / product instead of created)
+ *        -> { ledger: [ ...ledger rows ], product: [ ...product rows ] }   (GET is not allowed; older replies said `stock`)
  *
  * The rows are read as they come:
  *   ledger   { id, ledger_name, ledger_group_name, ledger_email, ledger_phone,
  *              ledger_address, ledger_state, ledger_gstin, ledger_pincode, ... }
- *   stock    { id, Description, Hsn_code, Qty, Per, Rate, group_name,
- *              CGst_rate, SGst_rate, IGst_rate }
+ *   product  { product_id, product_name, hsn_code, quantity, per_unit, selling_rate,
+ *              group, gst_rate }  (the old `stock` rows: id, Description, Hsn_code,
+ *              Qty, Per, Rate, group_name, CGst_rate, SGst_rate, IGst_rate)
  *
  * CREATING THEM goes through the 2.0 app's own ledger and product services -
  * the same calls the Ledger and Product forms make - so the backend and the
@@ -91,18 +89,18 @@ const readStock = (raw) => {
 }
 
 /**
- * The reply as two lists - { ledgers, stock } - each row kept only when it has
- * an id (the Show Map call names rows by it). A reply that is only a `msg` is
- * that message, thrown.
+ * The reply as two lists - { ledgers, stock } (stock = the reply's `product`
+ * rows) - each row kept only when it has an id. A missing or null list is
+ * none. A reply that is only a `msg` is that message, thrown.
  */
 export const readAppLedgerStock = (reply) => {
   const data = reply && typeof reply === 'object' && !Array.isArray(reply) ? reply : {}
-  // The stock list may come as `stock` (the old endpoint) or `product` (this endpoint's mapping reply).
-  const stock = Array.isArray(data.stock) ? data.stock : data.product
+  // The product list comes as `product`; older replies called it `stock`.
+  const stock = Array.isArray(data.product) ? data.product : data.stock
   if (!Array.isArray(data.ledger) && !Array.isArray(stock) && text(data.msg)) throw new Error(text(data.msg))
   return {
     ledgers: rows(data.ledger).map(readLedger).filter((row) => hasId(row.id)),
-    product: rows(stock).map(readStock).filter((row) => hasId(row.id)),
+    stock: rows(stock).map(readStock).filter((row) => hasId(row.id)),
   }
 }
 
@@ -112,16 +110,6 @@ export const LEDGER_STOCK_DOCUMENT_TYPES = Object.freeze({ SALES: 'Sales Invoice
 /** POST { company_name, document_type } - GET is not allowed on this endpoint. */
 export const getAppLedgerStock = ({ companyName, documentType }) =>
   api.post(APP_LEDGER_STOCK_URL, { company_name: text(companyName), document_type: documentType }).then(readAppLedgerStock)
-
-/** Purchase's "Show Map": takes one ledger or stock row off the list. */
-export const removeAppLedgerStock = ({ companyName, ledgerIds = [], stockIds = [], companyId }) =>
-  api.put(APP_LEDGER_STOCK_URL, {
-    company_name: text(companyName),
-    company_id: text(companyId),
-    ledger: ledgerIds.map(String),
-    product: stockIds.map(String),
-    source: 'delete',
-  })
 
 /* ------------------------------------------------------------------ */
 /* Rows -> what the create calls take                                  */
