@@ -5,6 +5,8 @@
  *
  *   POST invoice/app-ledger-product/   { company_name, document_type }   ('Sales Invoice' | 'Purchase Invoice')
  *        -> { ledger: [ ...ledger rows ], product: [ ...product rows ] }   (GET is not allowed; older replies said `stock`)
+ *   PUT  invoice/app-ledger-product/   { company_name, ledger: [ledger_obj_id], product: [product_id] }
+ *        -> { msg }   (Show Map: those rows leave the list)
  *
  * The rows are read as they come:
  *   ledger   { id, ledger_name, ledger_group_name, ledger_email, ledger_phone,
@@ -110,6 +112,15 @@ export const LEDGER_STOCK_DOCUMENT_TYPES = Object.freeze({ SALES: 'Sales Invoice
 /** POST { company_name, document_type } - GET is not allowed on this endpoint. */
 export const getAppLedgerStock = ({ companyName, documentType }) =>
   api.post(APP_LEDGER_STOCK_URL, { company_name: text(companyName), document_type: documentType }).then(readAppLedgerStock)
+
+const ids = (list) => list.map((id) => (/^\d+$/.test(text(id)) ? Number(id) : text(id)))
+
+/**
+ * Show Map: PUT { company_name, ledger: [ledger_obj_id], product: [product_id] } - the
+ * backend takes those rows off the list (-> { msg }). Read the list again after it.
+ */
+export const mapAppLedgerStock = ({ companyName, ledgerIds = [], productIds = [] }) =>
+  api.put(APP_LEDGER_STOCK_URL, { company_name: text(companyName), ledger: ids(ledgerIds), product: ids(productIds) })
 
 /* ------------------------------------------------------------------ */
 /* Rows -> what the create calls take                                  */

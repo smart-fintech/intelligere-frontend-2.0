@@ -96,10 +96,10 @@ import { useTallyWrite } from '@/Hooks/useModuleAccess'
  * it is mapped to as its Product Name (productKeywordMapping); the cards wait
  * for it as for the lists. Preview's Keyword Mapping shows it (PurchaseLedgerMapping -
  * Assign Product / Ledger: a keyword typed, the product or ledger, Submit, the
- * saved keywords) in the panel in place of the PDF; PendingMasters' Show Map
- * maps the names app-ledger-product/ lists. Each save or delete that succeeds
+ * saved keywords) in the panel in place of the PDF. Each save or delete that succeeds
  * reads app-ledger-product/ again (useKeywordMappings' onChanged), and that
  * answer alone decides what is listed and whether the vouchers show.
+ * (PendingMasters' Show Map does not use it: a PUT to app-ledger-product/.)
  *
  * The actions: Preview (Preview / Keyword Mapping); Edit / Save Changes; Send to Tally (a Tally
  * company) or Verified (any other), which checks every mapping first, then
@@ -110,8 +110,8 @@ import { useTallyWrite } from '@/Hooks/useModuleAccess'
  *
  * LEDGERS AND PRODUCTS TO CREATE FIRST (the old ERP's step): while
  * invoice/app-ledger-product/ lists any - `ledger` or `product` not empty
- * (useAppLedgerStock - read on open, each time Voucher is chosen and after a
- * keyword mapping change) - PendingMasters is shown in place of the vouchers,
+ * (useAppLedgerStock - read on open, each time Voucher is chosen, after a
+ * keyword mapping change and after a Show Map) - PendingMasters is shown in place of the vouchers,
  * to create them in Tally or Intelligere or map them; once both lists are
  * empty the vouchers are back. A check that failed never hides the vouchers - it is
  * said above them, with Retry.
@@ -435,9 +435,6 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
         erpKnown={erp.known}
         onLedgersCreated={ledgers.retry}
         onStockCreated={products.retry}
-        keywordMappings={keywordMappings}
-        ledgers={ledgers}
-        products={products}
       />
     )
   }

@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { Boxes, BookUser, MapPinned, Plus, TriangleAlert } from 'lucide-react'
+import { Boxes, BookUser, Plus, TriangleAlert } from 'lucide-react'
 
 import { ConfirmDialog } from '@/Components/Common/ConfirmDialog'
 import { SelectField } from '@/Components/Common/FormFields'
-import { Modal } from '@/Components/Common/Modal'
 import { Button } from '@/Components/ui/button'
 import { Card, CardContent } from '@/Components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select'
 import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import useTallyExchange from '@/Modules/GstCompare/useTallyExchange'
-import PurchaseLedgerMapping from '@/Modules/SalesInvoice/Components/PurchaseLedgerMapping'
 import {
   LEDGER_GROUP_CHOICES,
   PRIMARY_GROUP,
   finalLedgerGroup,
+  mapAppLedgerStock,
   toIntelligereProductForm,
   toLedgerCreatePayload,
   toTallyLedger,
@@ -47,17 +46,14 @@ import useProductGroups from '@/Hooks/useProductGroups'
  *                when it is one of them, and Create Stock Item refuses until each
  *                row has one. It is sent as the product's `group` (Intelligere) /
  *                `group_name` (Tally), the group's name, as the Inventory form sends it.
- *   Show Map     at the top and on every row (Action): the keyword mapping of this
- *                side's document type (invoice/keyword-mapping/ - PurchaseLedgerMapping,
- *                as Create Document's), for the names on these lists only
- *                (app-ledger-product/'s ledgers and stock items - the keywords; none
- *                typed), each to an existing ledger or product; their saved mappings
- *                are shown, and a keyword already mapped opens with its name chosen.
- *                From a row it opens on that row's name. A mapping saved or deleted
- *                reads app-ledger-product/ again (useKeywordMappings' onChanged, set by
- *                TallyVouchers) - what it answers is what stays listed; nothing is
- *                taken off here. The vouchers find a mapped ledger or product through
- *                the mapping (resolveVoucher).
+ *   Show Map     on every row (Action), no dialog: PUT invoice/app-ledger-product/
+ *                { company_name, ledger: [ledger_obj_id] } or { ..., product: [product_id] }
+ *                (mapAppLedgerStock) for that row alone. Once it succeeds the list is
+ *                read again (`pending.reload`) - what it answers is what stays listed;
+ *                nothing is taken off here - and so is the company's ledger or product
+ *                list, as after a create (the backend removes the row from it too).
+ *                A failure is said and the row stays. The keyword mapping is not
+ *                touched (Preview's Keyword Mapping keeps it).
  *
  * Each list has its own button, used independently of the other:
  *
@@ -80,8 +76,6 @@ import useProductGroups from '@/Hooks/useProductGroups'
  *   pending      useAppLedgerStock's answer
  *   companyId, companyName
  *   isTally, erpKnown   which way they are created - nothing is pressable until known
- *   keywordMappings     useKeywordMappings(companyId, this side's document type)
- *   ledgers, products   useInvoiceReferenceData's - what a keyword is mapped to
  */
 
 const TALLY_SETTLE_MS = 5000
@@ -120,7 +114,7 @@ function Head({ columns }) {
   )
 }
 
-export default function PendingMasters({ side, pending, companyId, companyName, isTally, erpKnown, onLedgersCreated, onStockCreated, keywordMappings, ledgers, products }) {
+export default function PendingMasters({ side, pending, companyId, companyName, isTally, erpKnown, onLedgersCreated, onStockCreated }) {
   const createAction = useModuleAction('create')
   const purchase = side === 'purchase'
   const groupChoices = LEDGER_GROUP_CHOICES[purchase ? 'purchase' : 'sales']
@@ -133,11 +127,11 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
   const [stockGroupErrors, setStockGroupErrors] = useState(false)
   // 'ledger' | 'stock' - the Tally confirmation open.
   const [confirming, setConfirming] = useState(null)
-  // What is running: 'ledger' | 'stock' | null - a ref as well, so a double press is refused at once.
+  // What is running: 'ledger' | 'stock' | 'map' | null - a ref as well, so a double press is refused at once.
   const [running, setRunning] = useState(null)
   const runningRef = useRef(null)
-  // The keyword mapping open: { kind: 'ledger' | 'stock' | null, row } - the row it was opened for (none from the top) - or null.
-  const [mapping, setMapping] = useState(null)
+  // The row Show Map is sending: '<kind>:<id>' - or null.
+  const [mappingRow, setMappingRow] = useState(null)
   const settleTimer = useRef(null)
 
   useEffect(() => () => clearTimeout(settleTimer.current), [])
@@ -294,21 +288,25 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
     if (!started) end()
   }
 
-  /* ---- Show Map: the keyword mapping, for this side's document type ---- */
+  /* ---- Show Map: that row's id straight to the PUT, then the lists read again ---- */
 
-  const showMap = (kind, row) => {
-    if (running) return
-    setMapping({ kind, row })
+  const showMap = async (kind, row) => {
+    if (!erpKnown || !begin('map')) return
+    setMappingRow(`${kind}:${row.id}`)
+    const ledger = kind === 'ledger'
+    try {
+      const reply = await mapAppLedgerStock(
+        ledger ? { companyName, ledgerIds: [row.record?.ledger_obj_id ?? row.id] } : { companyName, productIds: [row.record?.product_id ?? row.id] },
+      )
+      toast.success(reply?.msg || 'Mapped.')
+      await Promise.all([pending.reload(), (ledger ? onLedgersCreated : onStockCreated)?.()])
+    } catch (failure) {
+      toast.error(failure.message || `Could not map "${row.name || (ledger ? 'this ledger' : 'this stock item')}".`)
+    } finally {
+      setMappingRow(null)
+      end()
+    }
   }
-
-  // The only keywords Show Map offers - the names on these lists.
-  const keywords = [
-    ...pending.ledgers.map((ledger) => ({ name: ledger.name, mode: 'ledger' })),
-    ...pending.stock.map((item) => ({ name: item.name, mode: 'product' })),
-  ]
-
-  /** A keyword mapped: the dialog closes - the lists were read again with the save (onChanged). */
-  const mapped = () => setMapping(null)
 
   const locked = Boolean(running) || !erpKnown
   const busyLabel = (what) => (isTally ? `Creating in Tally...` : what === 'ledger' ? 'Creating ledgers...' : 'Creating stock items...')
@@ -318,7 +316,8 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
       variant="outline"
       size="sm"
       disabled={locked}
-      title="Map it to an existing one instead of creating it"
+      loading={mappingRow === `${kind}:${row.id}`}
+      title="Map it instead of creating it"
       aria-label={`Show Map for ${row.name || `this ${kind === 'ledger' ? 'ledger' : 'stock item'}`}`}
       onClick={() => showMap(kind, row)}
     >
@@ -330,9 +329,6 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
     <Card className="border-border/70 py-3 shadow-sm" data-testid="pending-masters">
       <CardContent className="space-y-4 px-3">
         <div className="flex flex-wrap items-start gap-2">
-          <Button type="button" variant="outline" size="sm" icon={MapPinned} disabled={locked} title="Map keywords to existing ledgers and products" onClick={() => showMap(null, null)}>
-            Show Map
-          </Button>
           <p className="flex min-w-0 flex-1 items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-300" role="status">
             <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
             These ledgers and stock items are used by the vouchers but do not exist yet{isTally ? ' in Tally' : ''}. Create them to continue to the vouchers.
@@ -438,27 +434,6 @@ export default function PendingMasters({ side, pending, companyId, companyName, 
           </Section>
         ) : null}
       </CardContent>
-
-      {/* The keyword mapping - mounted afresh each time it opens, with the row's name as its keyword. */}
-      <Modal
-        open={Boolean(mapping)}
-        onOpenChange={(open) => (!open ? setMapping(null) : null)}
-        size="lg"
-        title={`Show Mapping - ${purchase ? 'Purchase Invoice' : 'Sales Invoice'}`}
-        description={mapping?.row ? `Map "${mapping.row.name}" to an existing ${mapping.kind === 'stock' ? 'product' : 'ledger'} instead of creating it.` : undefined}
-      >
-        {mapping && keywordMappings ? (
-          <PurchaseLedgerMapping
-            mappings={keywordMappings}
-            ledgers={ledgers}
-            products={products}
-            keywords={keywords}
-            initialKeyword={mapping.row?.name ?? ''}
-            initialMode={mapping.kind === 'stock' ? 'product' : 'ledger'}
-            onSaved={mapped}
-          />
-        ) : null}
-      </Modal>
 
       <ConfirmDialog
         open={Boolean(confirming)}

@@ -29,8 +29,8 @@ import { mappedNameOf, sameKeyword } from '@/Modules/SalesInvoice/Voucher/vouche
  * save or delete. Rows that say their kind (the Voucher's) are shown in their
  * own mode only: Product's under Product, Ledger's under Ledger.
  *
- * Also the Voucher's Show Map (PendingMasters), for either side - with
- * `keywords`: the keyword is then picked from those names only (nothing
+ * With `keywords` (no caller passes them now - the Voucher's Show Map
+ * is a direct PUT, not this panel): the keyword is then picked from those names only (nothing
  * typed), picking one sets Product / Ledger by where it came from and its
  * saved mapping, if any, as the choice; the table shows only those keywords'
  * mappings (same keyword - case and extra spaces aside).
