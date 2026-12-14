@@ -27,7 +27,8 @@
  *
  *   gst_portal_integration/gstr2b/ with source "B2B" - the months' GSTR-2B from the GST
  *          portal REPLACE the B2B rows; read back as a batch. Signing in first:
- *          Hooks/useGstPortalAuth.
+ *          Hooks/useGstPortalAuth. This one also sends the selected GST registration
+ *          as gstin_registration_id, as GST Compare's does.
  *
  * Nothing here shows a message: a failure is an Error carrying the backend's
  * own text (Services/Global/apiService), for the screen to show.
@@ -44,6 +45,7 @@
 
 import { B2B_CNDN_MODULE, B2B_CNDN_SOURCE, B2B_MODULE_NAMES, CNDN_MODULE_NAMES } from '@/Constants/b2bCndn'
 import { hasActiveModule, listsModule } from '@/Services/Auth/accessService'
+import { withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 import { api } from '@/Services/Global/apiService'
 import { GSTR_2B_PREMIUM } from '@/Services/Gst/gstCompareService'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
@@ -118,14 +120,20 @@ export const saveCndnAsMatched = async (companyId, note) =>
 
 /** The months' GSTR-2B, saved as B2B rows - the fetch GST Compare makes, with source "B2B". */
 export const fetchGstr2bIntoB2B = ({ companyId, startMonth, endMonth, year }) =>
-  api.post(GSTR_2B_URL, {
-    company_id: companyId,
-    start_month: Number(startMonth),
-    end_month: Number(endMonth),
-    year: String(year),
-    source: 'B2B',
-    premium_name: GSTR_2B_PREMIUM,
-  })
+  api.post(
+    GSTR_2B_URL,
+    withGstRegistrationId(
+      {
+        company_id: companyId,
+        start_month: Number(startMonth),
+        end_month: Number(endMonth),
+        year: String(year),
+        source: 'B2B',
+        premium_name: GSTR_2B_PREMIUM,
+      },
+      companyId,
+    ),
+  )
 
 export const buildSendB2BMessage = (companyName, rows) => ({
   payload: { module_name: TALLY_SEND_B2B_MODULE, company_name: companyName, data: rows },

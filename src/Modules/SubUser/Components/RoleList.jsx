@@ -26,7 +26,7 @@ import { TableCell, TableRow } from '@/Components/ui/table'
 import { useListView } from '@/Hooks/useListView'
 import { toast } from '@/Library/toast'
 import { deleteCompanyRole, getCompanyRoles } from '@/Services/Auth/roleService'
-import { selectActiveCompanyId, selectCompanyStatus } from '@/Store/Slices/companySlice'
+import { selectActiveCompanyId, selectActiveGstRegistrationId, selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { orDash } from '@/Utils/display'
 import RoleFormModal from './RoleFormModal'
 
@@ -35,6 +35,8 @@ const SEARCH_FIELDS = ['role_name', 'under_role']
 export default function RoleList() {
   const companyStatus = useSelector(selectCompanyStatus)
   const companyId = useSelector(selectActiveCompanyId)
+  // Roles belong to one GST registration: another branch is another list.
+  const registrationId = useSelector(selectActiveGstRegistrationId)
 
   const [roles, setRoles] = useState([])
   // 'idle' | 'loading' | 'succeeded' | 'failed'
@@ -75,13 +77,14 @@ export default function RoleList() {
   }
 
   useEffect(() => {
-    if (companyStatus !== 'succeeded' || !companyId || loadedForRef.current === companyId) return
-    loadedForRef.current = companyId
+    const listKey = `${companyId}:${registrationId ?? ''}`
+    if (companyStatus !== 'succeeded' || !companyId || loadedForRef.current === listKey) return
+    loadedForRef.current = listKey
     setRoles([])
     loadRoles(companyId)
-    // loadRoles is a plain function; only a new company should reload.
+    // loadRoles is a plain function; only a new company or branch should reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyStatus, companyId])
+  }, [companyStatus, companyId, registrationId])
 
   const view = useListView(roles, { searchFields: SEARCH_FIELDS })
 

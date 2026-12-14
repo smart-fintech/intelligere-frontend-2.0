@@ -4,12 +4,16 @@ import { useSelector } from 'react-redux'
 import { ListSkeleton } from '@/Components/Common/DataList'
 import { ViewSwitch } from '@/Components/Common/ViewSwitch'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
+import { toast } from '@/Library/toast'
 import ImsView from '@/Modules/PurchaseInvoice/Ims/ImsView'
+import SelectGstNotice from '@/Modules/SalesInvoice/Components/SelectGstNotice'
 import SalesInvoiceWorkspace from '@/Modules/SalesInvoice/Components/SalesInvoiceWorkspace'
 import DocumentHistory from '@/Modules/SalesInvoice/History/DocumentHistory'
 import TallyVouchers from '@/Modules/SalesInvoice/Voucher/TallyVouchers'
 import VoucherModes from '@/Modules/SalesInvoice/Voucher/VoucherModes'
 import { isMsmeType } from '@/Services/Auth/accessService'
+import { SELECT_GST_FOR_INVOICE } from '@/Services/Company/gstRegistrationService'
+import { selectIsAllGstSelected } from '@/Store/Slices/companySlice'
 import { selectIsTallyErp, selectUserType } from '@/Store/Slices/profileSlice'
 
 /**
@@ -25,6 +29,12 @@ import { selectIsTallyErp, selectUserType } from '@/Store/Slices/profileSlice'
  * Voucher shows the company's Tally vouchers. Every view stays mounted once
  * opened and is only hidden while another is shown, so switching never loses an invoice half typed, the history's
  * filters, or a Tally fetch still running.
+ *
+ * With All picked in the header's GST dropdown no document can be made or
+ * edited: a document belongs to one GSTIN. Create Document then says so
+ * (SelectGstNotice), Edit is refused, and so are the two ways a voucher is
+ * added (AiVoucher, SharedInvoices); History and the vouchers stay open. The
+ * page mounts this afresh once a registration is picked.
  *
  *   company   the active company's record (the page mounts this afresh, by
  *             its id, when the company changes)
@@ -82,6 +92,7 @@ export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', f
   const workspaceReady = useDeferredValue(true, false)
   // Fetch from Tally is for a Tally user - the same answer Ledger and Product Sync use.
   const isTally = useSelector(selectIsTallyErp)
+  const gstRequired = useSelector(selectIsAllGstSelected)
 
   const choose = (next) => {
     if (!next) return
@@ -95,6 +106,10 @@ export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', f
   /** Edit on a history row: Create Document, with that document in the form. */
   const edit = (record) => {
     if (!record) return
+    if (gstRequired) {
+      toast.error(SELECT_GST_FOR_INVOICE)
+      return
+    }
     setEditRequest({ record })
     setView('create')
   }
@@ -110,7 +125,9 @@ export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', f
       </div>
 
       <div hidden={view !== 'create'}>
-        {workspaceReady ? (
+        {gstRequired ? (
+          <SelectGstNotice />
+        ) : workspaceReady ? (
           <SalesInvoiceWorkspace
             company={company}
             {...(flow ? { flow } : null)}

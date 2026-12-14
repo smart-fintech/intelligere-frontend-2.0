@@ -16,6 +16,7 @@
  */
 
 import { api } from '@/Services/Global/apiService'
+import { withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 import { text } from '@/Services/Global/apiHelpers'
 
 const DOCUMENT_LIST_URL = 'invoice/document-details/'
@@ -41,7 +42,9 @@ export const readPrefillDocuments = (reply) => {
 
 /** The company's documents of a type (`documentType`) for one being made of `refDocType` - readPrefillDocuments of the reply. */
 export const getPrefillDocuments = ({ companyId, documentType, refDocType }) =>
-  api.post(DOCUMENT_LIST_URL, { company_id: companyId, document_type: documentType, ref_doc_type: refDocType }).then(readPrefillDocuments)
+  api
+    .post(DOCUMENT_LIST_URL, withGstRegistrationId({ company_id: companyId, document_type: documentType, ref_doc_type: refDocType }, companyId))
+    .then(readPrefillDocuments)
 
 export const buildPrefillDetailsBody = (documents) => ({
   document_ids: documents.map((document) => document.documentId),

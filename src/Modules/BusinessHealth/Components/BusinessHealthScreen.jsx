@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSelector } from 'react-redux'
 
 import { ViewSwitch } from '@/Components/Common/ViewSwitch'
 import { BH_VIEW, BH_VIEW_OPTIONS } from '@/Constants/businessHealth'
@@ -9,6 +10,7 @@ import { SALE_MARGINS_REPORTS } from '@/Modules/BusinessHealth/Reports/saleMargi
 import { CUSTOMER_RECEIVABLES_REPORTS } from '@/Modules/BusinessHealth/Reports/customerReceivables'
 import { PURCHASE_SUPPLIERS_REPORTS } from '@/Modules/BusinessHealth/Reports/purchaseSuppliers'
 import { INVENTORY_CAPITAL_REPORTS } from '@/Modules/BusinessHealth/Reports/inventoryCapital'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 
 /**
  * The module's screen: the six radio buttons, and what they show.
@@ -18,7 +20,8 @@ import { INVENTORY_CAPITAL_REPORTS } from '@/Modules/BusinessHealth/Reports/inve
  *                 and Generate
  *
  * A remount per view, so each category's filters and result are its own,
- * as they were in the old project's separate tabs.
+ * as they were in the old project's separate tabs - and per GST registration,
+ * whose pinned reports and figures are its own.
  */
 /** Each report category's reports, by its view. */
 const CATEGORY_REPORTS = {
@@ -31,6 +34,8 @@ const CATEGORY_REPORTS = {
 
 export default function BusinessHealthScreen({ company, companyId }) {
   const [view, setView] = useState(BH_VIEW.DASHBOARD)
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
+  const registrationKey = registrationId ?? ''
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
@@ -47,10 +52,12 @@ export default function BusinessHealthScreen({ company, companyId }) {
         />
       </div>
 
-      {view === BH_VIEW.DASHBOARD ? <MisDashboard companyId={companyId} companyName={company?.comp_name} /> : null}
+      {view === BH_VIEW.DASHBOARD ? (
+        <MisDashboard key={registrationKey} companyId={companyId} registrationId={registrationId} companyName={company?.comp_name} />
+      ) : null}
 
       {CATEGORY_REPORTS[view] ? (
-        <ReportTab key={view} reports={CATEGORY_REPORTS[view]} company={company} companyId={companyId} />
+        <ReportTab key={`${view}-${registrationKey}`} reports={CATEGORY_REPORTS[view]} company={company} companyId={companyId} />
       ) : null}
     </div>
   )

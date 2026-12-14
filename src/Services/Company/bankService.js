@@ -28,10 +28,22 @@
  * The Bank Ledger dropdown has no endpoint here: it lists the company's
  * ledgers, which the ledger module already loads (Store/Slices/ledgerSlice),
  * so the Bank form reads that same list instead of asking again.
+ *
+ * Multi-GSTIN: list, add, change and remove each carry the selected GST
+ * registration's `gstin_registration_id` at the body's root (left out when
+ * the company has none - the backend's company-wide flow). The backend
+ * then lists that registration's banks plus the company-level ones, files a
+ * new bank under it, and changes / removes only a bank of it or a
+ * company-level one. A change never moves a bank to another registration.
  */
 
 import { api } from '@/Services/Global/apiService'
 import { MULTIPART, toList } from '@/Services/Global/apiHelpers'
+import {
+  gstRegistrationIdFor,
+  withActiveGstRegistrationId,
+  withGstRegistrationId,
+} from '@/Services/Company/activeGstRegistrationId'
 
 const BANK_DETAILS_URL = 'bank_statement/bankDetails/'
 const ALL_BANKS_URL = 'bank_statement/allbanklist/'
@@ -51,11 +63,14 @@ const ALL_BANKS_URL = 'bank_statement/allbanklist/'
  * With no company id the parameter is left off entirely and the backend
  * falls back to the session (authService also sends the selected company as
  * the `activecompanyid` header for the user types that work that way).
+ *
+ * `registrationId` is the GST registration the list is for - by default that
+ * company's selected one (bankSlice passes the one it keeps the list under).
  */
-export const getBankDetails = async (companyId) =>
+export const getBankDetails = async (companyId, registrationId = gstRegistrationIdFor(companyId)) =>
   toList(
     // await api.get(BANK_DETAILS_URL),
-    await api.post(BANK_DETAILS_URL, { company_id: companyId } ),
+    await api.post(BANK_DETAILS_URL, withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId })),
   )
 
 /**
@@ -99,7 +114,8 @@ const toFormData = (fields) => {
  * left out when none was chosen. Checking the rest of the fields is the
  * form's job, not this file's.
  */
-export const addBank = (payload) => api.post(BANK_DETAILS_URL, toFormData(payload), MULTIPART)
+export const addBank = (payload) =>
+  api.post(BANK_DETAILS_URL, toFormData(withGstRegistrationId(payload, payload?.company_id)), MULTIPART)
 
 /**
  * Changes a bank account.
@@ -111,7 +127,7 @@ export const addBank = (payload) => api.post(BANK_DETAILS_URL, toFormData(payloa
  *   { id, payment_qr: <File> }      a new QR
  *   { id, payment_qr: '' }          the QR taken off
  */
-export const updateBank = (payload) => api.put(BANK_DETAILS_URL, toFormData(payload), MULTIPART)
+export const updateBank = (payload) => api.put(BANK_DETAILS_URL, toFormData(withActiveGstRegistrationId(payload)), MULTIPART)
 
 /**
  * Removes a bank account.
@@ -124,4 +140,4 @@ export const updateBank = (payload) => api.put(BANK_DETAILS_URL, toFormData(payl
  * found" text (`error.status` is 404 if a screen wants to tell the two
  * apart).
  */
-export const deleteBank = (id) => api.delete(BANK_DETAILS_URL, { data: { id } })
+export const deleteBank = (id) => api.delete(BANK_DETAILS_URL, { data: withActiveGstRegistrationId({ id }) })

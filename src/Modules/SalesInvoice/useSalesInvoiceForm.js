@@ -61,8 +61,11 @@ import {
 const withoutErrorsOf = (errors, prefix) =>
   Object.fromEntries(Object.entries(errors).filter(([key]) => !key.startsWith(prefix)))
 
-export default function useSalesInvoiceForm(company, createForm = createInvoiceForm) {
-  const [form, setForm] = useState(() => createForm(company))
+export default function useSalesInvoiceForm(company, createForm = createInvoiceForm, registration = null) {
+  // `registration`: the selected GST registration - the company side's
+  // GSTIN, address and state (sellerFromCompany). A switch of registration
+  // remounts the page, as a switch of company does.
+  const [form, setForm] = useState(() => createForm(company, registration))
   const [errors, setErrors] = useState({})
 
   // The fields the user has changed by hand - an answer from the server that
@@ -241,9 +244,9 @@ export default function useSalesInvoiceForm(company, createForm = createInvoiceF
 
   const reset = useCallback(() => {
     touched.current = new Set()
-    setForm(createForm(company))
+    setForm(createForm(company, registration))
     setErrors({})
-  }, [company, createForm])
+  }, [company, createForm, registration])
 
   return {
     form,

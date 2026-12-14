@@ -17,6 +17,7 @@
 import { useRef } from 'react'
 
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
+import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
 import { toast } from '@/Library/toast'
 import { toTallyJournalRow } from '@/Modules/JournalVoucher/journalVoucher'
 import useTallySync from '@/Modules/PayableReceivable/useTallySync'
@@ -29,6 +30,9 @@ const SEND_MESSAGES = Object.freeze({
 
 export default function useJvTallySend() {
   const { activeCompany } = useActiveCompany()
+  // The GSTIN and state each row carries: the selected GST registration's.
+  // Tally still finds the company by its name (comp_name), as before.
+  const { selectedGstRegistration } = useActiveGstRegistration()
   const pending = useRef(null) // the running send's { onSent, onFailed }
 
   const settle = (outcome) => {
@@ -41,7 +45,7 @@ export default function useJvTallySend() {
     moduleName: TALLY_JV_MODULE,
     companyName: activeCompany?.comp_name,
     buildMessage: (companyName, vouchers) =>
-      buildJvTallyMessage(companyName, vouchers.map((voucher) => toTallyJournalRow(activeCompany, voucher))),
+      buildJvTallyMessage(companyName, vouchers.map((voucher) => toTallyJournalRow(selectedGstRegistration, voucher))),
     messages: SEND_MESSAGES,
     onSuccess: () => settle('onSent'),
     onFailure: () => settle('onFailed'),

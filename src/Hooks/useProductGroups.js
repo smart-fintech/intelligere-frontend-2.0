@@ -29,11 +29,13 @@
  */
 
 import { useMemo } from 'react'
+import { useSelector } from 'react-redux'
 
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { MASTER_DATA_STALE_MS, QUERY } from '@/Constants/queryKeys'
 import { invalidateQueries, useQuery } from '@/Library/queryCache'
 import { getProductGroups } from '@/Services/Product/productService'
+import { selectGstRegistrationIdForCompanyName } from '@/Store/Slices/companySlice'
 
 const NO_GROUPS = []
 
@@ -43,9 +45,11 @@ export const refreshProductGroups = () => invalidateQueries(QUERY.PRODUCT_GROUPS
 export default function useProductGroups(enabled = true) {
   const { activeCompanyName: companyName } = useActiveCompany()
 
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompanyName(state, companyName))
+
   const query = useQuery({
-    key: companyName ? [QUERY.PRODUCT_GROUPS, companyName] : null,
-    fetch: () => getProductGroups(companyName),
+    key: companyName ? [QUERY.PRODUCT_GROUPS, companyName, registrationId ?? ''] : null,
+    fetch: () => getProductGroups(companyName, registrationId),
     staleTime: MASTER_DATA_STALE_MS,
     enabled,
   })

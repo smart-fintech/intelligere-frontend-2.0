@@ -3,12 +3,15 @@
  * and rate is posted to, kept per side (Sales Invoice / Purchase Invoice).
  *
  *   POST   invoice/document-mapping/   { company_id, document_type } -> that type's mappings ({ cgst: "..." } or {})
+ *   Every body adds the company's selected gstin_registration_id (one mapping row per GST registration;
+ *   none sent: the company-level row, which AI Invoice Upload / Excel Upload read on the server).
  *   POST   invoice/document-mapping/   { company_id, document_type, sales_mapping | purchase_mapping: {...} } -> add one
  *   DELETE invoice/document-mapping/   the same body - remove one
  */
 
 import { sharedRequest } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
+import { gstRegistrationIdFor, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 
 const DOCUMENT_MAPPING_URL = 'invoice/document-mapping/'
 
@@ -39,8 +42,9 @@ export const readDocumentMappings = (reply, documentType) => {
  * with no mapping is the read; one carrying a mapping is a save (saveDocumentMapping).
  *   -> { cgst: "CGST", sgst_6: "..." }  or  {}
  */
-export const getDocumentMappings = async (companyId, documentType) => {
-  const body = { company_id: companyId, document_type: documentType }
+export const getDocumentMappings = async (companyId, documentType, registrationId = gstRegistrationIdFor(companyId)) => {
+  // Each GST registration has its own mappings (none: the company-level row) - no fallback between them.
+  const body = withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId, document_type: documentType }, companyId)
   const reply = await sharedRequest(DOCUMENT_MAPPING_URL, body, () => api.post(DOCUMENT_MAPPING_URL, body))
   return readDocumentMappings(reply, documentType)
 }
@@ -53,7 +57,7 @@ export const getDocumentMappings = async (companyId, documentType) => {
 export const buildMappingPayload = (companyId, documentType, key, value) => {
   const mappingKey = MAPPING_KEY[documentType]
   if (!mappingKey) throw new Error(`Mappings are not kept for ${documentType || 'this document type'}.`)
-  return { company_id: companyId, document_type: documentType, [mappingKey]: { [key]: value } }
+  return withGstRegistrationId({ company_id: companyId, document_type: documentType, [mappingKey]: { [key]: value } }, companyId)
 }
 
 /** POST invoice/document-mapping/ - adds (or replaces) one mapping. */

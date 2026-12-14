@@ -6,12 +6,14 @@
 import { QUERY } from '@/Constants/queryKeys'
 import { invalidateQueries } from '@/Library/queryCache'
 import { api } from '@/Services/Global/apiService'
+import { gstRegistrationIdForCompanyName, withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
 import { changesProducts } from '@/Services/Product/productCache'
 
 /*
  * TWO URLS - AND THE HISTORY IS A **POST** ON THE SAME URL AS THE SAVE:
  *
- *   POST  inventory/update_inventory/       the history   { company_name }
+ *   POST  inventory/update_inventory/       the history   { company_name, gstin_registration_id? }
+ *   (every request adds the selected gstin_registration_id at the root when there is one)
  *         -> [{ id, company, inventory_adjustments: { master, payload, removed }, created_at }]
  *   POST  inventory/inventory_adjustments/  a product's stock   { company_name, product_name, sku_code }
  *         -> [{ "Product Name", ..., sku_variants: [{ product_id, sku_code,
@@ -30,14 +32,21 @@ const UPDATE_INVENTORY_URL = 'inventory/update_inventory/'
 const ADJUSTMENT_STOCK_URL = 'inventory/inventory_adjustments/'
 
 /** The company's adjustments so far. */
-export const getInventoryAdjustments = ({ companyName }) => api.post(UPDATE_INVENTORY_URL, { company_name: companyName })
+export const getInventoryAdjustments = ({ companyName, registrationId = gstRegistrationIdForCompanyName(companyName) }) =>
+  api.post(
+    UPDATE_INVENTORY_URL,
+    withGstRegistrationIdByName({ company_name: companyName, gstin_registration_id: registrationId }, companyName),
+  )
 
 /** A product's SKUs and the stock each holds, per warehouse - `skuCode` '' for all of them. */
 export const getAdjustmentStock = ({ companyName, productName, skuCode }) =>
-  api.post(ADJUSTMENT_STOCK_URL, { company_name: companyName, product_name: productName, sku_code: skuCode })
+  api.post(
+    ADJUSTMENT_STOCK_URL,
+    withGstRegistrationIdByName({ company_name: companyName, product_name: productName, sku_code: skuCode }, companyName),
+  )
 
 export const saveInventoryAdjustment = (body) =>
-  changesProducts(api.post(UPDATE_INVENTORY_URL, body)).then((reply) => {
+  changesProducts(api.post(UPDATE_INVENTORY_URL, withGstRegistrationIdByName(body, body?.company_name))).then((reply) => {
     invalidateQueries(QUERY.INVENTORY_ADJUSTMENTS, { refetchActive: true })
     return reply
   })

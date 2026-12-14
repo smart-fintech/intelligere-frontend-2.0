@@ -22,6 +22,11 @@
 
 import { getEmail } from '@/Library/secureStorage'
 import { api } from '@/Services/Global/apiService'
+import {
+  gstRegistrationIdFor,
+  gstRegistrationIdForCompanyName,
+  withGstRegistrationIdByName,
+} from '@/Services/Company/activeGstRegistrationId'
 import { MULTIPART, toList } from '@/Services/Global/apiHelpers'
 
 import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
@@ -40,9 +45,16 @@ const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && 
 /* Uploading                                                          */
 /* ------------------------------------------------------------------ */
 
+/*
+ * Both uploads carry the company's selected GST registration as
+ * `gstin_registration_id` (left out for a company without one - the file is
+ * then company level, as before); the bank must be of it or company level.
+ */
 const statementForm = ({ companyId, bankDetailId, file, password }) => {
   const body = new FormData()
   body.append('company_id', String(companyId))
+  const registrationId = gstRegistrationIdFor(companyId)
+  if (registrationId !== null) body.append('gstin_registration_id', String(registrationId))
   body.append('bank_detail_id', String(bankDetailId))
   body.append('upload_file', file, file.name)
   if (password !== undefined) body.append('pdf_password', password)
@@ -171,8 +183,10 @@ export const OUTSTANDING_SOURCE = Object.freeze({ PAYABLE: 'payable', RECEIVABLE
  *
  *   { <ledger>: [{ invoice_no, amount, billdate, duedate, credit_days, partial }] }
  */
-export const getOutstandingInvoices = async ({ companyName, source }) => {
-  const reply = await api.post(OUTSTANDING_URL, { source, company_name: companyName })
+export const getOutstandingInvoices = async ({ companyName, source, registrationId = gstRegistrationIdForCompanyName(companyName) }) => {
+  // With the company's selected gstin_registration_id: that GSTIN's invoices + the company-level ones.
+  const body = withGstRegistrationIdByName({ source, company_name: companyName, gstin_registration_id: registrationId }, companyName)
+  const reply = await api.post(OUTSTANDING_URL, body)
   return isPlainObject(reply) ? reply : {}
 }
 

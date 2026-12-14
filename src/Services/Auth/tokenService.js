@@ -310,7 +310,6 @@ export const logout = () => {
       body: JSON.stringify({ refresh }),
     }).catch((error) => console.error('[tokenService] logout request failed', error))
   }
-
   // Clears localStorage, stops the inactivity timer, and redirects to login.
   forceLogout()
 }

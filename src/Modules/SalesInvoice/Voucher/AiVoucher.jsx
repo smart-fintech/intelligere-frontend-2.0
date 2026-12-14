@@ -1,13 +1,16 @@
 import { useState } from 'react'
+import { useSelector } from 'react-redux'
 import { FileImage, FileText, FileUp, Sparkles, Trash2 } from 'lucide-react'
 
 import { CsvUploadButton } from '@/Components/Common/CsvUploadButton'
 import { Loader, formatBytes } from '@/Components/Common/Loader'
 import { Button } from '@/Components/ui/button'
 import { toast } from '@/Library/toast'
+import SelectGstNotice from '@/Modules/SalesInvoice/Components/SelectGstNotice'
 import AiVoucherProgress, { RefreshButton } from '@/Modules/SalesInvoice/Voucher/AiVoucherProgress'
 import { useAiVoucherProcessing } from '@/Modules/SalesInvoice/Voucher/useAiVoucherProcessing'
 import { AI_INVOICE_ACCEPT } from '@/Services/Invoice/aiInvoiceService'
+import { selectIsAllGstSelected } from '@/Store/Slices/companySlice'
 
 import { useModuleAction } from '@/Hooks/useModuleAccess'
 const fileKey = (file) => `${file.name}:${file.size}:${file.lastModified}`
@@ -25,6 +28,9 @@ const isPdf = (file) => file.name.toLowerCase().endsWith('.pdf')
  *              read: on coming to the view, or Refresh; when nothing is pending
  *              or processing, its message and OK
  *
+ * With All picked in the header's GST dropdown no files are taken - an invoice
+ * belongs to one GSTIN (SelectGstNotice). An upload already running still shows.
+ *
  * The same view serves Purchase Invoice and Sales Invoice - only `documentType`
  * differs.
  *
@@ -37,11 +43,13 @@ export default function AiVoucher({ company, documentType, active }) {
   const [files, setFiles] = useState([])
   const ai = useAiVoucherProcessing({ companyName: company.comp_name, companyId: company.company_id, documentType, active })
   const uploading = ai.phase === 'uploading'
+  const gstRequired = useSelector(selectIsAllGstSelected)
 
   if (ai.phase === 'checking') return <Loader variant="section" label="Checking for invoices being processed..." />
   if (ai.phase === 'processing' || ai.phase === 'finished') {
     return <AiVoucherProgress ai={ai} documentType={documentType} />
   }
+  if (gstRequired) return <SelectGstNotice />
 
   const add = (picked) =>
     setFiles((current) => {

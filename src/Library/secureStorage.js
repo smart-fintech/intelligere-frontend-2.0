@@ -39,6 +39,9 @@ import { ENV } from '@/Config/env'
  *                                 sent when asking for companies
  *   ACTIVE_COMPANY_ID            { company_id } of the company being worked
  *                                 in - see getActiveCompanyId below
+ *   ACTIVE_GST_REGISTRATION      { <company_id>: <gstin_registration_id> } -
+ *                                 the GST registration picked in each company,
+ *                                 see getActiveGstRegistrationIds below
  *   IS_ADMIN                      which login page logout returns to
  */
 export const STORAGE_KEYS = {
@@ -46,6 +49,7 @@ export const STORAGE_KEYS = {
   REFRESH_TOKEN: 'refresh', // long-lived token used to get a new access token
   EMAIL: 'email',
   ACTIVE_COMPANY_ID: 'aci',
+  ACTIVE_GST_REGISTRATION: 'agr',
   IS_ADMIN: 'is_a',
   TALLY_CATEGORY: 'tc',
   ERP: 'erp',
@@ -296,4 +300,50 @@ export const getActiveCompanyId = () => {
     removeItem(STORAGE_KEYS.ACTIVE_COMPANY_ID)
   }
   return null
+}
+
+/* ------------------------------------------------------------------ */
+/* The GST registration being worked in, per company                  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A company with several GSTINs has one picked in the header. The pick is
+ * kept apart from the company's own id - by company - so it can never be
+ * applied to another company, and switching back to a company returns to the
+ * branch last used there:
+ *
+ *   { "2": 7, "43": 12, "51": "" }       company_id -> gstin_registration_id
+ *
+ * "" is a pick too - All, the company as a whole. A company with no pick has
+ * no entry at all, so the two are never mistaken for each other.
+ *
+ * Only ids are stored; the registration itself is in the company list. Each
+ * id is checked against that company's registrations when it is read
+ * (companySlice), so one deleted since is simply not used.
+ */
+
+/** Every company's picked registration id, as { [company_id]: id } - {} when none. */
+export const getActiveGstRegistrationIds = () => {
+  const saved = getJSON(STORAGE_KEYS.ACTIVE_GST_REGISTRATION)
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved
+  if (getItem(STORAGE_KEYS.ACTIVE_GST_REGISTRATION) !== null) removeItem(STORAGE_KEYS.ACTIVE_GST_REGISTRATION)
+  return {}
+}
+
+/**
+ * Saves the registration picked in one company ('' - All); null forgets that company's
+ * pick. Other companies' picks are kept. Once signed out, nothing is saved.
+ */
+export const setActiveGstRegistrationId = (companyId, registrationId) => {
+  if (companyId === null || companyId === undefined || !hasSession()) return
+  const next = { ...getActiveGstRegistrationIds() }
+  if (registrationId === null || registrationId === undefined) delete next[String(companyId)]
+  else next[String(companyId)] = registrationId
+  setItem(STORAGE_KEYS.ACTIVE_GST_REGISTRATION, Object.keys(next).length > 0 ? next : null)
+}
+/** Replaces every company's pick at once ({ company_id: gstin_registration_id }); empty removes the key. */
+export const setActiveGstRegistrationIds = (picks) => {
+  if (!hasSession()) return
+  const next = picks && typeof picks === 'object' && !Array.isArray(picks) ? picks : {}
+  setItem(STORAGE_KEYS.ACTIVE_GST_REGISTRATION, Object.keys(next).length > 0 ? next : null)
 }

@@ -25,6 +25,7 @@
  *   POST  inventory/company_master_details/   read     { comp_name, email }
  *   POST  inventory/company_master_details/   create   the whole record
  *   PUT   inventory/company_master_details/   change   { company_master_id, ...record }
+ *   (each adds the selected gstin_registration_id at the root when there is one)
  *
  * The warehouses have their own URL - see warehouseService.
  *
@@ -50,6 +51,7 @@ import {
   PREMIUM_MODULE_INVENTORY_MANAGEMENT,
 } from '@/Constants/inventory'
 import { api } from '@/Services/Global/apiService'
+import { withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
 
 import { isSubUserSession } from '@/Library/secureStorage'
 const MASTER_DETAILS_URL = 'inventory/company_master_details/'
@@ -95,7 +97,10 @@ export const toMasterDetails = (response) => {
  */
 export const getMasterDetails = async ({ compName, email }) => {
   try {
-    return toMasterDetails(await api.post(MASTER_DETAILS_URL, { company_name: compName, email }))
+    // gstin_registration_id: checked by the backend only - the record is the company's, shared by every registration.
+    return toMasterDetails(
+      await api.post(MASTER_DETAILS_URL, withGstRegistrationIdByName({ company_name: compName, email }, compName)),
+    )
   } catch (failure) {
     if (failure.status === 404) return null
     throw failure
@@ -112,14 +117,16 @@ const refuseSubUser = (what) =>
 
 /** Saves a company's first master record. `payload` is the whole form. */
 export const createMasterDetails = (payload) =>
-  refuseSubUser('Master Details') ?? api.post(MASTER_DETAILS_URL, payload)
+  refuseSubUser('Master Details') ??
+  api.post(MASTER_DETAILS_URL, withGstRegistrationIdByName(payload, payload?.company_name))
 
 /**
  * Changes a company's master record. `payload` carries `company_master_id`,
  * which tells the backend which row it is.
  */
 export const updateMasterDetails = (payload) =>
-  refuseSubUser('Master Details') ?? api.put(MASTER_DETAILS_URL, payload)
+  refuseSubUser('Master Details') ??
+  api.put(MASTER_DETAILS_URL, withGstRegistrationIdByName(payload, payload?.company_name))
 
 /* ------------------------------------------------------------------ */
 /* Inventory Management - who has it                                  */

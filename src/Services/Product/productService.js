@@ -26,7 +26,9 @@
  * ------------------------------------------------------------------
  *   Intelligere   the same URL, over HTTP
  *     POST  inventory/intelligere_product_create/   add one      the product
- *     PUT   inventory/intelligere_product_create/   change one   { id, ...the product }
+ *     PUT   inventory/intelligere_product_create/   change one   { product_id, ...the product }
+ *     Both carry the company's selected GST registration (gstin_registration_id,
+ *     '' for All - Services/Company/activeGstRegistrationId), beside `company`.
  *
  *   Tally         the app's shared WebSocket, as the ledgers are saved
  *     tally_product_fetch    Sync Now - bring the company's products over
@@ -40,7 +42,7 @@
  * ------------------------------------------------------------------
  * THE TWO DROPDOWNS OF THE FORM - the same for both ERPs
  * ------------------------------------------------------------------
- *   POST  inventory/product_group_list/   list the groups   { company_name }
+ *   POST  inventory/product_group_list/   list the groups   { company_name, gstin_registration_id? }
  *   POST  inventory/product_group_list/   add a group       { company_name, group_name }
  *   POST  inventory/product_units/        list the units    { company_name }
  *                                                           -> ["NOS", "KGS", ...]
@@ -58,6 +60,7 @@
 import { getEmail } from '@/Library/secureStorage'
 import { api } from '@/Services/Global/apiService'
 import { changesProducts } from '@/Services/Product/productCache'
+import { gstRegistrationIdFor, gstRegistrationIdForCompanyName, withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
 import { toList } from '@/Services/Global/apiHelpers'
 
 import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
@@ -133,10 +136,12 @@ export const toBasicProduct = (product) => {
  * A POST, with the company's name in the body. A product names its group by
  * `group_name` - that is what the dropdown shows and what a save sends.
  */
-export const getProductGroups = async (companyName) => {
+export const getProductGroups = async (companyName, registrationId = gstRegistrationIdForCompanyName(companyName)) => {
   if (!companyName) return []
 
-  return toList(await api.post(PRODUCT_GROUP_URL, { company_name: companyName }))
+  // Only company_name (+ gstin_registration_id): that is what makes this POST the list.
+  const body = withGstRegistrationIdByName({ company_name: companyName, gstin_registration_id: registrationId }, companyName)
+  return toList(await api.post(PRODUCT_GROUP_URL, body))
 }
 
 /**
@@ -145,7 +150,10 @@ export const getProductGroups = async (companyName) => {
  * { "msg": "Product group created" }.
  */
 export const createProductGroup = (companyName, groupName) =>
-  api.post(PRODUCT_GROUP_URL, withAppPlatform({ company_name: companyName, group_name: groupName }))
+  api.post(
+    PRODUCT_GROUP_URL,
+    withAppPlatform(withGstRegistrationIdByName({ company_name: companyName, group_name: groupName }, companyName)),
+  )
 
 /**
  * The units one company's products can be counted in - a plain list of
@@ -244,7 +252,8 @@ export const buildIntelligereProductPayload = (companyName, form, vendors = []) 
 })
 
 /** Adds a product. `payload` is buildIntelligereProductPayload's. */
-export const createIntelligereProduct = (payload) => changesProducts(api.post(PRODUCT_URL, withAppPlatform(payload)))
+export const createIntelligereProduct = (payload) =>
+  changesProducts(api.post(PRODUCT_URL, withAppPlatform(withGstRegistrationIdByName(payload, payload.company))))
 
 /**
  * Changes a product. The backend identifies it by `id` - the product's own,
@@ -252,7 +261,9 @@ export const createIntelligereProduct = (payload) => changesProducts(api.post(PR
  * be changed. `payload` is the same body a create sends.
  */
 export const updateIntelligereProduct = (id, payload) =>
-  changesProducts(api.put(PRODUCT_URL, withAppPlatform({ product_id: id, ...payload })))
+  changesProducts(
+    api.put(PRODUCT_URL, withAppPlatform(withGstRegistrationIdByName({ product_id: id, ...payload }, payload.company))),
+  )
 
 /**
  * Whether a reply to "add this product" is the backend declining because
@@ -280,7 +291,8 @@ const PRODUCT_CSV_IMPORT_URL = 'inventory/product_csv_import/'
 /**
  * Sends the filled-in CSV up.
  *
- *   POST inventory/product_csv_import/   multipart: file, company_id, user_erp_type
+ *   POST inventory/product_csv_import/   multipart: file, company_id, user_erp_type,
+ *                                        gstin_registration_id? ('' for All)
  *
  * ONE ENDPOINT, TWO ANSWERS - the ERP the caller declares decides which:
  *
@@ -288,8 +300,8 @@ const PRODUCT_CSV_IMPORT_URL = 'inventory/product_csv_import/'
  *                 { "msg": "2 product created successfully" }
  *   tally         nothing is created yet: the reply is the parsed rows,
  *                 [{ product_name, group_name, hsn, quantity, unit, rate,
- *                    gst_rate, description }], which the screen sends on to
- *                 Tally whole (buildTallyProductImportMessage).
+ *                    gst_rate, description, gstin_registration_id }], which
+ *                 the screen sends on to Tally whole (buildTallyProductImportMessage).
  *
  * `erpType` is 'tally' or 'intelligere', read by the screen from the profile
  * in the store. Multipart is named for this one call, as for the ledger
@@ -301,6 +313,8 @@ export const importProductCsv = ({ companyId, erpType, file }) => {
   body.append('file', file)
   body.append('company_id', companyId)
   body.append('user_erp_type', erpType)
+  const registrationId = gstRegistrationIdFor(companyId)
+  if (registrationId !== null) body.append('gstin_registration_id', String(registrationId))
 
   return changesProducts(
     api.post(PRODUCT_CSV_IMPORT_URL, withAppPlatform(body), {

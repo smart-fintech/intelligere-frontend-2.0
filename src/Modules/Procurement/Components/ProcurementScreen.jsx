@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, Plus, RefreshCw } from 'lucide-react'
+import { useSelector } from 'react-redux'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { ConfirmDialog } from '@/Components/Common/ConfirmDialog'
@@ -26,6 +27,7 @@ import {
 } from '@/Modules/Procurement/procurement'
 import useProductOptions, { useCompanyVendors } from '@/Modules/Procurement/useProductOptions'
 import { cancelEvent, getEvents } from '@/Services/Procurement/procurementAutomationService'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 
 import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
@@ -73,8 +75,10 @@ export default function ProcurementScreen({ companyId, companyName }) {
 
   const { label } = EVENT_KINDS[kind]
 
-  const listKey = eventsKey(companyId, kind)
-  const loadList = () => getEvents(kind, companyId).then((reply) => readEvents(reply, kind))
+  // The selected GST registration: a branch switch reads the list again for it.
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
+  const listKey = eventsKey(companyId, kind, registrationId)
+  const loadList = () => getEvents(kind, companyId, registrationId).then((reply) => readEvents(reply, kind))
   const list = useQuery({ key: listKey, fetch: loadList })
   const liveBids =
     kind === EVENT_KIND.BID ? (list.data?.[EVENT_STAGE.ONGOING] ?? []).filter((event) => !event.cancelled) : []

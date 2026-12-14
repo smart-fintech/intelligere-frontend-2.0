@@ -38,6 +38,7 @@
  * Nothing is ever picked for the user beyond an exact match.
  */
 
+import { registrationForGstin } from '@/Services/Company/gstRegistrationService'
 import { isSkuManaged, skuValueOf } from '@/Modules/SalesInvoice/salesInvoiceForm'
 import { getLedgerSac } from '@/Services/Ledger/ledgerService'
 import { fileUrlOf } from '@/Services/Global/apiHelpers'
@@ -1007,12 +1008,18 @@ export const tallyGstCharges = (gst) => {
  *   ledgers   useInvoiceReferenceData's { byId } - the mapped ledgers' records
  *   parties   { company: 'seller' | 'buyer', ledger: 'buyer' | 'seller' } - the flow's
  */
-export const buildTallyVoucherPayload = ({ voucher: sourceVoucher, mapping, company, ledgers, parties = { company: 'seller', ledger: 'buyer' } }) => {
+export const buildTallyVoucherPayload = ({ voucher: sourceVoucher, mapping, company, registration = null, ledgers, parties = { company: 'seller', ledger: 'buyer' } }) => {
   const voucher = mapping.voucher ?? sourceVoucher
   const items = mapping.mode !== INVOICE_MODE.ACCOUNTING
   const recordOf = (slot) => (slot?.ledgerId ? (ledgers?.byId?.get(textOf(slot.ledgerId)) ?? null) : null)
 
-  const companySide = partyOf([voucher.sellerDetails, company], textOf(company?.comp_name))
+  // The company side: as the voucher saved it, else the company's GST registration with
+  // that GSTIN (else `registration`, the selected one), else an old-shape company's own fields.
+  const savedGstin = firstText([voucher.sellerDetails], PARTY_FIELDS.gstin)
+  const companySide = partyOf(
+    [voucher.sellerDetails, registrationForGstin(company, savedGstin, registration), company],
+    textOf(company?.comp_name),
+  )
   // A ledger found as the voucher names it: the voucher's own details first. One chosen instead: that ledger's.
   const partyRecord = recordOf(mapping.party)
   const ledgerSide = partyOf(

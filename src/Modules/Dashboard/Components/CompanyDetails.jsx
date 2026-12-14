@@ -19,14 +19,26 @@
  * ------------------------------------------------------------------
  * WHICH COMPANY IS IN THE FORM
  * ------------------------------------------------------------------
- * The one whose Edit was clicked; until then, the company the header is
- * working in - so the form is useful the moment the page opens. That row is
- * tinted in the table.
+ * The company the header is working in - so the form is useful the moment the
+ * page opens - until Edit is clicked on a GST registration in the list: then
+ * that company, with exactly that registration, whatever the header has
+ * selected. The header's selection is not changed by it. Choosing another
+ * company or GST registration in the header brings the form back to that one.
+ * The company's row is tinted in the table.
+ *
+ * ------------------------------------------------------------------
+ * GST REGISTRATIONS
+ * ------------------------------------------------------------------
+ * The table counts them. The arrow in a row's Actions opens the row out into
+ * that company's own (CompanyGstRegistrations) - one company at a time, from
+ * the list already here, so opening one asks for nothing. Edit there opens
+ * the form (above); Add GST there, and in the form, open the one Add GST
+ * dialog; Delete there removes that registration only.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { AlertCircle, Building2, RefreshCw } from 'lucide-react'
+import { AlertCircle, Building2, ChevronRight, RefreshCw } from 'lucide-react'
 
 import { CsvDownloadButton } from '@/Components/Common/CsvDownloadButton'
 import {
@@ -46,11 +58,14 @@ import {
 } from '@/Components/Common/TableTools'
 import { Button } from '@/Components/ui/button'
 import { TableCell, TableRow } from '@/Components/ui/table'
+import { useCompanyGstSelection } from '@/Hooks/useActiveGstRegistration'
 import { useListView } from '@/Hooks/useListView'
 import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import { getEmail } from '@/Library/secureStorage'
+import GstRegistrationDialog from '@/Modules/Company/Components/GstRegistrationDialog'
 import { deleteCompany, getCompanyStatus } from '@/Services/Company/companyService'
+import { findGstRegistration, getGstRegistrations, registrationKey } from '@/Services/Company/gstRegistrationService'
 import { CSV_SOURCES } from '@/Services/Global/csvService'
 import {
   fetchCompanies,
@@ -63,9 +78,11 @@ import {
 import { formatLongDate } from '@/Utils/date'
 import { orDash } from '@/Utils/display'
 import CompanyForm from './CompanyForm'
+import CompanyGstRegistrations from './CompanyGstRegistrations'
 
 // const SEARCH_FIELDS = ['comp_name', 'comp_gstin', 'comp_email', 'comp_phone', 'pan_no']
-const SEARCH_FIELDS = ['comp_name', 'comp_gstin']
+// `gst_numbers`: every GSTIN of the company, so any branch's finds it.
+const SEARCH_FIELDS = ['comp_name', 'gst_numbers']
 const FILTER_FIELDS = {
   status_label: 'Status',
   // comp_state: 'State',
@@ -98,6 +115,23 @@ function StatusBadge({ status }) {
   )
 }
 
+/** The table's columns, Actions included - what an opened row spans. */
+const COLUMN_COUNT = 8
+
+/**
+ * "3 GSTINs" - the company's GST registrations that have a GST number. One
+ * saved without (a branch, or a company added with its PAN alone) is counted
+ * apart, so the number is never more than the GST numbers there are.
+ */
+function GstCount({ count, withoutGstin }) {
+  return (
+    <>
+      {count} {count === 1 ? 'GSTIN' : 'GSTINs'}
+      {withoutGstin > 0 ? <span className="ml-1 text-xs text-muted-foreground">+{withoutGstin} without GSTIN</span> : null}
+    </>
+  )
+}
+
 export default function CompanyDetails() {
   const dispatch = useDispatch()
 
@@ -107,12 +141,21 @@ export default function CompanyDetails() {
   // The company the header is working in.
   const selectedId = useSelector(selectActiveCompanyId)
 
-  // The company_id whose Edit was clicked, or null.
-  const [editingId, setEditingId] = useState(null)
+  // The GST registration whose Edit was clicked: its company, its key, and what
+  // the header had selected then. `opened` counts the clicks, so each starts clean.
+  const [edit, setEdit] = useState({ opened: 0, companyId: null, editKey: null, header: null })
+  const formRef = useRef(null)
   // The row whose "are you sure?" popover is open - one at a time, beside
   // that row's Delete button.
   const [confirming, setConfirming] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  // The company whose row is opened out, or null - one at a time.
+  const [expandedId, setExpandedId] = useState(null)
+  // The Add GST dialog: whose. `opened` counts the openings, so each starts
+  // clean; kept while it closes.
+  const [gstDialog, setGstDialog] = useState({ open: false, opened: 0, companyId: null })
+  const openGstDialog = (companyId) =>
+    setGstDialog((previous) => ({ open: true, opened: previous.opened + 1, companyId }))
 
   /* AppLayout has normally loaded the list already; this only makes sure,
      and the thunk's `condition` turns it into a no-op when it has. */
@@ -120,7 +163,7 @@ export default function CompanyDetails() {
     dispatch(fetchCompanies())
   }, [dispatch])
 
-  /** One controlled reload - Refresh, Retry, and after every change. */
+  /** One controlled reload - Refresh, Retry, and after every change. Returns the dispatch (`.unwrap()` - the new list). */
   const reload = () => dispatch(fetchCompanies({ force: true }))
 
   /* Each company with its status worked out once, as a plain field, so the
@@ -130,7 +173,23 @@ export default function CompanyDetails() {
       companies.map((company) => {
         // Active = the app's active company (is_active, or a Gold user's pick).
         const companyStatus = getCompanyStatus(company, { isActive: company.company_id === selectedId })
-        return { ...company, status: companyStatus, status_label: companyStatus.label }
+        // The State / Email / GST columns are its GST registrations' (the
+        // first one's, and how many) - table fields only, under their own
+        // names; the company record itself is not changed. `gst_numbers` is
+        // what the search box looks through.
+        const registrations = getGstRegistrations(company)
+        const first = registrations[0]
+        const gstins = registrations.map((registration) => registration.comp_gstin).filter(Boolean)
+        return {
+          ...company,
+          status: companyStatus,
+          status_label: companyStatus.label,
+          gst_state: first?.comp_state ?? '',
+          gst_email: first?.comp_email ?? '',
+          gst_numbers: gstins.join(', '),
+          gst_count: gstins.length,
+          gst_without_number: registrations.length - gstins.length,
+        }
       }),
     [companies, selectedId],
   )
@@ -140,9 +199,35 @@ export default function CompanyDetails() {
     filterFields: FILTER_FIELDS,
   })
 
-  // The company in the form: the one being edited, else the header's.
-  const formId = editingId ?? selectedId
-  const formCompany = companies.find((company) => company.company_id === formId) ?? null
+  const companyOf = (companyId) => companies.find((company) => company.company_id === companyId) ?? null
+
+  // What the header has selected, as one value: the company and its GST registration (or All).
+  const headerGst = useCompanyGstSelection(companyOf(selectedId))
+  const header = `${selectedId}:${headerGst.allSelected ? 'all' : registrationKey(headerGst.registration)}`
+
+  // The form: the registration being edited - while it is there, and the header
+  // still has what it had - else the header's company.
+  const editing = edit.header === header && findGstRegistration(companyOf(edit.companyId), edit.editKey) !== null
+  // Over for good: the header going back to what it had does not open it again.
+  if (edit.companyId !== null && !editing) setEdit((previous) => ({ ...previous, companyId: null, editKey: null, header: null }))
+  const formId = editing ? edit.companyId : selectedId
+  const formCompany = companyOf(formId)
+
+  /** Edit on a GST line: that company and that registration in the form, which is brought into view. */
+  const editRegistration = (company, registration) => {
+    setEdit((previous) => ({
+      opened: previous.opened + 1,
+      companyId: company.company_id,
+      editKey: registrationKey(registration),
+      header,
+    }))
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      formRef.current?.focus({ preventScroll: true })
+    })
+  }
+
+  const gstCompany = companyOf(gstDialog.companyId)
 
   /** Removes the company the user confirmed. */
   const handleDelete = async () => {
@@ -158,7 +243,6 @@ export default function CompanyDetails() {
       // matches the backend (and, if it was the header's company, so a new
       // one is picked).
       dispatch(removeCompany(confirming.company_id))
-      if (editingId === confirming.company_id) setEditingId(null)
       setConfirming(null)
       reload()
     } catch (failure) {
@@ -224,74 +308,109 @@ export default function CompanyDetails() {
         ) : (
           // Wide: it scrolls sideways inside its own box, and the Actions
           // column stays pinned on the right while it does (see DataTable).
-          <DataTable
-            head={
-              <>
-                <SortableHead view={view} field="comp_name" width={200}>
-                  Company Name
-                </SortableHead>
-                <SortableHead view={view} field="comp_state" width={140}>
-                  State
-                </SortableHead>
-                <SortableHead view={view} field="comp_email" width={220}>
-                  Email
-                </SortableHead>
-                <SortableHead view={view} field="comp_gstin" width={170}>
-                  GST Number
-                </SortableHead>
-                <SortableHead view={view} field="status_label" width={120}>
-                  Status
-                </SortableHead>
-                <SortableHead view={view} field="created_date" width={150}>
-                  Active Date
-                </SortableHead>
-                <SortableHead view={view} field="renew_date" width={150}>
-                  Last Date
-                </SortableHead>
-                <PlainHead width={110} className="text-right">Actions</PlainHead>
-              </>
-            }
-          >
-            {view.rows.map((company) => (
-              <TableRow
-                className="text-brand"
-                // `company_id` - the company's own, stable identifier.
-                key={company.company_id}
-                data-state={company.company_id === formId ? 'selected' : undefined}
-              >
-                <TableCell className="font-medium">{orDash(company.comp_name)}</TableCell>
-                <TableCell>{orDash(company.comp_state)}</TableCell>
-                <TableCell>{orDash(company.comp_email)}</TableCell>
-                <TableCell>{orDash(company.comp_gstin)}</TableCell>
-                <TableCell><StatusBadge status={company.status} /></TableCell>
-                <TableCell>{formatLongDate(company.created_date)}</TableCell>
-                <TableCell>{formatLongDate(company.renew_date)}</TableCell>
-                <TableCell className="text-right">
-                  {/* Nothing is deleted on the click itself - the popover
-                      beside the button asks first. */}
-                  <RowActions
-                    label={company.comp_name}
-                    onEdit={() => setEditingId(company.company_id)}
-                    deleteConfirm={{
-                      open: confirming?.company_id === company.company_id,
-                      onOpenChange: (next) => setConfirming(next ? company : null),
-                      title: 'Delete Company?',
-                      description: (
-                        <>
-                          Are you sure you want to delete <strong>{company.comp_name}</strong> ? {
-                            company.company_id === selectedId ? 'It is the company you are working in now. ' : ''
-                          }This cannot be undone.
-                        </>
-                      ),
-                      confirmLabel: deleting ? 'Deleting...' : 'Delete',
-                      busy: deleting,
-                      onConfirm: handleDelete,
-                    }}
-                  />
-                </TableCell>
-              </TableRow>
-            ))}
-          </DataTable>
+          // `@container`: an opened row is as wide as this box, not the table.
+          <div className="@container">
+            <DataTable
+              head={
+                <>
+                  <SortableHead view={view} field="comp_name" width={200}>
+                    Company Name
+                  </SortableHead>
+                  <SortableHead view={view} field="gst_count" width={190}>
+                    GST Registrations
+                  </SortableHead>
+                  <SortableHead view={view} field="gst_state" width={140}>
+                    State
+                  </SortableHead>
+                  <SortableHead view={view} field="gst_email" width={220}>
+                    Email
+                  </SortableHead>
+                  <SortableHead view={view} field="status_label" width={120}>
+                    Status
+                  </SortableHead>
+                  <SortableHead view={view} field="created_date" width={150}>
+                    Active Date
+                  </SortableHead>
+                  <SortableHead view={view} field="renew_date" width={150}>
+                    Last Date
+                  </SortableHead>
+                  <PlainHead width={110} className="text-right">Actions</PlainHead>
+                </>
+              }
+            >
+              {view.rows.map((company) => {
+                const expanded = company.company_id === expandedId
+                return (
+                  // `company_id` - the company's own, stable identifier.
+                  <Fragment key={company.company_id}>
+                    <TableRow
+                      className="text-brand"
+                      data-state={company.company_id === formId ? 'selected' : undefined}
+                    >
+                      <TableCell className="font-medium">{orDash(company.comp_name)}</TableCell>
+                      <TableCell title={company.gst_numbers || undefined}>
+                        <GstCount count={company.gst_count} withoutGstin={company.gst_without_number} />
+                      </TableCell>
+                      <TableCell>{orDash(company.gst_state)}</TableCell>
+                      <TableCell>{orDash(company.gst_email)}</TableCell>
+                      <TableCell><StatusBadge status={company.status} /></TableCell>
+                      <TableCell>{formatLongDate(company.created_date)}</TableCell>
+                      <TableCell>{formatLongDate(company.renew_date)}</TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1.5">
+                          {/* One arrow, turning as the row opens and closes. */}
+                          <Button
+                            type="button"
+                            variant="iconEdit"
+                            size="icon-sm"
+                            icon={ChevronRight}
+                            className={cn('[&_svg]:transition-transform [&_svg]:duration-200', expanded && '[&_svg]:rotate-90')}
+                            tooltip={`${expanded ? 'Hide' : 'Show'} GST registrations`}
+                            aria-label={`${expanded ? 'Hide' : 'Show'} GST registrations of ${company.comp_name}`}
+                            aria-expanded={expanded}
+                            onClick={() => setExpandedId(expanded ? null : company.company_id)}
+                          />
+                          {/* Nothing is deleted on the click itself - the popover
+                              beside the button asks first. */}
+                          <RowActions
+                            label={company.comp_name}
+                            deleteConfirm={{
+                              open: confirming?.company_id === company.company_id,
+                              onOpenChange: (next) => setConfirming(next ? company : null),
+                              title: 'Delete Company?',
+                              description: (
+                                <>
+                                  Are you sure you want to delete <strong>{company.comp_name}</strong> ? {
+                                    company.company_id === selectedId ? 'It is the company you are working in now. ' : ''
+                                  }This cannot be undone.
+                                </>
+                              ),
+                              confirmLabel: deleting ? 'Deleting...' : 'Delete',
+                              busy: deleting,
+                              onConfirm: handleDelete,
+                            }}
+                          />
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                    {/* One cell across every column (see "A ROW THAT OPENS" in DataTable). */}
+                    {expanded ? (
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={COLUMN_COUNT} wrap className="overflow-visible! bg-muted/40 p-0 py-0!">
+                          <CompanyGstRegistrations
+                            company={company}
+                            onEdit={(registration) => editRegistration(company, registration)}
+                            onAdd={() => openGstDialog(company.company_id)}
+                            onDeleted={reload}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                  </Fragment>
+                )
+              })}
+            </DataTable>
+          </div>
         )}
 
         <TablePager view={view} />
@@ -304,10 +423,23 @@ export default function CompanyDetails() {
       {/* The form keeps roughly a third; the table takes the rest. They stack
           on anything narrower than `lg`, form first. */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <div className="w-full shrink-0 lg:w-[32%]">
-          {/* `key` is what fills the form in when a different company is
-              chosen: React remounts it, so its initialiser runs again. */}
-          <CompanyForm key={formId ?? 'none'} company={formCompany} onSaved={reload} />
+        <div
+          ref={formRef}
+          tabIndex={-1}
+          role="group"
+          aria-label="Company Details form"
+          className="w-full shrink-0 scroll-mt-4 outline-none lg:w-[32%]"
+        >
+          {/* `key` is what fills the form in for a different company, and for
+              every Edit: React remounts it, so its initialiser runs again. */}
+          <CompanyForm
+            key={`${formId ?? 'none'}:${edit.opened}`}
+            company={formCompany}
+            isActive={formId === selectedId}
+            editKey={editing ? edit.editKey : null}
+            onSaved={reload}
+            onAddGst={() => openGstDialog(formId)}
+          />
         </div>
 
         {/* `min-w-0` lets the wide table scroll inside this column instead of
@@ -340,6 +472,16 @@ export default function CompanyDetails() {
           </Panel>
         </div>
       </div>
+
+      {gstCompany ? (
+        <GstRegistrationDialog
+          key={gstDialog.opened}
+          open={gstDialog.open}
+          onOpenChange={(open) => setGstDialog((previous) => ({ ...previous, open }))}
+          company={gstCompany}
+          onSaved={reload}
+        />
+      ) : null}
     </>
   )
 }

@@ -17,10 +17,10 @@
  * ------------------------------------------------------------------
  * ONE URL DOES FOUR JOBS - AND THE LIST IS A **POST**
  * ------------------------------------------------------------------
- *   POST    tally/create-ledger/   list them   { company }
- *   POST    tally/create-ledger/   add one     the whole ledger
- *   PUT     tally/create-ledger/   change one  { id, company, ...changed }
- *   DELETE  tally/create-ledger/   remove one  { id, company, delete: true }
+ *   POST    tally/create-ledger/   list them   { company_id, gstin_registration_id? }
+ *   POST    tally/create-ledger/   add one     the whole ledger + gstin_registration_id?
+ *   PUT     tally/create-ledger/   change one  { ledger_obj_id, company_id, gstin_registration_id?, ...changed }
+ *   DELETE  tally/create-ledger/   remove one  { ledger_obj_id, company_id, gstin_registration_id?, delete: true }
  *
  * Listing and creating are the same method on the same URL; only the body
  * tells them apart - a body with just `company` is a query, a full one is a
@@ -30,6 +30,17 @@
  * and the fifth fills the Ledger Group dropdown:
  *
  *   GET     tally/intelligere_group_list/
+ *
+ * ------------------------------------------------------------------
+ * MULTI-GSTIN - gstin_registration_id
+ * ------------------------------------------------------------------
+ * Every tally/create-ledger/ call and tally/ledger_groups/ also carries the
+ * selected GST registration of that company (Services/Company/
+ * activeGstRegistrationId), next to - never instead of - company_id. The
+ * backend then lists that registration's ledgers / groups AND the
+ * company-level ones, files a new ledger under it, and changes or deletes
+ * only a ledger of it or of the company. A company with no registration (old
+ * shape) sends no key - the company-wide flow, as before.
  */
 
 import { ERP, getEmail, getERP } from '@/Library/secureStorage'
@@ -37,6 +48,7 @@ import { api } from '@/Services/Global/apiService'
 import { toList } from '@/Services/Global/apiHelpers'
 
 import { appPlatform, withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
+import { gstRegistrationIdFor, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 const LEDGER_URL = 'tally/create-ledger/'
 const LEDGER_DELETEALL_URL = 'tally/delete_all_ledger/'
 const GROUP_LIST_URL = 'tally/intelligere_group_list/'
@@ -85,10 +97,11 @@ export const getLedgerSac = (ledger) => {
  * Without a company there is nothing to ask for, and an empty list reads the
  * same to every caller as a request that found nothing.
  */
-export const getLedgers = async (companyId) => {
+export const getLedgers = async (companyId, registrationId = gstRegistrationIdFor(companyId)) => {
   if (!companyId) return []
 
-  return toList(await api.post(LEDGER_URL, { company_id: companyId }))
+  // Only company_id (+ gstin_registration_id) - that is what makes this POST a list.
+  return toList(await api.post(LEDGER_URL, withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId })))
 }
 
 /** Where the ledger groups come from - one endpoint per ERP, never both. */
@@ -104,7 +117,7 @@ export const LEDGER_GROUP_SOURCE = Object.freeze({
  *
  *   Intelligere   GET  tally/intelligere_group_list/   the same for every
  *                                                     company; used as it comes
- *   Tally         POST tally/ledger_groups/            { company_id } ->
+ *   Tally         POST tally/ledger_groups/            { company_id, gstin_registration_id? } ->
  *                 [{ id, group_name }] - `group_name` is copied to
  *                 `user_show_group`, the field the form reads, so the UI
  *                 needs no change. No company, no request.
@@ -112,11 +125,16 @@ export const LEDGER_GROUP_SOURCE = Object.freeze({
  * They fill the Ledger Group dropdown on the form. (The table does not need
  * them: each ledger row arrives with its own `ledger_group_name`.)
  */
-export const getLedgerGroups = async (source = LEDGER_GROUP_SOURCE.INTELLIGERE, companyId = null) => {
+export const getLedgerGroups = async (
+  source = LEDGER_GROUP_SOURCE.INTELLIGERE,
+  companyId = null,
+  registrationId = gstRegistrationIdFor(companyId),
+) => {
   if (source === LEDGER_GROUP_SOURCE.TALLY) {
     if (!companyId) return []
 
-    return toList(await api.post(TALLY_GROUP_LIST_URL, { company_id: companyId }))
+    const body = withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId })
+    return toList(await api.post(TALLY_GROUP_LIST_URL, body))
       .filter((group) => group && group.id != null)
       .map((group) => ({ ...group, user_show_group: group.user_show_group ?? group.group_name }))
   }
@@ -155,7 +173,8 @@ const systemFields = () => ({
  * fields above are added here. Checking what the user typed is the form's
  * job, not this file's.
  */
-export const createLedger = (payload) => api.post(LEDGER_URL, { ...payload, ...systemFields() })
+export const createLedger = (payload) =>
+  api.post(LEDGER_URL, withGstRegistrationId({ ...payload, ...systemFields() }, payload?.company_id))
 
 /**
  * Changes a ledger.
@@ -165,7 +184,8 @@ export const createLedger = (payload) => api.post(LEDGER_URL, { ...payload, ...s
  * `ledger_obj_id` - see getLedgerId) and company plus whatever the user
  * actually edited.
  */
-export const updateLedger = (payload) => api.put(LEDGER_URL, { ...payload, ...systemFields() })
+export const updateLedger = (payload) =>
+  api.put(LEDGER_URL, withGstRegistrationId({ ...payload, ...systemFields() }, payload?.company_id))
 
 /**
  * Gives a ledger its SAC number - the same update as the Ledger Form's edit,
@@ -191,7 +211,7 @@ export const updateLedgerSac = ({ ledger, companyId, sac }) =>
  */
 export const deleteLedger = (id, companyId) =>
   api.delete(LEDGER_URL, {
-    data: { ledger_obj_id: id, company_id: companyId, delete: true }
+    data: withGstRegistrationId({ ledger_obj_id: id, company_id: companyId, delete: true }, companyId),
   })
 
 
@@ -339,15 +359,17 @@ const LEDGER_CSV_IMPORT_URL = 'tally/LedgerCSVImportTally/'
 /**
  * Sends the filled-in CSV up.
  *
- *   POST tally/LedgerCSVImportTally/   multipart: company_id, user_erp_type, file
+ *   POST tally/LedgerCSVImportTally/   multipart: company_id, user_erp_type, file,
+ *                                      gstin_registration_id? (see the top; '' for All)
  *
  * ONE ENDPOINT, TWO ANSWERS - the ERP the caller declares decides which:
  *
  *   intelligere   the ledgers are created there and then, and the reply is
  *                 { msg: "5 ledger created successfully" }
  *   tally         nothing is created yet: the reply is the parsed rows,
- *                 named as the backend names its ledger fields, which the
- *                 screen sends on to Tally over the WebSocket (see below).
+ *                 named as the backend names its ledger fields - each with the
+ *                 gstin_registration_id sent here - which the screen sends on
+ *                 to Tally over the WebSocket (see below).
  *
  * `erpType` is 'tally' or 'intelligere', read by the screen from the profile
  * in the store - never from here, so there is one ERP answer in the app.
@@ -363,6 +385,8 @@ export const importLedgerCsv = ({ companyId, erpType, file }) => {
   body.append('company_id', companyId)
   body.append('user_erp_type', erpType)
   body.append('file', file)
+  const registrationId = gstRegistrationIdFor(companyId)
+  if (registrationId !== null) body.append('gstin_registration_id', String(registrationId))
 
   return api.post(LEDGER_CSV_IMPORT_URL, withAppPlatform(body), {
     headers: { 'Content-Type': 'multipart/form-data' },

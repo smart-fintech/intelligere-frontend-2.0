@@ -9,7 +9,7 @@ import { ROUTES } from '@/Constants/routes'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import JournalVoucherScreen from '@/Modules/JournalVoucher/Components/JournalVoucherScreen'
 import { hasJournalVoucherModule } from '@/Services/Accounting/journalVoucherService'
-import { fetchCompanies, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
+import { fetchCompanies, selectActiveGstRegistrationId, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
 
 /**
  * /modules/Journal Voucher - the Journal Voucher module.
@@ -40,6 +40,7 @@ export default function JournalVoucherPage() {
   const { activeCompany, activeCompanyId } = useActiveCompany()
   const status = useSelector(selectCompanyStatus)
   const error = useSelector(selectCompanyError)
+  const registrationId = useSelector(selectActiveGstRegistrationId)
 
   if ((status === 'idle' || status === 'loading') && !activeCompany) {
     return (
@@ -93,5 +94,6 @@ export default function JournalVoucherPage() {
     )
   }
 
-  return <JournalVoucherScreen key={activeCompanyId} companyId={activeCompanyId} />
+  // Templates, vouchers and bank entries are one GST registration's: a switch starts over, as a company's does.
+  return <JournalVoucherScreen key={`${activeCompanyId}-${registrationId ?? ''}`} companyId={activeCompanyId} registrationId={registrationId} />
 }

@@ -9,11 +9,12 @@ import { Card, CardContent } from '@/Components/ui/card'
 import { ROUTES } from '@/Constants/routes'
 import { PURCHASE_DOCUMENT_TYPE_INVOICE, PURCHASE_DOCUMENT_TYPE_OUTBOUND_ORDER } from '@/Constants/purchaseInvoice'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
+import { registrationKey } from '@/Services/Company/gstRegistrationService'
 import { PURCHASE_FLOW } from '@/Modules/PurchaseInvoice/purchaseFlow'
 import { purchaseOrderFromQuotation } from '@/Modules/PurchaseInvoice/quotationPurchaseOrder'
 import SalesInvoiceScreen from '@/Modules/SalesInvoice/Components/SalesInvoiceScreen'
 import { getPurchaseDocumentTypeAccess, hasPurchaseInvoiceModule } from '@/Services/Invoice/purchaseInvoiceService'
-import { fetchCompanies, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
+import { fetchCompanies, selectActiveGstRegistration, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
 
 /**
  * /modules/Purchase Invoice - the Purchase Invoice module: Purchase Invoice,
@@ -93,6 +94,8 @@ const purchaseOrderRequest = ({ documentNo, quotation }) => ({
 export default function PurchaseInvoicePage() {
   const dispatch = useDispatch()
   const { activeCompany, activeCompanyId } = useActiveCompany()
+  // The selected GST registration's key - the document's company side is that branch.
+  const gstKey = registrationKey(useSelector(selectActiveGstRegistration))
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -161,10 +164,10 @@ export default function PurchaseInvoicePage() {
     )
   }
 
-  // A company switch starts a fresh document for the new company.
+  // A switch of company, or of GST registration (the buyer's branch), starts a fresh document.
   return (
     <SalesInvoiceScreen
-      key={activeCompanyId}
+      key={`${activeCompanyId}:${gstKey}`}
       company={activeCompany}
       title="Purchase Invoice"
       flow={PURCHASE_FLOW}

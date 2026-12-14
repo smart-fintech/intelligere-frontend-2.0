@@ -8,6 +8,7 @@ import HelpTab from '@/Components/Layout/HelpTab'
 import Sidebar from '@/Components/Layout/Sidebar'
 import { CopilotLauncher } from '@/copilot'
 import { useActiveCompanyStorageSync } from '@/Hooks/useActiveCompany'
+import { useActiveGstRegistrationStorageSync, useGstScopedReload } from '@/Hooks/useActiveGstRegistration'
 import { toast } from '@/Library/toast'
 import { fetchCompanies, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { fetchProfile } from '@/Store/Slices/profileSlice'
@@ -77,6 +78,9 @@ export default function AppLayout() {
   // `activecompanyid` request header in step with it (not for Gold users,
   // whose pick is the only thing that writes it). Mounted here, once.
   useActiveCompanyStorageSync()
+  // A stored GST registration pick that is no longer the company's is replaced.
+  useActiveGstRegistrationStorageSync()
+  useGstScopedReload()
   // Keeps the services told where a sub user's writes go (Tally, or the
   // Intelligere API with platform "app") - see useTallyWrite.
   useTallyWriteSync()

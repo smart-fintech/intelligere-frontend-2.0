@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 
+import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
+import { registrationOfDocument } from '@/Services/Company/gstRegistrationService'
 import useCustomFields from '@/Hooks/useCustomFields'
 import { useSkuManagement } from '@/Hooks/useMasterDetails'
 import { toEwayBillModel } from '@/Modules/SalesInvoice/Document/ewayBillModel'
@@ -48,6 +50,10 @@ const printedOn = (now = new Date()) =>
 
 export default function useHistoryDocumentPdf(company) {
   const companyId = company.company_id
+  // The seller's branch details: the GST registration the document was saved under
+  // (registrationOfDocument - its gstin_registration_id / seller_details), the one
+  // selected now only for a company without registrations.
+  const { selectedGstRegistration: gstRegistration } = useActiveGstRegistration()
   const { ledgers, banks, countries, products } = useInvoiceReferenceData(companyId)
   const mappings = useDocumentMappings(companyId, MAPPING_DOCUMENT_TYPE.SALES)
   // SKU codes printed only for a company that manages SKUs - as the workspace prints them.
@@ -73,6 +79,7 @@ export default function useHistoryDocumentPdf(company) {
       const form = formFromSavedDocument(record, {
         createForm: createInvoiceForm,
         company,
+        registration: registrationOfDocument(company, record, gstRegistration),
         parties: SALE,
         ledgers,
         products: products.list,
@@ -107,7 +114,7 @@ export default function useHistoryDocumentPdf(company) {
         }),
       }
     },
-    [status, company, ledgers, products, banks, countries.data, mappings.ledgerMapping, showSku, customFields.rows],
+    [status, company, gstRegistration, ledgers, products, banks, countries.data, mappings.ledgerMapping, showSku, customFields.rows],
   )
 
   /** One at a time: each PDF starts once the one before it has finished. */

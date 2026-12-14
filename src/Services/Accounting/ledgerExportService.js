@@ -11,7 +11,9 @@
  *
  * For a user on another ERP:
  *
- *   POST    tally/ERP_ledger_export/   { financial_year: "2026-2027" }
+ *   POST    tally/ERP_ledger_export/   { financial_year: "2026-2027", company_id, gstin_registration_id? }
+ *             the id: that GST registration's rows plus the company-level ones (the
+ *             backend filters and balances them); left out for a company without one
  *             -> { "<ledger>": [{ date, voucher_no, vouchertype, narration, particular, debit, credit, balance, ... }] }
  *   PUT     tally/ERP_ledger_export/   { id, position, from_ledger, to_ledger: { "<ledger>": [row] }, module_name }
  *   DELETE  tally/ERP_ledger_export/   { id, ledger_name, position, vouchertype, module_name, object_id }
@@ -36,6 +38,7 @@
 
 import { getEmail } from '@/Library/secureStorage'
 import { api } from '@/Services/Global/apiService'
+import { gstRegistrationIdFor, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 
 const LEDGER_EXPORT_URL = 'tally/ledger_export/'
 const PARTY_WISE_LEDGER_URL = 'tally/party_wise_ledger/'
@@ -71,8 +74,12 @@ export const getLedgerLastSync = (companyName) =>
 /** The transactions of one or more ledgers. */
 export const getPartyWiseLedger = (payload) => api.post(PARTY_WISE_LEDGER_URL, payload)
 
-/** Every ledger for a financial year - see readErpLedgers. */
-export const getErpLedgers = (financialYear, companyId) => api.post(ERP_LEDGER_URL, { financial_year: financialYear, company_id: companyId })
+/** Every ledger for a financial year - see readErpLedgers. By default for the company's selected GST registration. */
+export const getErpLedgers = (financialYear, companyId, registrationId = gstRegistrationIdFor(companyId)) =>
+  api.post(
+    ERP_LEDGER_URL,
+    withGstRegistrationId({ financial_year: financialYear, company_id: companyId, gstin_registration_id: registrationId }),
+  )
 
 /** Moves one entry to another ledger. */
 export const updateErpEntry = (payload) => api.put(ERP_LEDGER_URL, payload)

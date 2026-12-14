@@ -5,11 +5,13 @@
 
 import { toList } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
+import { gstRegistrationIdFor, withActiveGstRegistrationId, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 
 /*
  * ONE URL, THREE JOBS - AND THE LIST IS A **POST**, as with the warehouses:
  *
- *   POST  inventory/vendor_create/   list them    { company_id }
+ *   POST  inventory/vendor_create/   list them    { company_id, gstin_registration_id? }
+ *   (every request adds the selected gstin_registration_id at the root when there is one)
  *   POST  inventory/vendor_create/   add one      the vendor
  *   PUT   inventory/vendor_create/   change one   the vendor plus its identifier
  *
@@ -88,17 +90,28 @@ export const vendorRating = (vendor, companyId) => vendor?.rating?.[companyId] ?
  * from the active company in the store - never from a form. Without one
  * there is nothing to ask for.
  */
-export const getVendors = async (companyId) => {
+export const getVendors = async (companyId, registrationId = gstRegistrationIdFor(companyId)) => {
   if (!companyId) return []
 
-  return toList(await api.post(VENDOR_URL, { company_id: companyId }))
+  // Only company_id (+ gstin_registration_id): that is what makes this POST the list.
+  return toList(await api.post(VENDOR_URL, withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId })))
+}
+
+/**
+ * The company a vendor save is for: the one key of its `company_details`
+ * (the form writes the active company's), else the active company - whose
+ * GST registration goes up at the root, never inside `company_details`.
+ */
+const withVendorRegistration = (payload) => {
+  const companies = Object.keys(payload?.company_details ?? {})
+  return companies.length === 1 ? withGstRegistrationId(payload, companies[0]) : withActiveGstRegistrationId(payload)
 }
 
 /** Adds a vendor. `payload` is the vendor, with its company parts under the active `company_id`. */
-export const createVendor = (payload) => api.post(VENDOR_URL, payload)
+export const createVendor = (payload) => api.post(VENDOR_URL, withVendorRegistration(payload))
 
 /** Changes a vendor. `payload` is the vendor plus its identifier (see vendorIdentifier). */
-export const updateVendor = (payload) => api.put(VENDOR_URL, payload)
+export const updateVendor = (payload) => api.put(VENDOR_URL, withVendorRegistration(payload))
 
 /**
  * Looks for a vendor already on record. `criteria` holds only what the user

@@ -15,20 +15,25 @@
  * shows within MASTER_DATA_STALE_MS, or on Refresh.
  */
 
+import { useSelector } from 'react-redux'
+
 import { MASTER_DATA_STALE_MS, QUERY } from '@/Constants/queryKeys'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { useQuery } from '@/Library/queryCache'
 import { readAdjustments } from '@/Modules/Dashboard/inventoryAdjustments'
 import { getInventoryAdjustments } from '@/Services/Inventory/inventoryAdjustmentService'
+import { selectGstRegistrationIdForCompanyName } from '@/Store/Slices/companySlice'
 
 const NO_ADJUSTMENTS = []
 
 export default function useInventoryAdjustments() {
   const { activeCompanyName: companyName } = useActiveCompany()
 
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompanyName(state, companyName))
+
   const query = useQuery({
-    key: companyName ? [QUERY.INVENTORY_ADJUSTMENTS, companyName] : null,
-    fetch: () => getInventoryAdjustments({ companyName }).then(readAdjustments),
+    key: companyName ? [QUERY.INVENTORY_ADJUSTMENTS, companyName, registrationId ?? ''] : null,
+    fetch: () => getInventoryAdjustments({ companyName, registrationId }).then(readAdjustments),
     staleTime: MASTER_DATA_STALE_MS,
   })
 

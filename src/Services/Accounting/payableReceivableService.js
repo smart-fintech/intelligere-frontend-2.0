@@ -6,7 +6,8 @@
  *   POST    tally/receivable_payable/   { company_name }
  *             -> "27-10-2026 11:42:05"  when it last came from Tally
  *             -> { msg: "company name not exist" }
- *   POST    tally/receivable_payable/   { company_name, source }
+ *   POST    tally/receivable_payable/   { company_name, source }   (both POSTs also carry the
+ *                                         selected gstin_registration_id when there is one)
  *             -> { "<ledger>": [{ amount, duedate, billdate, invoice_no,
  *                                 credit_days, partial: [...] }] }
  *   PUT     tally/receivable_payable/   { company_name, type, ledger_name,
@@ -44,6 +45,7 @@ import { PAYABLE_RECEIVABLE_MODULE } from '@/Constants/payableReceivable'
 import { getEmail } from '@/Library/secureStorage'
 import { hasActiveModule } from '@/Services/Auth/accessService'
 import { api } from '@/Services/Global/apiService'
+import { gstRegistrationIdForCompanyName, withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
 
 const RECEIVABLE_PAYABLE_URL = 'tally/receivable_payable/'
 const OPENING_BALANCE_URL = 'tally/Save_opening_balance/'
@@ -73,13 +75,27 @@ const keepNoCompanyReply = (failure) => {
   throw failure
 }
 
-/** When this company's data last came from Tally: the text, or { msg } - see readLastSync. */
-export const getLastSync = (companyName) =>
-  api.post(RECEIVABLE_PAYABLE_URL, { company_name: companyName }).catch(keepNoCompanyReply)
+/**
+ * When this company's data last came from Tally: the text, or { msg } - see readLastSync.
+ * With the company's selected gstin_registration_id (the time itself is the whole company's).
+ */
+export const getLastSync = (companyName, registrationId = gstRegistrationIdForCompanyName(companyName)) =>
+  api
+    .post(RECEIVABLE_PAYABLE_URL, withGstRegistrationIdByName({ company_name: companyName, gstin_registration_id: registrationId }, companyName))
+    .catch(keepNoCompanyReply)
 
-/** One list, `source` being 'payable' or 'receivable' - see readOutstanding. */
-export const getOutstanding = (companyName, source) =>
-  api.post(RECEIVABLE_PAYABLE_URL, { company_name: companyName, source }).catch(keepNoCompanyReply)
+/**
+ * One list, `source` being 'payable' or 'receivable' - see readOutstanding. With the
+ * company's selected gstin_registration_id the backend sends that GSTIN's invoices and the
+ * company-level ones; none sent, every invoice, as before.
+ */
+export const getOutstanding = (companyName, source, registrationId = gstRegistrationIdForCompanyName(companyName)) =>
+  api
+    .post(
+      RECEIVABLE_PAYABLE_URL,
+      withGstRegistrationIdByName({ company_name: companyName, source, gstin_registration_id: registrationId }, companyName),
+    )
+    .catch(keepNoCompanyReply)
 
 /** Records a payment against one invoice, or saves its credit days - the body says which. */
 export const updateEntry = (payload) => api.put(RECEIVABLE_PAYABLE_URL, payload)

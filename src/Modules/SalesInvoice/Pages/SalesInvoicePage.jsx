@@ -8,10 +8,11 @@ import { Card, CardContent } from '@/Components/ui/card'
 import { ROUTES } from '@/Constants/routes'
 import { DOCUMENT_TYPE_INVOICE } from '@/Constants/salesInvoice'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
+import { registrationKey } from '@/Services/Company/gstRegistrationService'
 import SalesInvoiceScreen from '@/Modules/SalesInvoice/Components/SalesInvoiceScreen'
 import { isAccountingProfessionalType } from '@/Services/Auth/accessService'
 import { hasSalesInvoiceModule } from '@/Services/Invoice/salesInvoiceService'
-import { fetchCompanies, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
+import { fetchCompanies, selectActiveGstRegistration, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { selectUserType } from '@/Store/Slices/profileSlice'
 
 /**
@@ -49,6 +50,8 @@ function Frame({ children }) {
 export default function SalesInvoicePage() {
   const dispatch = useDispatch()
   const { activeCompany, activeCompanyId } = useActiveCompany()
+  // The selected GST registration's key - the document's company side is that branch.
+  const gstKey = registrationKey(useSelector(selectActiveGstRegistration))
   const status = useSelector(selectCompanyStatus)
   const error = useSelector(selectCompanyError)
   const vouchers = isAccountingProfessionalType(useSelector(selectUserType)) ? PROFESSIONAL_SALES_VOUCHERS : SALES_VOUCHERS
@@ -107,5 +110,6 @@ export default function SalesInvoicePage() {
     )
   }
 
-  return <SalesInvoiceScreen key={activeCompanyId} company={activeCompany} vouchers={vouchers} />
+  // A switch of company OR of GST registration (the seller's branch) starts afresh.
+  return <SalesInvoiceScreen key={`${activeCompanyId}:${gstKey}`} company={activeCompany} vouchers={vouchers} />
 }

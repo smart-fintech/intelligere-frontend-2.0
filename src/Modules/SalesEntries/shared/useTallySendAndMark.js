@@ -20,12 +20,19 @@
  *
  * One send at a time: a second click while one runs is refused. `onSettled`
  * runs after a send that ended (either way), to load the batch again.
+ *
+ * Every message sent here also carries the company's selected GST
+ * registration at the root of its `payload`: `gstin_registration_id` and that
+ * same registration's GSTIN as `company_gstin` - read as the message is built,
+ * so a branch or company switch before Send is what goes; none selected (a
+ * company without registrations), both keys are left out.
  */
 
 import { useEffect, useRef, useState } from 'react'
 
 import { toast } from '@/Library/toast'
 import useTallySync from '@/Modules/PayableReceivable/useTallySync'
+import { withGstRegistrationAndGstinByName } from '@/Services/Company/activeGstRegistrationId'
 
 const SEND_MESSAGES = Object.freeze({
   done: 'Sales entries sent to Tally.',
@@ -51,10 +58,16 @@ export default function useTallySendAndMark({ moduleName, companyName, buildMess
     latestRef.current.onSettled?.()
   }
 
+  // The view's message, with that company's selected GST registration (id + GSTIN) added at the payload's root.
+  const buildWithRegistration = (name, ...args) => {
+    const message = buildMessage(name, ...args)
+    return message?.payload ? { ...message, payload: withGstRegistrationAndGstinByName(message.payload, name) } : message
+  }
+
   const sync = useTallySync({
     moduleName,
     companyName,
-    buildMessage,
+    buildMessage: buildWithRegistration,
     messages: labels,
     onSuccess: () => {
       const numbers = pendingRef.current ?? []

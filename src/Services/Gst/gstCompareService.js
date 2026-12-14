@@ -23,6 +23,11 @@
  * FormData goes out as multipart because the views read repeated keys with
  * request.data.getlist('is_Check'), which a JSON body has not got.
  *
+ * The comparisons, the two process-files/ PUTs, the past data and gstr2b/ also
+ * send the selected GST registration as `gstin_registration_id` (left out when
+ * there is none): a comparison belongs to one registration. The calls that name
+ * only the comparison's id - RCM, move to match, entry status - do not.
+ *
  * Failures reach the caller as an Error carrying the backend's message
  * (authService).
  *
@@ -32,6 +37,7 @@
 
 import { ENV } from '@/Config/env'
 import { getERP } from '@/Library/secureStorage'
+import { withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 import { api, apiSetup } from '@/Services/Global/apiService'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
 
@@ -55,6 +61,9 @@ const toFormData = (fields) => {
   return body
 }
 
+/** toFormData, with the company's selected GST registration. */
+const toCompanyFormData = (fields) => toFormData(withGstRegistrationId(fields, fields.company_id))
+
 /** The period and matching options every comparison is run with. */
 const comparisonFields = ({ startMonth, endMonth, year, compareDate, compareInvoice }) => ({
   date: String(Boolean(compareDate)),
@@ -77,7 +86,7 @@ const portalFields = (portalFiles) =>
 export const compareUploadedFiles = (options, ledgerFiles, portalFiles, config, companyId) =>
   api.post(
     PROCESS_FILES_URL,
-    toFormData({
+    toCompanyFormData({
       ...comparisonFields(options),
       ...Object.fromEntries(ledgerFiles.map((file, index) => [`tallyfile${index}`, file])),
       ...portalFields(portalFiles),
@@ -94,7 +103,7 @@ export const ERP_SOURCE = Object.freeze({ TALLY: 'tally', INTELLIGERE: 'intellig
 export const compareTallyVouchers = (options, tallyData, portalFiles, config, companyId) =>
   api.post(
     'gst_compare/AnnualgstpurchaseAPI/',
-    toFormData({
+    toCompanyFormData({
       dataof: 'Monthly',
       ...comparisonFields(options),
       source: ERP_SOURCE.TALLY,
@@ -113,7 +122,7 @@ export const compareTallyVouchers = (options, tallyData, portalFiles, config, co
 export const compareIntelligereData = (options, portalFiles, config, companyId) =>
   api.post(
     'gst_compare/ErpGSTPurchaseAPI/',
-    toFormData({
+    toCompanyFormData({
       dataof: 'Monthly',
       ...comparisonFields(options),
       source: ERP_SOURCE.INTELLIGERE,
@@ -129,11 +138,11 @@ export const compareIntelligereData = (options, portalFiles, config, companyId) 
  * is_Check must stay the NUMBER 0 - it is what tells this PUT from the GSTR-3B one.
  */
 export const saveEditedEntries = (compareId, edits, companyId) =>
-  api.put(PROCESS_FILES_URL, { ...edits, '1DATA_ID': compareId, is_Check: 0, company_id: companyId })
+  api.put(PROCESS_FILES_URL, withGstRegistrationId({ ...edits, '1DATA_ID': compareId, is_Check: 0, company_id: companyId }, companyId))
 
 /** Builds the GSTR-3B workbook from the ticked portal rows -> { path }. */
 export const generateGstr3b = (compareId, keys, companyId) =>
-  api.put(PROCESS_FILES_URL, toFormData({ is_Check: keys, '1DATA_ID': compareId, company_id: companyId }), MULTIPART)
+  api.put(PROCESS_FILES_URL, toCompanyFormData({ is_Check: keys, '1DATA_ID': compareId, company_id: companyId }), MULTIPART)
 
 /** Where a generated workbook is served from. */
 export const gstr3bFileUrl = (path) => `${ENV.API_BASE_URL}media/GSTR3B/${path}`
@@ -182,11 +191,11 @@ export const setEntryStatus = (compareId, keys, operation) =>
 
 /** A financial year's saved comparison -> the comparison, or { msg } when there is none. */
 export const getPastData = (startYear, endYear, companyId) =>
-  api.post('gst_compare/pastdata/', { start_year: startYear, end_year: endYear, company_id: companyId })
+  api.post('gst_compare/pastdata/', withGstRegistrationId({ start_year: startYear, end_year: endYear, company_id: companyId }, companyId))
 
 /** The months that year's saved comparison covers -> a list, or { msg } when there are none. */
 export const getPastMonths = (startYear, endYear, companyId) =>
-  api.post('gst_compare/pastmonthsdata/', { start_year: startYear, end_year: endYear, company_id: companyId })
+  api.post('gst_compare/pastmonthsdata/', withGstRegistrationId({ start_year: startYear, end_year: endYear, company_id: companyId }, companyId))
 
 /* ------------------------------------------------------------------ */
 /* The GST portal                                                      */
@@ -205,14 +214,20 @@ export const getPastMonths = (startYear, endYear, companyId) =>
  * portal had nothing for - is a 500, so it is thrown.
  */
 export const fetchGstr2b = ({ companyId, startMonth, endMonth, year }) =>
-  api.post(GSTR_2B_FETCH_URL, {
-    company_id: companyId,
-    start_month: Number(startMonth),
-    end_month: Number(endMonth),
-    year: String(year),
-    source: 'gst_compare',
-    premium_name: GSTR_2B_PREMIUM,
-  })
+  api.post(
+    GSTR_2B_FETCH_URL,
+    withGstRegistrationId(
+      {
+        company_id: companyId,
+        start_month: Number(startMonth),
+        end_month: Number(endMonth),
+        year: String(year),
+        source: 'gst_compare',
+        premium_name: GSTR_2B_PREMIUM,
+      },
+      companyId,
+    ),
+  )
 
 /*
  * Signing in to the portal first (gst-authentication/) is shared with the

@@ -16,6 +16,7 @@
 
 import { sharedRequest } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
+import { gstRegistrationIdFor, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 
 const KEYWORD_MAPPING_URL = 'invoice/keyword-mapping/'
 
@@ -40,8 +41,9 @@ const pairsOf = (value) => {
 export const readKeywordMappings = (reply) => Object.fromEntries(KINDS.map((kind) => [kind, pairsOf(plainObject(reply) ? reply[kind] : null)]))
 
 /** POST { company_id, document_type } - the side's mappings (one request shared while it is on its way). */
-export const getKeywordMappings = async (companyId, documentType) => {
-  const body = { company_id: companyId, document_type: documentType }
+export const getKeywordMappings = async (companyId, documentType, registrationId = gstRegistrationIdFor(companyId)) => {
+  // Each GST registration has its own keyword mappings (none: the company-level row).
+  const body = withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId, document_type: documentType }, companyId)
   const reply = await sharedRequest(KEYWORD_MAPPING_URL, body, () => api.post(KEYWORD_MAPPING_URL, body))
   return readKeywordMappings(reply)
 }
@@ -49,7 +51,7 @@ export const getKeywordMappings = async (companyId, documentType) => {
 /** The body naming one mapping under its kind: { company_id, document_type, product: { notebook: "Book" } }. */
 export const buildKeywordMappingPayload = (companyId, documentType, kind, key, value) => {
   if (!KINDS.includes(kind)) throw new Error('Choose Product or Ledger for the mapping.')
-  return { company_id: companyId, document_type: documentType, [kind]: { [key]: value } }
+  return withGstRegistrationId({ company_id: companyId, document_type: documentType, [kind]: { [key]: value } }, companyId)
 }
 
 /** Saves one mapping. */

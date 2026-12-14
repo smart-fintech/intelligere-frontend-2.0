@@ -35,9 +35,11 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSelector } from 'react-redux'
 
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { getVendorId, getVendors, vendorCompanyDetails } from '@/Services/Inventory/vendorService'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 
 const NO_VENDORS = []
 
@@ -46,6 +48,9 @@ export const NO_VERIFIED_VENDORS = 'No verified vendors available'
 
 export default function useVendorOptions(enabled) {
   const { activeCompanyId: companyId } = useActiveCompany()
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
+  // Whose list it is: the company and its selected GST registration.
+  const scope = companyId ? `${companyId}|${registrationId ?? ''}` : null
 
   // Kept with the company it belongs to, as on the Vendor tab: an answer for
   // a company the header has since left is not this company's.
@@ -56,21 +61,21 @@ export default function useVendorOptions(enabled) {
   useEffect(() => {
     if (!enabled || !companyId) return
 
-    const requestKey = `${companyId}#${attempt}`
+    const requestKey = `${scope}#${attempt}`
     if (request.current === requestKey) return
     request.current = requestKey
 
-    getVendors(companyId)
+    getVendors(companyId, registrationId)
       .then((vendors) => {
-        if (request.current === requestKey) setState({ status: 'ready', vendors, error: null, forKey: companyId })
+        if (request.current === requestKey) setState({ status: 'ready', vendors, error: null, forKey: scope })
       })
       .catch((failure) => {
         if (request.current !== requestKey) return
-        setState({ status: 'failed', vendors: NO_VENDORS, error: failure.message, forKey: companyId })
+        setState({ status: 'failed', vendors: NO_VENDORS, error: failure.message, forKey: scope })
       })
-  }, [enabled, companyId, attempt])
+  }, [enabled, companyId, registrationId, scope, attempt])
 
-  const mine = enabled && Boolean(companyId) && state.forKey === companyId
+  const mine = enabled && Boolean(companyId) && state.forKey === scope
   const vendors = mine ? state.vendors : NO_VENDORS
 
   const known = useMemo(

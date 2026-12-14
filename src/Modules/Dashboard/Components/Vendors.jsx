@@ -63,7 +63,7 @@ import { useListView } from '@/Hooks/useListView'
 import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import { getVendorId, getVendors, vendorCompanyDetails, vendorRating } from '@/Services/Inventory/vendorService'
-import { selectCompanyStatus } from '@/Store/Slices/companySlice'
+import { selectCompanyStatus, selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 import {
   fetchLedgers,
   selectLedgerError,
@@ -124,6 +124,10 @@ export default function Vendors() {
      Kept with the company it belongs to: a result for an older company (the
      header changed while it was on its way) is not shown. A reload keeps the
      rows on screen until the new ones arrive. */
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
+  // Whose list it is: the company and its selected GST registration - a
+  // result for an older branch is not shown either.
+  const scope = companyId ? `${companyId}|${registrationId ?? ''}` : null
   const [state, setState] = useState({ status: 'loading', rows: [], error: null, forKey: null })
   const [attempt, setAttempt] = useState(0)
   const request = useRef(null)
@@ -131,13 +135,13 @@ export default function Vendors() {
   useEffect(() => {
     if (!companyId) return
 
-    const requestKey = `${companyId}#${attempt}`
+    const requestKey = `${scope}#${attempt}`
     if (request.current === requestKey) return
     request.current = requestKey
 
-    getVendors(companyId)
+    getVendors(companyId, registrationId)
       .then((rows) => {
-        if (request.current === requestKey) setState({ status: 'ready', rows, error: null, forKey: companyId })
+        if (request.current === requestKey) setState({ status: 'ready', rows, error: null, forKey: scope })
       })
       .catch((failure) => {
         if (request.current !== requestKey) return
@@ -145,12 +149,12 @@ export default function Vendors() {
         setState((previous) => ({
           status: 'failed',
           // The rows already on screen stay if they are this company's.
-          rows: previous.forKey === companyId ? previous.rows : [],
+          rows: previous.forKey === scope ? previous.rows : [],
           error: failure.message,
-          forKey: companyId,
+          forKey: scope,
         }))
       })
-  }, [companyId, attempt])
+  }, [companyId, registrationId, scope, attempt])
 
   /** One controlled reload - Refresh, Retry, and after every save. */
   const reload = () => {
@@ -158,7 +162,7 @@ export default function Vendors() {
     setAttempt((count) => count + 1)
   }
 
-  const current = state.forKey === companyId ? state : NOT_LOADED
+  const current = state.forKey === scope ? state : NOT_LOADED
   const loading = current.status === 'loading'
 
   /* What the table draws: the vendor's own fields beside the two parts filed

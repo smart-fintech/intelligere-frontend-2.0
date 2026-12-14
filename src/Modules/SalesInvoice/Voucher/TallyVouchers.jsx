@@ -41,6 +41,7 @@ import {
 
 import { useModuleAction } from '@/Hooks/useModuleAccess'
 import { useTallyWrite } from '@/Hooks/useModuleAccess'
+import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
 /**
  * VOUCHER - the company's Tally vouchers (invoice/tally-vouchers/), read
  * through the one shared answer per company (useTallyVouchers), one document
@@ -193,6 +194,8 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
   // Send to Tally needs the permission; without it a Tally sub user verifies
   // (platform "app"), and any missing masters are made through the Intelligere API.
   const tallyWrite = useTallyWrite()
+  // A voucher whose saved seller details are missing reads the company side from this GST registration.
+  const { selectedGstRegistration: gstRegistration } = useActiveGstRegistration()
   const isTally = tallyWrite.toTally
   const erp = { known: tallyWrite.known, isTally }
 
@@ -326,7 +329,7 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
     savingRef.current = true
     setSaving(true)
     try {
-      const reply = await editVoucherDocument(payload)
+      const reply = await editVoucherDocument(payload, companyId)
       if (reply && typeof reply === 'object' && reply.success === false) throw new Error(reply.message || reply.msg || 'The changes could not be saved.')
       toast.success(reply?.msg || reply?.message || `${voucher.documentNo || 'The voucher'} was updated.`)
       // The saved lines are the voucher's own values now - no longer something typed over them, which
@@ -382,7 +385,7 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
     })
     const result =
       action === 'send'
-        ? await tally.send(entry.id, buildTallyVoucherPayload({ voucher: entry, mapping, company, ledgers, parties }), updateBody, ({ ok, message }) =>
+        ? await tally.send(entry.id, buildTallyVoucherPayload({ voucher: entry, mapping, company, registration: gstRegistration, ledgers, parties }), updateBody, ({ ok, message }) =>
             // Tally's own answer, the moment it comes over the WebSocket.
             ok ? toast.success(message) : toast.error(message),
           )

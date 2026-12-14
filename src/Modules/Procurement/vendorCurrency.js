@@ -89,9 +89,13 @@ export const resolveCountry = (countryList, { country, state } = {}, loaded = as
   return holding.length === 1 ? holding[0] : null
 }
 
-/** The company's country, from its company-list record (resolveCountry). */
-export const companyCountryEntry = (countryList, company, loaded) =>
-  resolveCountry(countryList, { country: company?.comp_country, state: company?.comp_state }, loaded)
+/**
+ * The company's country (resolveCountry), from its selected GST registration
+ * (useActiveGstRegistration) - where the country and state are kept; an
+ * old-shape company's are read from its own fields the same way.
+ */
+export const companyCountryEntry = (countryList, registration, loaded) =>
+  resolveCountry(countryList, { country: registration?.comp_country, state: registration?.comp_state }, loaded)
 
 const CURRENCY_CODE = /^[A-Z]{3}$/
 

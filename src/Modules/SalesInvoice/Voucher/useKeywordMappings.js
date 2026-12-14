@@ -23,18 +23,22 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 
 import { MASTER_DATA_STALE_MS, QUERY } from '@/Constants/queryKeys'
 import { useQuery } from '@/Library/queryCache'
 import { KEYWORD_KIND, deleteKeywordMapping, getKeywordMappings, saveKeywordMapping } from '@/Services/Invoice/keywordMappingService'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 
 const KIND_ORDER = [KEYWORD_KIND.PRODUCT, KEYWORD_KIND.LEDGER]
 
 export default function useKeywordMappings(companyId, documentType, { onChanged } = {}) {
   const active = Boolean(documentType && companyId)
+  // One keyword mapping per GST registration: the selected one is part of the key, and the one asked for.
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
   const query = useQuery({
-    key: active ? [QUERY.KEYWORD_MAPPINGS, companyId, documentType] : null,
-    fetch: () => getKeywordMappings(companyId, documentType),
+    key: active ? [QUERY.KEYWORD_MAPPINGS, companyId, documentType, registrationId ?? ''] : null,
+    fetch: () => getKeywordMappings(companyId, documentType, registrationId),
     staleTime: MASTER_DATA_STALE_MS,
   })
   const [busy, setBusy] = useState(false)

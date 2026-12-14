@@ -33,7 +33,7 @@ import {
   Printer,
   Scale,
   ShoppingCart,
-  Split,
+  // Split,
   Workflow,
 } from 'lucide-react'
 
@@ -177,13 +177,13 @@ export const PRODUCT_MODULES = [
     status: MODULE_STATUS.AVAILABLE,
     description: 'Manage B2B invoices, credit and debit notes',
   },
-  {
-    key: 'Amount Distribution',
-    name: 'Amount Distribution',
-    icon: Split,
-    status: MODULE_STATUS.AVAILABLE,
-    description: 'Split payments across invoices or ledgers',
-  },
+  // {
+  //   key: 'Amount Distribution',
+  //   name: 'Amount Distribution',
+  //   icon: Split,
+  //   status: MODULE_STATUS.AVAILABLE,
+  //   description: 'Split payments across invoices or ledgers',
+  // },
   {
     key: 'Purchase Invoice',
     name: 'Purchase Invoice',

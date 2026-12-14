@@ -56,12 +56,14 @@ import {
   exportDocumentsExcel,
   regenerateVoucher,
 } from '@/Services/Invoice/documentHistoryService'
+import { registrationOfDocument } from '@/Services/Company/gstRegistrationService'
 import { getDocumentTypeAccess } from '@/Services/Invoice/salesInvoiceService'
 import { getSalesOrderRequirement } from '@/Services/Procurement/procurementService'
 import { readEinvoiceDetails } from '@/Services/Invoice/gstPortalService'
 import { downloadFileFromUrl } from '@/Utils/fileDownload'
 import { formatIndianCurrency } from '@/Utils/currency'
 import { formatDate } from '@/Utils/date'
+import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
 
 /**
  * HISTORY - the company's saved documents, by type and financial year.
@@ -547,6 +549,8 @@ export default function DocumentHistory({
    */
   const offersQuotation = documentType === SALES_ORDER && inventoryAccess.full && !inventoryOrders
   const procurement = useProcurement({ companyId: company.company_id })
+  // The company asking for a quotation, at the GST registration selected now.
+  const { selectedGstRegistration: gstRegistration } = useActiveGstRegistration()
   // The row whose requirement is being fetched (its key), and { key, documentNo } of the one whose request is open.
   const [fetchingQuotation, setFetchingQuotation] = useState(null)
   const [quotationOrder, setQuotationOrder] = useState(null)
@@ -555,7 +559,8 @@ export default function DocumentHistory({
     setFetchingQuotation(rowKey)
     try {
       const reply = await getSalesOrderRequirement({ companyName: company.comp_name, documentNo: row.documentNo })
-      const own = sellerFromCompany(company)
+      // With All picked: the registration the order itself was made under.
+      const own = sellerFromCompany(company, gstRegistration ?? registrationOfDocument(company, row.source))
       // What the request and its Word file name: the order (number, date - DD/MM/YYYY as the history sends it) and the company asking.
       procurement.requirementReceived(
         {
@@ -636,7 +641,7 @@ export default function DocumentHistory({
     if (deleting) return
     setDeleting(true)
     try {
-      const reply = await deleteBusinessDocument(row.id)
+      const reply = await deleteBusinessDocument(row.id, company.company_id)
       toast.success(reply?.msg || `${row.documentNo || 'The document'} was deleted.`)
       setConfirming(null)
       history.reload()

@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { toast } from '@/Library/toast'
 import { selectCompanyStatus, selectStoredCompany } from '@/Store/Slices/companySlice'
+import GstRegistrationSwitcher from './GstRegistrationSwitcher'
 
 const nameOf = (company) => company.comp_name || `Company ${company.company_id}`
 
@@ -47,35 +48,39 @@ export default function SubUserCompanySwitcher() {
   const loading = status === 'loading' && !activeCompany
 
   return (
-    <Select
-      value={activeCompany ? String(activeCompany.company_id) : ''}
-      onValueChange={handleSelect}
-      disabled={loading}
-    >
-      <SelectTrigger
-        size="sm"
-        title={activeCompany ? nameOf(activeCompany) : 'Active company'}
-        aria-label="Active company"
-        // className="w-32 border-brand/30 text-brand sm:w-48"
-        className="border-brand/30 text-brand"
+    <>
+      <Select
+        value={activeCompany ? String(activeCompany.company_id) : ''}
+        onValueChange={handleSelect}
+        disabled={loading}
       >
-        {loading ? (
-          <span className="flex items-center gap-2 text-muted-foreground">
-            <Spinner size="xs" />
-            Loading...
-          </span>
-        ) : (
-          <SelectValue placeholder="Select company" />
-        )}
-      </SelectTrigger>
+        <SelectTrigger
+          size="sm"
+          title={activeCompany ? nameOf(activeCompany) : 'Active company'}
+          aria-label="Active company"
+          // className="w-32 border-brand/30 text-brand sm:w-48"
+          className="border-brand/30 text-brand"
+        >
+          {loading ? (
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <Spinner size="xs" />
+              Loading...
+            </span>
+          ) : (
+            <SelectValue placeholder="Select company" />
+          )}
+        </SelectTrigger>
 
-      <SelectContent>
-        {companies.map((company) => (
-          <SelectItem key={company.company_id} value={String(company.company_id)}>
-            {nameOf(company)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+        <SelectContent>
+          {companies.map((company) => (
+            <SelectItem key={company.company_id} value={String(company.company_id)}>
+              {nameOf(company)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {/* Their company's GST registrations, beside it - only when it has more than one. */}
+      {!loading && <GstRegistrationSwitcher />}
+    </>
   )
 }

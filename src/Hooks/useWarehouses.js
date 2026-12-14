@@ -32,6 +32,7 @@ import { useQuery } from '@/Library/queryCache'
 import { getAssignedWarehouseIds } from '@/Services/Auth/accessService'
 import { findCompanyById } from '@/Services/Company/companyService'
 import { getWarehouseId, getWarehouses } from '@/Services/Inventory/warehouseService'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 import { selectIsSubUser } from '@/Store/Slices/profileSlice'
 
 const NO_WAREHOUSES = []
@@ -45,10 +46,13 @@ export default function useWarehouses(enabled = true, forCompanyId) {
   const assignedIds = subUser ? getAssignedWarehouseIds(findCompanyById(allCompanies, companyId)) : null
   const assignedKey = assignedIds ? assignedIds.join(',') : null
 
+  // That company's selected GST registration - each branch has its own list.
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
+
   const query = useQuery({
     // As text: one company's list is one entry, whether its id came as 5 or "5".
-    key: companyId ? [QUERY.WAREHOUSES, String(companyId)] : null,
-    fetch: () => getWarehouses(companyId),
+    key: companyId ? [QUERY.WAREHOUSES, String(companyId), registrationId ?? ''] : null,
+    fetch: () => getWarehouses(companyId, registrationId),
     staleTime: MASTER_DATA_STALE_MS,
     enabled,
   })

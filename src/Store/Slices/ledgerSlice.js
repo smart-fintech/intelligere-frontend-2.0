@@ -15,13 +15,24 @@
  * The two lists are kept apart on purpose: ledgers belong to ONE company and
  * are reloaded when it changes, while the groups are the same for everybody
  * and are fetched once per session.
+ *
+ * Multi-GSTIN: the ledgers (and Tally's groups) are those of the company's
+ * selected GST registration plus its company-level ones, so each list is
+ * kept with the registration it was read for too - another registration is
+ * another list, read again (useGstScopedReload, mounted by AppLayout, does
+ * it when the header's branch changes). A late answer for an older company /
+ * registration is dropped.
  */
 
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 
 import { LEDGER_GROUP_SOURCE, getLedgerGroups, getLedgers } from '@/Services/Ledger/ledgerService'
 import { selectIsIntelligereErp, selectIsTallyErp } from '@/Store/Slices/profileSlice'
-import { selectActiveCompanyId } from '@/Store/Slices/companySlice'
+import { selectActiveCompanyId, selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
+
+/** The registration id as kept here - null for none. */
+const registrationOf = (state, companyId) => selectGstRegistrationIdForCompany(state, companyId) ?? null
+const sameRegistration = (a, b) => String(a ?? '') === String(b ?? '')
 
 /* ------------------------------------------------------------------ */
 /* 1. The ledgers                                                     */
@@ -33,10 +44,12 @@ import { selectActiveCompanyId } from '@/Store/Slices/companySlice'
  */
 export const fetchLedgers = createAsyncThunk(
   'ledger/fetch',
-  async ({ companyId }, { rejectWithValue }) => {
+  async ({ companyId }, { getState, requestId, rejectWithValue }) => {
+    // Read now, with the request (the same value its pending meta carries).
+    const registrationId = registrationOf(getState(), companyId)
     try {
-      const items = await getLedgers(companyId)
-      return { items, companyId }
+      const items = await getLedgers(companyId, registrationId)
+      return { items, companyId, registrationId, requestId }
     } catch (error) {
       // `error.message` is already the backend's own text (see authService).
       return rejectWithValue(error.message)
@@ -46,14 +59,18 @@ export const fetchLedgers = createAsyncThunk(
     condition: ({ companyId, force } = {}, { getState }) => {
       if (!companyId) return false
 
-      const { status, companyId: loadedFor } = getState().ledger
+      const state = getState()
+      const registrationId = registrationOf(state, companyId)
+      const { status, companyId: loadedFor, registrationId: loadedRegistration, loadingCompanyId, loadingRegistrationId } = state.ledger
 
-      if (status === 'loading') return false
+      // Already asking for exactly this list.
+      if (status === 'loading' && loadingCompanyId === companyId && sameRegistration(loadingRegistrationId, registrationId)) return false
       if (force) return true
 
-      // Already have this company's ledgers - asking again is wasted.
-      return !(status === 'succeeded' && loadedFor === companyId)
+      // Already have this company's (and registration's) ledgers - asking again is wasted.
+      return !(status === 'succeeded' && loadedFor === companyId && sameRegistration(loadedRegistration, registrationId))
     },
+    getPendingMeta: ({ arg }, { getState }) => ({ registrationId: registrationOf(getState(), arg?.companyId) }),
   },
 )
 
@@ -83,7 +100,11 @@ export const fetchLedgerGroups = createAsyncThunk(
   async (_, { getState, rejectWithValue }) => {
     try {
       const state = getState()
-      return await getLedgerGroups(selectLedgerGroupSource(state), selectLedgerGroupCompanyId(state))
+      return await getLedgerGroups(
+        selectLedgerGroupSource(state),
+        selectLedgerGroupCompanyId(state),
+        selectLedgerGroupRegistrationId(state),
+      )
     } catch (error) {
       return rejectWithValue(error.message)
     }
@@ -97,14 +118,16 @@ export const fetchLedgerGroups = createAsyncThunk(
       if (source === LEDGER_GROUP_SOURCE.TALLY && !companyId) return false
       if (arg?.force) return true
 
-      const { groupsStatus, groupsSource, groupsCompanyId } = state.ledger
+      const { groupsStatus, groupsSource, groupsCompanyId, groupsRegistrationId } = state.ledger
       if (groupsSource !== source || groupsCompanyId !== companyId) return true
+      if (!sameRegistration(groupsRegistrationId, selectLedgerGroupRegistrationId(state))) return true
       return groupsStatus !== 'loading' && groupsStatus !== 'succeeded'
     },
     // Which endpoint (and, for Tally, company) this request is for.
     getPendingMeta: (_, { getState }) => ({
       source: selectLedgerGroupSource(getState()),
       companyId: selectLedgerGroupCompanyId(getState()),
+      registrationId: selectLedgerGroupRegistrationId(getState()),
     }),
   },
 )
@@ -116,8 +139,15 @@ export const fetchLedgerGroups = createAsyncThunk(
 const initialState = {
   items: [],
   companyId: null,
+  // The GST registration the items were read for (null: none / old shape).
+  registrationId: null,
   status: 'idle', // 'idle' | 'loading' | 'succeeded' | 'failed'
   error: null,
+  // The newest ledger request and what it is for - a late answer from an
+  // older one is dropped.
+  requestId: null,
+  loadingCompanyId: null,
+  loadingRegistrationId: null,
 
   groups: [],
   groupsStatus: 'idle',
@@ -126,6 +156,7 @@ const initialState = {
   // late answer from an older one is ignored.
   groupsSource: null,
   groupsCompanyId: null,
+  groupsRegistrationId: null,
   groupsRequestId: null,
 }
 
@@ -141,16 +172,26 @@ const ledgerSlice = createSlice({
   extraReducers: (builder) => {
     builder
       // ---- the ledgers ----
-      .addCase(fetchLedgers.pending, (state) => {
+      .addCase(fetchLedgers.pending, (state, action) => {
+        const companyId = action.meta.arg?.companyId ?? null
+        const registrationId = action.meta.registrationId ?? null
+        // Another company or registration: the rows held are not its - none shown meanwhile.
+        if (state.companyId !== companyId || !sameRegistration(state.registrationId, registrationId)) state.items = []
         state.status = 'loading'
         state.error = null
+        state.requestId = action.meta.requestId
+        state.loadingCompanyId = companyId
+        state.loadingRegistrationId = registrationId
       })
       .addCase(fetchLedgers.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.requestId) return
         state.status = 'succeeded'
         state.items = action.payload.items
         state.companyId = action.payload.companyId
+        state.registrationId = action.payload.registrationId ?? null
       })
       .addCase(fetchLedgers.rejected, (state, action) => {
+        if (action.meta.requestId !== state.requestId) return
         state.status = 'failed'
         // The rows already in the store are left alone - see bankSlice.
         state.error = action.payload || 'Could not load ledgers.'
@@ -159,13 +200,18 @@ const ledgerSlice = createSlice({
       // ---- the groups ----
       .addCase(fetchLedgerGroups.pending, (state, action) => {
         // Another ERP or company: the old groups are not this one's.
-        if (state.groupsSource !== action.meta.source || state.groupsCompanyId !== action.meta.companyId) {
+        if (
+          state.groupsSource !== action.meta.source ||
+          state.groupsCompanyId !== action.meta.companyId ||
+          !sameRegistration(state.groupsRegistrationId, action.meta.registrationId)
+        ) {
           state.groups = []
         }
         state.groupsStatus = 'loading'
         state.groupsError = null
         state.groupsSource = action.meta.source
         state.groupsCompanyId = action.meta.companyId
+        state.groupsRegistrationId = action.meta.registrationId ?? null
         state.groupsRequestId = action.meta.requestId
       })
       .addCase(fetchLedgerGroups.fulfilled, (state, action) => {
@@ -193,6 +239,8 @@ export const selectLedgerStatus = (state) => state.ledger.status
 export const selectLedgerError = (state) => state.ledger.error
 /** Which company the ledgers in the store belong to - see BankDetails. */
 export const selectLedgersCompanyId = (state) => state.ledger.companyId
+/** Which GST registration they were read for (null: none / old shape). */
+export const selectLedgersRegistrationId = (state) => state.ledger.registrationId
 
 export const selectLedgerGroups = (state) => state.ledger.groups
 
@@ -208,6 +256,11 @@ export function selectLedgerGroupCompanyId(state) {
   return selectLedgerGroupSource(state) === LEDGER_GROUP_SOURCE.TALLY
     ? selectActiveCompanyId(state)
     : null
+}
+/** Tally's groups' GST registration: the selected one of that company, null otherwise. */
+export function selectLedgerGroupRegistrationId(state) {
+  const companyId = selectLedgerGroupCompanyId(state)
+  return companyId === null ? null : registrationOf(state, companyId)
 }
 export const selectLedgerGroupsStatus = (state) => state.ledger.groupsStatus
 export const selectLedgerGroupsError = (state) => state.ledger.groupsError

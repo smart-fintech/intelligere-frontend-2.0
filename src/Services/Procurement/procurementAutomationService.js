@@ -28,9 +28,17 @@
  *          { type: "connected", auction_id }, then { type: "bid_update", auction_id, auction_no,
  *          closing_date, closing_time, products: [the changed products, each with all its vendors] }
  *
- * A body holding only company_id is a list, anything more is a create - so a
- * list call never sends another key. Nothing here shows a message: a failure is
- * an Error carrying the backend's text (Services/Global/apiService).
+ * A body holding only company_id (+ gstin_registration_id) is a list, anything
+ * more is a create - so a list call never sends another key. Nothing here shows
+ * a message: a failure is an Error carrying the backend's text
+ * (Services/Global/apiService).
+ *
+ * Multi-GSTIN: the company-side auction / pre bid calls above (list, create,
+ * update, cancel, certificate verify) carry the selected GST registration's
+ * `gstin_registration_id` at the root (a form field in the multipart create);
+ * left out for a company without one. The backend lists that registration's
+ * events plus the company-level ones and files a new one under it. The chat,
+ * the sockets and the vendor portal's calls (vendorPortalService) do not.
  */
 
 import { ENV } from '@/Config/env'
@@ -38,6 +46,11 @@ import { EVENT_KINDS } from '@/Constants/procurementAutomation'
 import { api } from '@/Services/Global/apiService'
 import { getAccessToken } from '@/Services/Auth/tokenService'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
+import {
+  activeGstRegistrationId,
+  gstRegistrationIdFor,
+  withGstRegistrationId,
+} from '@/Services/Company/activeGstRegistrationId'
 
 const PRE_BID_CHAT_URL = 'procurement/pre_bid_chat/'
 
@@ -52,34 +65,50 @@ const CERTIFICATE_VERIFY_URL = 'procurement/pre_bid_certificate_verify/'
 
 const urlOf = (kind) => EVENT_KINDS[kind].url
 
-export const getEvents = (kind, companyId) => api.post(urlOf(kind), { company_id: companyId })
+/** The list - by default for the company's selected GST registration. */
+export const getEvents = (kind, companyId, registrationId = gstRegistrationIdFor(companyId)) =>
+  api.post(urlOf(kind), withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId }))
+
+/** The create form with its company's selected registration as one more field (none: left out). */
+const withRegistrationField = (body) => {
+  if (!(body instanceof FormData) || body.has('gstin_registration_id')) return body
+  const registrationId = gstRegistrationIdFor(body.get('company_id'))
+  if (registrationId !== null) body.append('gstin_registration_id', String(registrationId))
+  return body
+}
 
 /** `body` is the FormData built by buildCreateBody (Modules/Procurement/procurement). */
-export const createEvent = (kind, body) => api.post(urlOf(kind), body, MULTIPART)
+export const createEvent = (kind, body) => api.post(urlOf(kind), withRegistrationField(body), MULTIPART)
 
 /** `body` is buildUpdateBody's. */
-export const updateEvent = (kind, body) => api.put(urlOf(kind), body)
+export const updateEvent = (kind, body) => api.put(urlOf(kind), withGstRegistrationId(body, body?.company_id))
 
 export const cancelEvent = (kind, { id, auctionNo, companyId }) =>
   api.delete(urlOf(kind), {
-    data: { [EVENT_KINDS[kind].cancelKey]: true, auction_no: auctionNo, id, company_id: companyId },
+    data: withGstRegistrationId(
+      { [EVENT_KINDS[kind].cancelKey]: true, auction_no: auctionNo, id, company_id: companyId },
+      companyId,
+    ),
   })
 
 /**
  * Marks one of a vendor's certificates verified for one pre bid. The
  * certificate is named by its `certificate_name` exactly as the vendor's
- * profile spells it ("ISO-9365"), set to true:
- *   { pre_bid_id: 12, pre_bid_no: "PB-01", vendor_email: "a@v.in", "ISO-9365": true }
+ * profile spells it ("ISO-9365"), set to true; the pre bid is the active
+ * company's (Procurement works in it), so its selected registration goes too:
+ *   { pre_bid_id: 12, pre_bid_no: "PB-01", vendor_email: "a@v.in", gstin_registration_id: 7, "ISO-9365": true }
  */
-const VERIFY_RESERVED = new Set(['pre_bid_id', 'pre_bid_no', 'vendor_email'])
+const VERIFY_RESERVED = new Set(['pre_bid_id', 'pre_bid_no', 'vendor_email', 'gstin_registration_id'])
 export const verifyCertificate = ({ preBidId, preBidNo, vendorEmail, certificateName }) => {
   if (!certificateName || VERIFY_RESERVED.has(certificateName)) {
     return Promise.reject(new Error('This certificate has no name that can be verified.'))
   }
+  const registrationId = activeGstRegistrationId()
   return api.post(CERTIFICATE_VERIFY_URL, {
     pre_bid_id: preBidId,
     pre_bid_no: preBidNo,
     vendor_email: vendorEmail,
+    ...(registrationId === null ? {} : { gstin_registration_id: registrationId }),
     [certificateName]: true,
   })
 }

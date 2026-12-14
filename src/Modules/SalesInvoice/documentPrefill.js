@@ -193,6 +193,7 @@ const isPartysOwn = (card, party) => ADDRESS_FIELDS.every((field) => comparable(
  * @param record     one history row, as sent
  * @param createForm the module's new-form maker (createInvoiceForm / createPurchaseForm)
  * @param company    the active company's record
+ * @param registration  its selected GST registration (useActiveGstRegistration)
  * @param parties    { company: 'seller' | 'buyer', ledger: 'buyer' | 'seller' }
  * @param ledgers    { byId, named } - useInvoiceReferenceData's
  * @param products   the product list (readProducts)
@@ -205,8 +206,8 @@ const isPartysOwn = (card, party) => ADDRESS_FIELDS.every((field) => comparable(
  * @param editing    true on Edit alone: a challan's lines keep the prices they were
  *                   saved with (lineItemKey, lineFromSavedProduct)
  */
-export const formFromSavedDocument = (record, { createForm, company, parties, ledgers, products, banks, countries, sameAsWhenUnsaved = null, editing = false }) => {
-  const base = createForm(company)
+export const formFromSavedDocument = (record, { createForm, company, registration = null, parties, ledgers, products, banks, countries, sameAsWhenUnsaved = null, editing = false }) => {
+  const base = createForm(company, registration)
   const master = objectOf(record.invoice_master_details)
   const ledgerIdByName = (name) => ledgers.named.find((ledger) => sameText(ledger.name, name))?.id ?? ''
 

@@ -20,7 +20,7 @@
 import { useEffect, useMemo } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
-import { useActiveCompany } from '@/Hooks/useActiveCompany'
+import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
 import { PENDING, companyCountryEntry, findCurrency, readCurrencies } from '@/Modules/Procurement/vendorCurrency'
 import {
   fetchCountries,
@@ -34,7 +34,7 @@ export default function useCompanyCurrency({ load = true } = {}) {
   const countryList = useSelector(selectCountryData)
   const status = useSelector(selectCountryStatus)
   const error = useSelector(selectCountryError)
-  const { activeCompany } = useActiveCompany()
+  const { selectedGstRegistration, gstRegistrations } = useActiveGstRegistration()
   const loaded = status === 'succeeded'
 
   useEffect(() => {
@@ -42,10 +42,13 @@ export default function useCompanyCurrency({ load = true } = {}) {
   }, [dispatch, load])
 
   const currencies = useMemo(() => readCurrencies(countryList), [countryList])
-  const companyCountry = useMemo(
-    () => companyCountryEntry(countryList, activeCompany, loaded),
-    [countryList, activeCompany, loaded],
-  )
+  // All picked: the country every registration agrees on - null when they do not.
+  const companyCountry = useMemo(() => {
+    if (selectedGstRegistration || gstRegistrations.length === 0) return companyCountryEntry(countryList, selectedGstRegistration, loaded)
+    const [first, ...rest] = gstRegistrations.map((registration) => companyCountryEntry(countryList, registration, loaded))
+    const nameOf = (entry) => String(entry?.country ?? entry ?? '').toLowerCase()
+    return rest.every((entry) => nameOf(entry) === nameOf(first)) ? first : null
+  }, [countryList, selectedGstRegistration, gstRegistrations, loaded])
   const base = useMemo(
     () => (companyCountry && companyCountry !== PENDING ? findCurrency(currencies, companyCountry.currency) : null),
     [currencies, companyCountry],

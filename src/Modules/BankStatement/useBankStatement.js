@@ -18,6 +18,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSelector } from 'react-redux'
 
 import { ENV } from '@/Config/env'
 import { getEmail } from '@/Library/secureStorage'
@@ -57,6 +58,7 @@ import {
   uploadStatementFile,
   verifyStatementRows,
 } from '@/Services/Accounting/bankStatementService'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 
 const text = (value) => (value === null || value === undefined ? '' : String(value).trim())
 
@@ -305,28 +307,45 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
 
   /* ---- Agst Ref ---- */
   const [agstOn, setAgstOnState] = useState(false)
-  const [outstanding, setOutstanding] = useState(null)
-  const [loadingOutstanding, setLoadingOutstanding] = useState(false)
   const [chosenInvoices, setChosenInvoices] = useState({})
   const [refs, setRefs] = useState({})
-
-  const setAgstOn = async (on) => {
-    setAgstOnState(on)
-    if (!on || outstanding || loadingOutstanding) return
-    setLoadingOutstanding(true)
-    try {
-      const [payable, receivable] = await Promise.all([
-        getOutstandingInvoices({ companyName, source: OUTSTANDING_SOURCE.PAYABLE }),
-        getOutstandingInvoices({ companyName, source: OUTSTANDING_SOURCE.RECEIVABLE }),
-      ])
-      setOutstanding({ payable, receivable })
-    } catch (error) {
-      toast.error(error.message)
-      setAgstOnState(false)
-    } finally {
-      setLoadingOutstanding(false)
-    }
+  // The invoices are the selected GST registration's (and the company-level ones): read with it,
+  // asked once Agst Ref is first turned on, and again when the registration changes. An answer
+  // for an earlier registration is never shown, and picks made from its invoices go with it.
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId)) ?? null
+  const outstandingKey = String(registrationId ?? '')
+  const [held, setHeld] = useState({ forKey: null, lists: null })
+  const asked = useRef(null)
+  const [picksFor, setPicksFor] = useState(outstandingKey)
+  if (picksFor !== outstandingKey) {
+    setPicksFor(outstandingKey)
+    setChosenInvoices({})
+    setRefs({})
   }
+
+  useEffect(() => {
+    if (!agstOn || asked.current === outstandingKey) return
+    const key = outstandingKey
+    asked.current = key
+    Promise.all([
+      getOutstandingInvoices({ companyName, source: OUTSTANDING_SOURCE.PAYABLE, registrationId }),
+      getOutstandingInvoices({ companyName, source: OUTSTANDING_SOURCE.RECEIVABLE, registrationId }),
+    ])
+      .then(([payable, receivable]) => {
+        if (asked.current === key) setHeld({ forKey: key, lists: { payable, receivable } })
+      })
+      .catch((error) => {
+        if (asked.current !== key) return
+        asked.current = null // the next Agst Ref asks again
+        toast.error(error.message)
+        setAgstOnState(false)
+      })
+  }, [agstOn, outstandingKey, companyName, registrationId])
+
+  const outstanding = held.forKey === outstandingKey ? held.lists : null
+  const loadingOutstanding = agstOn && !outstanding
+
+  const setAgstOn = (on) => setAgstOnState(on)
 
   function clearRef(srNo) {
     setRefs((current) => without(current, srNo))

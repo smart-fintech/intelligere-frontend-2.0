@@ -8,7 +8,8 @@ import { getJvBankEntries, getJvLedgers, getJvTemplates, getJvVouchers } from '@
 
 /**
  * The module's four lists, from the shared cache (Library/queryCache) under
- * [QUERY.JV_..., companyId], each already read into the shape the screens use
+ * [QUERY.JV_..., companyId, registrationId] - each GST registration has its
+ * own (`registrationId`: the selected one's id, or null) - each already read into the shape the screens use
  * (Modules/JournalVoucher/journalVoucher). After a change, the screen calls
  * invalidateQueries(QUERY.JV_..., { refetchActive: true }).
  *
@@ -17,31 +18,31 @@ import { getJvBankEntries, getJvLedgers, getJvTemplates, getJvVouchers } from '@
  * list would point a delete at the wrong row.
  */
 
-export const useJvLedgers = (companyId) =>
+export const useJvLedgers = (companyId, registrationId) =>
   useQuery({
-    key: [QUERY.JV_LEDGERS, companyId],
-    fetch: () => getJvLedgers(companyId).then(readJvLedgers),
+    key: [QUERY.JV_LEDGERS, companyId, registrationId ?? ''],
+    fetch: () => getJvLedgers(companyId, registrationId).then(readJvLedgers),
     staleTime: MASTER_DATA_STALE_MS,
   })
 
-export const useJvTemplates = (companyId) =>
+export const useJvTemplates = (companyId, registrationId) =>
   useQuery({
-    key: [QUERY.JV_TEMPLATES, companyId],
-    fetch: () => getJvTemplates(companyId).then(readTemplates),
+    key: [QUERY.JV_TEMPLATES, companyId, registrationId ?? ''],
+    fetch: () => getJvTemplates(companyId, registrationId).then(readTemplates),
     staleTime: MASTER_DATA_STALE_MS,
   })
 
-export const useJvVouchers = (companyId) =>
+export const useJvVouchers = (companyId, registrationId) =>
   useQuery({
-    key: [QUERY.JV_VOUCHERS, companyId],
-    fetch: () => getJvVouchers(companyId).then(readVouchers),
+    key: [QUERY.JV_VOUCHERS, companyId, registrationId ?? ''],
+    fetch: () => getJvVouchers(companyId, registrationId).then(readVouchers),
     staleTime: MASTER_DATA_STALE_MS,
   })
 
-export const useJvBankEntries = (companyId) =>
+export const useJvBankEntries = (companyId, registrationId) =>
   useQuery({
-    key: [QUERY.JV_BANK_ENTRIES, companyId],
-    fetch: () => getJvBankEntries(companyId).then(readBankEntries),
+    key: [QUERY.JV_BANK_ENTRIES, companyId, registrationId ?? ''],
+    fetch: () => getJvBankEntries(companyId, registrationId).then(readBankEntries),
   })
 
 /**

@@ -117,7 +117,7 @@ export default function RoleFormModal({ role, roles = [], companyId, onSaved, on
     setSubmitting(true)
     try {
       const response = editing
-        ? await updateCompanyRole({ role_obj_id: role.role_obj_id, role_id: role.role_id, ...fields })
+        ? await updateCompanyRole({ role_obj_id: role.role_obj_id, role_id: role.role_id, ...fields }, companyId)
         : await createCompanyRole({ company: companyId, ...fields })
 
       toast.success(response?.msg || (editing ? 'Role updated successfully.' : 'Role created successfully.'))

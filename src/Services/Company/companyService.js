@@ -6,11 +6,17 @@
  * ------------------------------------------------------------------
  * tally/user-companies-list/ returns each company as
  *
- *   { "company_id": 2, "comp_name": "...", "comp_gstin": "...", "is_active": true, ... }
+ *   { "company_id": 2, "comp_name": "...", "is_active": true, ...,
+ *     "gstin_registration": [{ "gstin_registration_id": 7, "comp_gstin": "...", ... }] }
+ *
+ * (older backends: the GSTIN, address and portal fields on the company itself
+ * - see gstRegistrationService, which reads both shapes).
  *
  * `company_id` is the one identifier the app uses for a company - to select
  * it, to store it, and in every request that is about it. There is no `id` on
- * these records; code that reads `company.id` is reading nothing.
+ * these records; code that reads `company.id` is reading nothing. A GST
+ * registration's gstin_registration_id is a different number and never
+ * stands in for it.
  *
  * Where the selected company lives:
  *   Redux (companySlice)     the list, and which company is active
@@ -24,6 +30,7 @@
  */
 
 import { getEmail, getRole, setActiveCompanyId } from '@/Library/secureStorage'
+import { getGstRegistrations, stripCredentials } from '@/Services/Company/gstRegistrationService'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
 import { compareToToday, formatLongDate } from '@/Utils/date'
@@ -35,32 +42,29 @@ import { compareToToday, formatLongDate } from '@/Utils/date'
 /**
  * Fields the company endpoint sends that the frontend must never hold.
  *
- * tally/user-companies-list/ returns the company's e-invoice and e-way bill
- * PORTAL PASSWORDS with every record. No screen uses them, and a password
- * kept in the Redux store can be read by anyone with the page open (Redux
- * DevTools, a console, an error-reporting tool that snapshots state). They
- * are dropped here, as the reply is read, so they never reach the store.
+ * tally/user-companies-list/ returns the e-invoice and e-way bill PORTAL
+ * PASSWORDS - on the company itself (old shape) or on each of its GST
+ * registrations (`gstin_registration`, new shape). No screen uses them, and a
+ * password kept in the Redux store can be read by anyone with the page open
+ * (Redux DevTools, a console, an error-reporting tool that snapshots state).
+ * They are dropped here, as the reply is read, so they never reach the store.
  *
  * Only WHETHER each one was filled is kept - `filled_credentials`
  * ({ e_invoice_portal_password: true, ... }), never a value - so a screen can
  * tell that a portal is already authenticated (hasPortalCredentials,
  * gstPortalService) without the password itself.
+ *
+ * The registrations themselves are read by gstRegistrationService
+ * (getGstRegistrations), never by a screen straight off the company.
  */
-const CREDENTIAL_FIELD = /password/i
-
-const isFilled = (value) => {
-  const text = value === null || value === undefined ? '' : String(value).trim()
-  return text !== '' && !['null', 'none', 'undefined'].includes(text.toLowerCase())
-}
-
 const withoutCredentials = (company) => {
-  const kept = {}
-  const filled = {}
-  Object.entries(company).forEach(([field, value]) => {
-    if (CREDENTIAL_FIELD.test(field)) filled[field] = isFilled(value)
-    else kept[field] = value
-  })
-  return { ...kept, filled_credentials: filled }
+  const kept = stripCredentials(company)
+  if (Array.isArray(company.gstin_registration)) {
+    kept.gstin_registration = company.gstin_registration.map((row) =>
+      row && typeof row === 'object' ? stripCredentials(row) : row,
+    )
+  }
+  return kept
 }
 
 /**
@@ -251,6 +255,51 @@ export const deleteCompany = (companyId) =>
   api.delete(USER_COMPANIES_URL, { data: { company_id: companyId } })
 
 /* ------------------------------------------------------------------ */
+/* A company's GST registrations (branches)                           */
+/* ------------------------------------------------------------------ */
+
+/*
+ * One endpoint, the method saying what to do - always with the COMPANY's
+ * company_id, and, for an existing registration, its own
+ * gstin_registration_id (never one standing in for the other):
+ *
+ *   POST    tally/company-gst-registration/   add      { company_id, comp_gstin, comp_branch_name, ... }
+ *                                                       -> 201 { msg: "GST registration added successfully" }
+ *   PUT     tally/company-gst-registration/   change   { company_id, gstin_registration_id, ...changed }
+ *                                                       -> { msg: "GST registration updated successfully" }
+ *   DELETE  tally/company-gst-registration/   remove   { company_id, gstin_registration_id }  (body)
+ *                                                       -> { msg: "GST registration deleted successfully" }
+ *
+ * What the backend checks (tallyapp CompanyGSTRegistrationAPIView): the
+ * company owner only; the GSTIN's format, state code and check digit; one PAN
+ * for every GSTIN of the company (and its pan_no); a GSTIN no other
+ * registration has; comp_state matching the GSTIN (filled from it when
+ * empty); a 6-digit pincode for India; a SECOND registration only when the
+ * company has multiple_gstin (set through updateCompany); never the last
+ * registration deleted (it is a soft delete - is_deleted). state_code is the
+ * backend's to set. A refusal is { msg } with 400 / 403 / 404, thrown by
+ * apiService with that msg.
+ *
+ * Only the fields given are sent. The E-Invoice / E-Way Bill portal
+ * usernames and passwords are never sent from here - they are saved by the
+ * documents' own portal authentication (gstPortalService), and a field left
+ * out is a field the backend leaves as it is.
+ */
+const GST_REGISTRATION_URL = 'tally/company-gst-registration/'
+
+/** Adds a registration to the company. `fields`: the registration's fields, without ids. */
+export const addGstRegistration = (companyId, fields) =>
+  api.post(GST_REGISTRATION_URL, { ...fields, company_id: companyId })
+
+/** Changes one registration of the company - only the fields given. */
+export const updateGstRegistration = (companyId, registrationId, fields) =>
+  api.put(GST_REGISTRATION_URL, { ...fields, company_id: companyId, gstin_registration_id: registrationId })
+
+/** Removes one registration of the company (soft delete). Never the company itself. */
+export const deleteGstRegistration = (companyId, registrationId) =>
+  api.delete(GST_REGISTRATION_URL, { data: { company_id: companyId, gstin_registration_id: registrationId } })
+
+/* ------------------------------------------------------------------ */
 /* A company's plan, in words                                         */
 /* ------------------------------------------------------------------ */
 
@@ -403,8 +452,9 @@ export const selectIntelligereCompany = async (company) => {
     comp_name: company.comp_name,
     // The two company endpoints name the GST field differently
     // (`gst_no` here, `comp_gstin` in tally/user-companies-list/), so either
-    // shape can be handed to this function.
-    gst_no: company.gst_no ?? company.comp_gstin,
+    // shape can be handed to this function. A company with GST registrations
+    // sends its first one's - the switch is about the company, not a branch.
+    gst_no: company.gst_no ?? getGstRegistrations(company)[0]?.comp_gstin ?? '',
   })
 
   // Same helper the store uses, so the id is only ever written one way.

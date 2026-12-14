@@ -10,6 +10,7 @@
 import { perSkuFieldRank } from '@/Constants/inventory'
 import { MULTIPART, toList } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
+import { gstRegistrationIdForCompanyName, withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
 import { changesProducts, markProductsChanged } from '@/Services/Product/productCache'
 
 /* ------------------------------------------------------------------ */
@@ -39,10 +40,13 @@ const PRODUCT_URL = 'inventory/product/'
  * when the real reply is known, a different wrapper is unwrapped HERE, and
  * the properties of a row are named where each list reads them.
  */
-export const getProducts = async (companyName) => {
+export const getProducts = async (companyName, registrationId = gstRegistrationIdForCompanyName(companyName)) => {
   if (!companyName) return []
 
-  return toList(await api.post(PRODUCT_URL, { company_name: companyName }))
+  // Only company_name (+ gstin_registration_id): that is what makes this POST the list.
+  return toList(
+    await api.post(PRODUCT_URL, withGstRegistrationIdByName({ company_name: companyName, gstin_registration_id: registrationId }, companyName)),
+  )
 }
 
 /* ------------------------------------------------------------------ */
@@ -73,17 +77,22 @@ export const getProductCustomReport = async (companyName) => {
  * Modules/Dashboard/productList), one record per expired stock, its SKU
  * carrying `expiry_product_id` beside its `product_id`:
  *
- *   POST inventory/expired_products/   { company_name }
+ *   POST inventory/expired_products/   { company_name, gstin_registration_id? }
  *
  * Read-only on screen: an expired record is not edited or removed through
  * the product's own id.
  */
 const EXPIRED_PRODUCTS_URL = 'inventory/expired_products/'
 
-export const getExpiredProducts = async (companyName) => {
+export const getExpiredProducts = async (companyName, registrationId = gstRegistrationIdForCompanyName(companyName)) => {
   if (!companyName) return []
 
-  return toList(await api.post(EXPIRED_PRODUCTS_URL, { company_name: companyName }))
+  return toList(
+    await api.post(
+      EXPIRED_PRODUCTS_URL,
+      withGstRegistrationIdByName({ company_name: companyName, gstin_registration_id: registrationId }, companyName),
+    ),
+  )
 }
 
 /* ------------------------------------------------------------------ */
@@ -315,7 +324,8 @@ export const buildProductReference = ({ id, productName, skuCode, skuDetails, qt
 const productFormData = (payload, files = {}) => {
   const body = new FormData()
 
-  Object.entries(payload).forEach(([name, value]) => {
+  // The company's GST registration at the top level, beside company_name - never inside product_details.
+  Object.entries(withGstRegistrationIdByName(payload, payload?.company_name)).forEach(([name, value]) => {
     body.append(name, value !== null && typeof value === 'object' ? JSON.stringify(value) : (value ?? ''))
   })
 

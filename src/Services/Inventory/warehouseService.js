@@ -8,12 +8,14 @@ import { QUERY } from '@/Constants/queryKeys'
 import { invalidateQueries } from '@/Library/queryCache'
 import { toList } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
+import { gstRegistrationIdFor, withActiveGstRegistrationId, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 
 import { isSubUserSession } from '@/Library/secureStorage'
 /*
  * ONE URL, FOUR JOBS - AND THE LIST IS A **POST**, as with the ledgers:
  *
- *   POST    inventory/warehouse_create/   list them   { company_id }
+ *   POST    inventory/warehouse_create/   list them   { company_id, gstin_registration_id? }
+ *   (every request adds the selected gstin_registration_id at the root when there is one)
  *   POST    inventory/warehouse_create/   add one     { company_id, ...warehouse }
  *   PUT     inventory/warehouse_create/   change one  { warehouse_obj_id, ...warehouse }
  *   DELETE  inventory/warehouse_create/   remove one  { warehouse_obj_id }
@@ -68,10 +70,11 @@ export const hasManufacturingPlantSetting = (masterDetails) =>
  * there is nothing to ask for. Screens read it through useWarehouses, never
  * directly, so it is asked once and shared.
  */
-export const getWarehouses = async (companyId) => {
+export const getWarehouses = async (companyId, registrationId = gstRegistrationIdFor(companyId)) => {
   if (!companyId) return []
 
-  return toList(await api.post(WAREHOUSE_URL, { company_id: companyId }))
+  // Only company_id (+ gstin_registration_id): that is what makes this POST the list.
+  return toList(await api.post(WAREHOUSE_URL, withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId })))
 }
 
 /**
@@ -84,16 +87,17 @@ const refuseSubUser = (what) =>
 
 /** Adds a warehouse. `payload` is the form plus the active company's `company_id`. */
 export const createWarehouse = (payload) =>
-  refuseSubUser('warehouses') ?? changesWarehouses(api.post(WAREHOUSE_URL, payload))
+  refuseSubUser('warehouses') ??
+  changesWarehouses(api.post(WAREHOUSE_URL, withGstRegistrationId(payload, payload?.company_id)))
 
 /** Changes a warehouse. `payload` is the form plus its `warehouse_obj_id`. */
 export const updateWarehouse = (payload) =>
-  refuseSubUser('warehouses') ?? changesWarehouses(api.put(WAREHOUSE_URL, payload))
+  refuseSubUser('warehouses') ?? changesWarehouses(api.put(WAREHOUSE_URL, withActiveGstRegistrationId(payload)))
 
 /**
- * Removes a warehouse - only its id goes up. A DELETE with a body has to be
+ * Removes a warehouse - its id (and the active company's GST registration) goes up. A DELETE with a body has to be
  * put under `data` for axios to send it, hence the wrapper here.
  */
 export const deleteWarehouse = (warehouseId) =>
   refuseSubUser('warehouses') ??
-  changesWarehouses(api.delete(WAREHOUSE_URL, { data: { warehouse_obj_id: warehouseId } }))
+  changesWarehouses(api.delete(WAREHOUSE_URL, { data: withActiveGstRegistrationId({ warehouse_obj_id: warehouseId }) }))

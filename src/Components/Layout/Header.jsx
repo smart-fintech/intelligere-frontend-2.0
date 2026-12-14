@@ -8,6 +8,7 @@ import Logo from '@/Components/Layout/Logo'
 import ThemeToggle from '@/Components/Layout/ThemeToggle'
 import CompanySwitcher from '@/Modules/Company/Components/CompanySwitcher'
 import SubUserCompanySwitcher from '@/Modules/Company/Components/SubUserCompanySwitcher'
+import GstRegistrationSwitcher from '@/Modules/Company/Components/GstRegistrationSwitcher'
 import LedgerActions from '@/Modules/Dashboard/Components/LedgerActions'
 import { ENV } from '@/Config/env'
 import { ROUTES } from '@/Constants/routes'
@@ -28,6 +29,7 @@ import Bars from '../ui/CustomIcons/Bars'
 import { useDispatch, useSelector } from 'react-redux'
 import {
   selectIsGoldTally,
+  selectIsIntelligereErp,
   selectIsSilverTally,
   selectIsTallyErp,
 } from '@/Store/Slices/profileSlice'
@@ -98,6 +100,11 @@ export default function Header({ onToggleSidebar }) {
   const isGoldTally = useSelector(selectIsGoldTally)
   // Every Tally-only step below is skipped for any other ERP.
   const isTally = useSelector(selectIsTallyErp)
+  // Whether a company picker is drawn (CompanySwitcher's own rule, or the sub
+  // user's): it carries the GST registration dropdown beside it. Without one,
+  // that dropdown goes beside the company name instead.
+  const isIntelligere = useSelector(selectIsIntelligereErp)
+  const hasCompanyPicker = subUser || isIntelligere || isGoldTally
 
   // Gold Refresh: waiting for / fetching the recent companies, the list shown
   // in the Delete Company modal (null = closed), and the delete.
@@ -409,6 +416,10 @@ export default function Header({ onToggleSidebar }) {
             {companyLabel}
           </span>
         )}
+
+        {/* No company picker (Tally Silver and the like): the GST registration
+            dropdown still shows when the company has several. */}
+        {!hasCompanyPicker && <GstRegistrationSwitcher />}
 
         {isTally &&
           <IconAction

@@ -325,13 +325,14 @@ export const historyVoucherPayload = (templateName, voucher) => ({
 
 /**
  * A voucher as jv-vouchers/ takes it (toVoucherPayload, historyVoucherPayload)
- * as one row of the message to Tally: with the company's GSTIN and state, and
- * the type, as the old project sent them. `company` is the active company's
- * record.
+ * as one row of the message to Tally: with the GSTIN and state, and the type,
+ * as the old project sent them. `registration` is the active company's
+ * selected GST registration (useActiveGstRegistration) - the GSTIN and state
+ * are a branch's, never read off the company.
  */
-export const toTallyJournalRow = (company, payload) => ({
-  gst_number: company?.comp_gstin || '',
-  state: company?.comp_state || '',
+export const toTallyJournalRow = (registration, payload) => ({
+  gst_number: registration?.comp_gstin || '',
+  state: registration?.comp_state || '',
   voucher_type: 'Journal',
   ...payload,
 })

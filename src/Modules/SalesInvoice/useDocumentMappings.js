@@ -26,11 +26,13 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 
 import { MASTER_DATA_STALE_MS, QUERY } from '@/Constants/queryKeys'
 import { useQuery } from '@/Library/queryCache'
 import { readMappingKey } from '@/Utils/gstLedgers'
 import { deleteDocumentMapping, getDocumentMappings, saveDocumentMapping } from '@/Services/Invoice/documentMappingService'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 
 // Read by the one rule the GST ledgers are resolved by too (Utils/gstLedgers).
 export { readMappingKey }
@@ -39,10 +41,12 @@ const toRows = (mappings) => Object.entries(mappings).map(([key, value]) => ({ k
 
 export default function useDocumentMappings(companyId, documentType) {
   const active = Boolean(documentType && companyId)
+  // One mapping row per GST registration: the selected one is part of the key, and the one asked for.
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
   const query = useQuery({
-    key: active ? [QUERY.DOCUMENT_MAPPINGS, companyId, documentType] : null,
+    key: active ? [QUERY.DOCUMENT_MAPPINGS, companyId, documentType, registrationId ?? ''] : null,
     fetch: () =>
-      getDocumentMappings(companyId, documentType).catch((failure) => {
+      getDocumentMappings(companyId, documentType, registrationId).catch((failure) => {
         console.warn(`[${documentType}] mappings could not be loaded:`, failure.message)
         throw failure
       }),

@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 import { AlertCircle, ArrowLeftRight, Download, Landmark, Plus, RefreshCw, SearchX } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, RowActions, StateMessage } from '@/Components/Common/DataList'
@@ -37,6 +38,7 @@ import { formatIndianCurrency } from '@/Utils/currency'
 import { downloadTextFile } from '@/Utils/fileDownload'
 
 import { useModuleAction } from '@/Hooks/useModuleAccess'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 /**
  * LEDGER EXPORT FOR A USER ON ANOTHER ERP - every ledger for a financial year,
  * each opening out into its rows, the balances as the backend worked them out.
@@ -229,11 +231,13 @@ function LedgerRows({ ledgerName, rows, showDetails, onEdit, onDelete, deleting 
 export default function ErpLedgerList({ companyName, companyId, companyAddress }) {
   const createAction = useModuleAction('create')
   const [financialYear, setFinancialYear] = useState(() => currentFinancialYear())
+  // The selected GST registration: another branch is another list (read again on a switch).
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
 
   const erp = useQuery({
-    key: [QUERY.ERP_LEDGER, companyName, financialYear, companyId],
+    key: [QUERY.ERP_LEDGER, companyName, financialYear, companyId, registrationId ?? ''],
     // No stale time: opening Ledger Export always asks for the latest (a request already on its way is shared).
-    fetch: () => getErpLedgers(financialYear, companyId).then(readErpLedgers),
+    fetch: () => getErpLedgers(financialYear, companyId, registrationId).then(readErpLedgers),
   })
   const ledgers = erp.data?.ledgers ?? NO_LEDGERS
   const ledgerNames = useMemo(() => ledgers.map((ledger) => ledger.name).sort((a, b) => a.localeCompare(b)), [ledgers])

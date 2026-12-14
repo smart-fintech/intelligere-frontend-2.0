@@ -17,8 +17,13 @@
  *   Company Details   { source: 'companydata',    email }          the signed-in user
  *   Product           { source: 'product_details', company_name }  the selected company
  *                     (the simple Product page - no Inventory Management)
+ *
+ * The three exports of a company's own rows also carry its selected GST
+ * registration, added here (`gstin_registration_id`: that GSTIN's rows and the
+ * company-level ones; '' for All: every row). `companydata` never does.
  */
 
+import { withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
 import { api } from '@/Services/Global/apiService'
 
 const DOWNLOAD_CSV_URL = 'tally/download-csv/'
@@ -31,12 +36,19 @@ export const CSV_SOURCES = {
   PRODUCT: 'product_details',
 }
 
+/** The exports filtered by GST registration. */
+const GST_SOURCES = [CSV_SOURCES.BANK, CSV_SOURCES.LEDGER, CSV_SOURCES.PRODUCT]
+
 /**
  * Asks the backend to generate a CSV. Resolves with its reply - read
  * `download_url` from it. A failure arrives as an Error carrying the
  * backend's own message (see authService).
  */
-export const generateCsv = (payload) => api.post(DOWNLOAD_CSV_URL, payload)
+export const generateCsv = (payload) =>
+  api.post(
+    DOWNLOAD_CSV_URL,
+    GST_SOURCES.includes(payload?.source) ? withGstRegistrationIdByName(payload, payload.company_name) : payload,
+  )
 
 /* ------------------------------------------------------------------ */
 /* The blank import formats - Ledger and Product CSV Upload cards      */

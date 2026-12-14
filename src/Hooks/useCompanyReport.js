@@ -21,17 +21,30 @@
  * the store, read again whenever the company changes, and an older company's
  * rows are never handed out. A failed request is announced once, here, in
  * the backend's own words.
+ *
+ *   useCompanyReport(load, enabled, { byGstRegistration: true })
+ *     for a report sent with the selected GST registration
+ *     (load(companyName, registrationId)): read again when the branch
+ *     changes, and an older branch's rows are never handed out either.
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { useSelector } from 'react-redux'
 
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { toast } from '@/Library/toast'
+import { selectGstRegistrationIdForCompanyName } from '@/Store/Slices/companySlice'
 
 const NO_ROWS = []
 
-export default function useCompanyReport(load, enabled = true) {
+export default function useCompanyReport(load, enabled = true, { byGstRegistration = false } = {}) {
   const { activeCompanyName: companyName } = useActiveCompany()
+  const selectedRegistrationId = useSelector((state) =>
+    byGstRegistration ? selectGstRegistrationIdForCompanyName(state, companyName) : null,
+  )
+  const registrationId = byGstRegistration ? selectedRegistrationId : null
+  // Whose rows these are: the company, and (byGstRegistration) its branch.
+  const scope = companyName ? `${companyName}|${registrationId ?? ''}` : null
 
   const [state, setState] = useState({ status: 'loading', rows: NO_ROWS, error: null, forKey: null })
   const [attempt, setAttempt] = useState(0)
@@ -40,27 +53,27 @@ export default function useCompanyReport(load, enabled = true) {
   useEffect(() => {
     if (!enabled || !companyName) return
 
-    const requestKey = `${companyName}#${attempt}`
+    const requestKey = `${scope}#${attempt}`
     if (request.current === requestKey) return
     request.current = requestKey
 
-    load(companyName)
+    ;(byGstRegistration ? load(companyName, registrationId) : load(companyName))
       .then((rows) => {
-        if (request.current === requestKey) setState({ status: 'ready', rows, error: null, forKey: companyName })
+        if (request.current === requestKey) setState({ status: 'ready', rows, error: null, forKey: scope })
       })
       .catch((failure) => {
         if (request.current !== requestKey) return
         toast.error(failure.message)
         setState((previous) => ({
           status: 'failed',
-          rows: previous.forKey === companyName ? previous.rows : NO_ROWS,
+          rows: previous.forKey === scope ? previous.rows : NO_ROWS,
           error: failure.message,
-          forKey: companyName,
+          forKey: scope,
         }))
       })
-  }, [load, enabled, companyName, attempt])
+  }, [load, enabled, companyName, registrationId, byGstRegistration, scope, attempt])
 
-  const mine = Boolean(companyName) && state.forKey === companyName
+  const mine = Boolean(companyName) && state.forKey === scope
   const asked = enabled || mine
 
   return {

@@ -29,7 +29,7 @@ import { selectIsTallyErp } from '@/Store/Slices/profileSlice'
  * company, one card each - and, before anything is pinned or while editing,
  * the tick boxes to choose them (up to DASHBOARD_MAX_REPORTS).
  *
- *   GET  mis_reports/dashboard/   the pinned reports, read once per company
+ *   GET  mis_reports/dashboard/   the pinned reports, read once per company and GST registration
  *   POST mis_reports/dashboard/   the whole list, in the old object form
  *                                 (toSavedReport), so either app reads it
  *   POST mis_reports/reports/     one per card, for the last month, with no
@@ -57,7 +57,7 @@ const CARD_THEMES = [
 ]
 
 /** One pinned report: its own request, and its own loading, failure and answer. */
-function DashboardCard({ companyId, saved, theme }) {
+function DashboardCard({ companyId, registrationId, saved, theme }) {
   const report = findDashboardReport(saved)
   const period = saved.current_period || BH_DASHBOARD_PERIOD
   // A pinned report this app knows is asked for by its request (BH_REPORT_REQUESTS);
@@ -71,8 +71,8 @@ function DashboardCard({ companyId, saved, theme }) {
         ...(saved.responseType && { responseType: saved.responseType }),
       }
   const card = useQuery({
-    key: [QUERY.MIS_DASHBOARD_REPORT, companyId, saved.reportType, saved.responseType || '', period],
-    fetch: () => getMisReport(payload).then((response) => readReport(response, saved.reportType)),
+    key: [QUERY.MIS_DASHBOARD_REPORT, companyId, saved.reportType, saved.responseType || '', period, registrationId ?? ''],
+    fetch: () => getMisReport(payload, registrationId).then((response) => readReport(response, saved.reportType)),
     staleTime: MASTER_DATA_STALE_MS,
   })
 
@@ -140,10 +140,10 @@ function ReportPicker({ chosen, onToggle }) {
   )
 }
 
-export default function MisDashboard({ companyId, companyName }) {
+export default function MisDashboard({ companyId, registrationId, companyName }) {
   const saved = useQuery({
-    key: [QUERY.MIS_DASHBOARD, companyId],
-    fetch: () => getDashboardReports(companyId).then(readSavedReports),
+    key: [QUERY.MIS_DASHBOARD, companyId, registrationId ?? ''],
+    fetch: () => getDashboardReports(companyId, registrationId).then(readSavedReports),
     staleTime: MASTER_DATA_STALE_MS,
   })
   const [editing, setEditing] = useState(false)
@@ -250,6 +250,7 @@ export default function MisDashboard({ companyId, companyName }) {
           <DashboardCard
             key={`${entry.reportType}:${entry.responseType || ''}`}
             companyId={companyId}
+            registrationId={registrationId}
             saved={entry}
             theme={CARD_THEMES[index % CARD_THEMES.length]}
           />

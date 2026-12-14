@@ -57,8 +57,10 @@ import { DOCUMENT_TYPES, DOCUMENT_TYPES_WITH_INVOICE_REF, DOCUMENT_TYPE_CHALLAN 
 import { getEmail } from '@/Library/secureStorage'
 import { hasActiveModule, listsModule } from '@/Services/Auth/accessService'
 import { updateCompany } from '@/Services/Company/companyService'
+import { SELECT_GST_FOR_INVOICE, splitCompanyUpdate } from '@/Services/Company/gstRegistrationService'
 import { MULTIPART, fileUrlOf, sharedRequest, text } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
+import { refuseForAllGst, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 import { getLedgerId, getLedgerSac, updateLedger } from '@/Services/Ledger/ledgerService'
 import { changesProducts } from '@/Services/Product/productCache'
 import { isDateText, toInputDate } from '@/Utils/date'
@@ -440,6 +442,14 @@ const toFormData = (fields) => {
 /* Calls                                                              */
 /* ------------------------------------------------------------------ */
 
+/** The seller company's (seller_id's) selected gstin_registration_id - left out when it has none. */
+const withSellerRegistration = (payload) => withGstRegistrationId(payload, payload.seller_id)
+/**
+ * A document belongs to one GSTIN: with All picked in the header (an empty id)
+ * none is created or changed - the screens say so first, this is the last word.
+ */
+const refuseWithoutGst = (body) => refuseForAllGst(body.get('gstin_registration_id'), SELECT_GST_FOR_INVOICE)
+
 /** 1. Saves the document -> { document_id, msg }. */
 // A saved or deleted document can move stock - the cached product list is marked stale.
 // A payload that cannot be built (a GST charge with no ledger) is a rejected
@@ -448,11 +458,12 @@ const toFormData = (fields) => {
 export const createBusinessDocument = (request) => {
   let body
   try {
-    body = toFormData(buildBusinessDocumentPayload(request))
+    // The seller's selected GST registration at the root - the document is saved under it.
+    body = toFormData(withSellerRegistration(buildBusinessDocumentPayload(request)))
   } catch (failure) {
     return Promise.reject(failure)
   }
-  return changesProducts(api.post(BUSINESS_DOCUMENT_URL, body, MULTIPART))
+  return refuseWithoutGst(body) ?? changesProducts(api.post(BUSINESS_DOCUMENT_URL, body, MULTIPART))
 }
 
 /**
@@ -467,14 +478,18 @@ export const createBusinessDocument = (request) => {
 export const updateBusinessDocument = (documentId, request) => {
   let body
   try {
-    body = toFormData({ ...buildBusinessDocumentPayload(request), document_id: documentId })
+    // The selected GST registration rides along; the document keeps its own (the backend never moves it).
+    body = toFormData(withSellerRegistration({ ...buildBusinessDocumentPayload(request), document_id: documentId }))
   } catch (failure) {
     return Promise.reject(failure)
   }
-  return changesProducts(api.put(BUSINESS_DOCUMENT_URL, body, MULTIPART)).then((reply) => ({
-    ...(reply && typeof reply === 'object' ? reply : null),
-    document_id: documentId,
-  }))
+  return (
+    refuseWithoutGst(body) ??
+    changesProducts(api.put(BUSINESS_DOCUMENT_URL, body, MULTIPART)).then((reply) => ({
+      ...(reply && typeof reply === 'object' ? reply : null),
+      document_id: documentId,
+    }))
+  )
 }
 
 /** The saved document's id from the reply - null when it sent none. */
@@ -612,8 +627,14 @@ const SELLER_COMPANY_SETTINGS = {
  * hold), so an unchanged Seller step sends nothing.
  *
  *   baseline   { seller, settings } - as sellerFromCompany / settingsFromCompany read the record
+ *   target     { company, registration } - the company and its selected GST
+ *              registration. A company that came with a gstin_registration
+ *              list takes the branch fields (comp_*, pincode, e_way_bill,
+ *              e_invoice) inside it, for that registration
+ *                { company_id, pan_no, ..., gstin_registration: [{ gstin_registration_id, comp_phone, ... }] }
+ *              (splitCompanyUpdate); an old-shape company takes them flat, as above.
  */
-export const buildCompanyUpdatePayload = (companyId, form, baseline) => {
+export const buildCompanyUpdatePayload = (companyId, form, baseline, { company = null, registration = null } = {}) => {
   const changed =
     Object.keys(SELLER_COMPANY_FIELDS).some((field) => text(form.seller[field]) !== text(baseline.seller[field])) ||
     Object.keys(SELLER_COMPANY_SETTINGS).some((field) => Boolean(form.settings[field]) !== Boolean(baseline.settings[field]))
@@ -627,7 +648,7 @@ export const buildCompanyUpdatePayload = (companyId, form, baseline) => {
   Object.entries(SELLER_COMPANY_SETTINGS).forEach(([field, key]) => {
     payload[key] = Boolean(form.settings[field])
   })
-  return payload
+  return splitCompanyUpdate(payload, company, registration)
 }
 
 /** The company record's file fields the Seller step uploads - form field -> company field. */
@@ -652,7 +673,12 @@ export const companyFilesOf = (seller, baseline) => {
  * Seller Details, logo?, signature? } - when a logo or signature goes up
  * (companyFilesOf); the same fields as buildCompanyUpdatePayload's otherwise.
  */
-export const buildCompanyFilesUpdate = (companyId, payload, files) => toFormData({ ...(payload ?? { company_id: companyId }), ...files })
+export const buildCompanyFilesUpdate = (companyId, payload, files) => {
+  const fields = { ...(payload ?? { company_id: companyId }), ...files }
+  // The backend reads gstin_registration from multipart as JSON text.
+  if (Array.isArray(fields.gstin_registration)) fields.gstin_registration = JSON.stringify(fields.gstin_registration)
+  return toFormData(fields)
+}
 
 /** Saves the Seller Details to the company (updateCompany - Services/Company/companyService). */
 export const saveSellerCompany = (payload) => updateCompany(payload)
@@ -749,13 +775,14 @@ export const numberingDocumentType = (documentType) =>
   documentType === DOCUMENT_TYPES[0].value ? 'Sales Invoice' : documentType
 
 /**
- * POST invoice/last-document-number/  { company_id, document_type }
+ * POST invoice/last-document-number/  { company_id, gstin_registration_id?, document_type }
  *   -> { document_no, document_no_f, document_no_s, document_no_t,
  *        auto_increment: "true", with_discount: "false", document_type }
  *   or { msg: "No document found", auto_increment: "true" }
  */
 export const getLastDocumentNumber = (companyId, documentType) => {
-  const body = { company_id: companyId, document_type: numberingDocumentType(documentType) }
+  // With the selected GST registration: that GSTIN's own series (none: the company's, as before).
+  const body = withGstRegistrationId({ company_id: companyId, document_type: numberingDocumentType(documentType) }, companyId)
   return sharedRequest(LAST_DOCUMENT_NUMBER_URL, body, () => api.post(LAST_DOCUMENT_NUMBER_URL, body))
 }
 

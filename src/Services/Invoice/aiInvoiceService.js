@@ -18,6 +18,8 @@
 
 import { PURCHASE_DOCUMENT_TYPE_INVOICE } from '@/Constants/purchaseInvoice'
 import { DOCUMENT_TYPE_INVOICE } from '@/Constants/salesInvoice'
+import { gstRegistrationIdForCompanyName, refuseForAllGst } from '@/Services/Company/activeGstRegistrationId'
+import { SELECT_GST_FOR_INVOICE } from '@/Services/Company/gstRegistrationService'
 import { api } from '@/Services/Global/apiService'
 import { MULTIPART, text } from '@/Services/Global/apiHelpers'
 
@@ -48,7 +50,10 @@ export const buildAiProcessingFormData = ({ companyName, documentType, files }) 
 }
 
 /** Starts the AI processing of the files - the reply only says it has STARTED. */
-export const startAiInvoiceProcessing = (upload) => api.post(AI_PROCESSING_URL, buildAiProcessingFormData(upload), MULTIPART)
+export const startAiInvoiceProcessing = (upload) =>
+  // It makes invoices: not with All picked in the header. (The endpoint takes no gstin_registration_id.)
+  refuseForAllGst(gstRegistrationIdForCompanyName(upload.companyName), SELECT_GST_FOR_INVOICE) ??
+  api.post(AI_PROCESSING_URL, buildAiProcessingFormData(upload), MULTIPART)
 
 const progressRequests = new Map()
 

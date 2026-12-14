@@ -26,7 +26,7 @@
  * (Library/queryCache), per company. Moving between the Product pages and
  * Sales Invoice reuses it instead of downloading the list again; it is
  * fetched again when:
- *   - the company changes (another key - an older company's products are
+ *   - the company or its selected GST registration changes (another key - an older company's products are
  *     never handed out: until THIS company's answer is in, `rows` is empty
  *     and `status` is 'loading')
  *   - reload() is called (Refresh, Retry, after a save, a sync, an import)
@@ -37,28 +37,33 @@
  * authService), and is not kept: the next screen to ask tries again.
  */
 
+import { useSelector } from 'react-redux'
+
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { MASTER_DATA_STALE_MS, QUERY } from '@/Constants/queryKeys'
 import { useQuery } from '@/Library/queryCache'
 import { toast } from '@/Library/toast'
 import { getProducts } from '@/Services/Inventory/inventoryProductService'
+import { selectGstRegistrationIdForCompanyName } from '@/Store/Slices/companySlice'
 
 /** What a company whose list is not in shows - one array, so memos built on it hold. */
 const NO_ROWS = []
 
 /** One request, one message - however many screens are waiting for it. */
-const loadProducts = (companyName) =>
-  getProducts(companyName).catch((failure) => {
+const loadProducts = (companyName, registrationId) =>
+  getProducts(companyName, registrationId).catch((failure) => {
     toast.error(failure.message)
     throw failure
   })
 
 export default function useProducts({ enabled = true } = {}) {
   const { activeCompanyName: companyName } = useActiveCompany()
+  // The selected GST registration is part of the key: each branch has its own list.
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompanyName(state, companyName))
 
   const query = useQuery({
-    key: companyName ? [QUERY.PRODUCTS, companyName] : null,
-    fetch: () => loadProducts(companyName),
+    key: companyName ? [QUERY.PRODUCTS, companyName, registrationId ?? ''] : null,
+    fetch: () => loadProducts(companyName, registrationId),
     staleTime: MASTER_DATA_STALE_MS,
     enabled,
   })

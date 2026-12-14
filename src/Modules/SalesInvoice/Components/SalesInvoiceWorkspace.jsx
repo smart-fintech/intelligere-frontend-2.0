@@ -118,6 +118,8 @@ import { findBuyerCompany, getAllCompanies } from '@/Services/Invoice/invoiceSha
 import { getLedgerId } from '@/Services/Ledger/ledgerService'
 import { getCountries, getStates } from '@/Services/Global/locationService'
 import { fetchCompanies } from '@/Store/Slices/companySlice'
+import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
+import { findGstRegistration, registrationKey } from '@/Services/Company/gstRegistrationService'
 import { selectUserType } from '@/Store/Slices/profileSlice'
 import { formatDate, isDateText } from '@/Utils/date'
 import { missingGstLedgers, missingGstTypes, resolveGstLedgers } from '@/Utils/gstLedgers'
@@ -175,7 +177,7 @@ const COMPACT_CONTROLS =
  * WHAT A MODULE BRINGS TO THIS SCREEN - Sales Invoice's own, unless another
  * module (Purchase Invoice) passes its `flow`:
  *
- *   createForm(company)     a new form
+ *   createForm(company, registration)   a new form (registration: the selected GST registration)
  *   documentTypes(company)  the types offered, each with `enabled`
  *   validate                validateFormWith(...) with the module's party checks
  *   SellerStep, BuyerStep   Steps 1 and 2
@@ -384,7 +386,11 @@ const STEP_OF_PARTY = { seller: INVOICE_STEP.SELLER, buyer: INVOICE_STEP.BUYER }
  * company may not make is refused, and nothing is filled.
  */
 export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, editRequest = null, prefillRequest = null, onDocumentSaved }) {
-  const invoice = useSalesInvoiceForm(company, flow.createForm)
+  // The company side's GST registration (GSTIN, address, state, E-Invoice /
+  // E-Way Bill) - the one picked in the header, read apart from the company.
+  // The page remounts this workspace when it changes, as for a company switch.
+  const { selectedGstRegistration: gstRegistration } = useActiveGstRegistration()
+  const invoice = useSalesInvoiceForm(company, flow.createForm, gstRegistration)
   const { form, setErrors, reset } = invoice
   const { ledgers, banks, countries, products } = useInvoiceReferenceData(company.company_id)
   const { SellerStep: SellerDetails, BuyerStep: BuyerDetails, parties, validate } = flow
@@ -450,8 +456,8 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
 
   /* ---- what the company record held when last read or saved ---- */
   const [sellerBaseline, setSellerBaseline] = useState(() => ({
-    seller: sellerFromCompany(company),
-    settings: settingsFromCompany(company),
+    seller: sellerFromCompany(company, gstRegistration),
+    settings: settingsFromCompany(company, gstRegistration),
   }))
 
   /* ---- E-Invoice / E-Way Bill: authenticated before they tick ----
@@ -467,7 +473,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
   const { setField } = invoice
   const [portalAuth, setPortalAuth] = useState(null)
   const changeSetting = (key, checked) => {
-    if (checked && needsPortalAuth(key) && !hasPortalCredentials(company, key)) {
+    if (checked && needsPortalAuth(key) && !hasPortalCredentials(gstRegistration, key)) {
       setPortalAuth(key)
       return
     }
@@ -487,7 +493,8 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
     }
     const latest = companies.find((entry) => String(entry.company_id) === String(companyId))
     if (!latest) return
-    const on = settingsFromCompany(latest)[key]
+    // The same GST registration, as the company now has it.
+    const on = settingsFromCompany(latest, findGstRegistration(latest, registrationKey(gstRegistration)))[key]
     setField(`settings.${key}`, on)
     setSellerBaseline((previous) => ({ ...previous, settings: { ...previous.settings, [key]: on } }))
     if (!on) toast.info(`${label} is authenticated, but it is still off for this company. Tick it again to turn it on.`)
@@ -780,7 +787,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
    * company's own details - are for that file.
    */
   const orderSnapshot = (documentId, documentNo) => {
-    const own = sellerFromCompany(company)
+    const own = sellerFromCompany(company, gstRegistration)
     return {
       documentId,
       documentNo,
@@ -982,6 +989,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
         formPrefilledFrom(record, form, {
           createForm: flow.createForm,
           company,
+          registration: gstRegistration,
           parties,
           ledgers,
           products: products.list,
@@ -999,6 +1007,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
     const loaded = formFromSavedDocument(record, {
       createForm: flow.createForm,
       company,
+      registration: gstRegistration,
       parties,
       ledgers,
       products: products.list,
@@ -1043,6 +1052,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
         formPrefilledFrom(record, { ...form, documentType }, {
           createForm: flow.createForm,
           company,
+          registration: gstRegistration,
           parties,
           ledgers,
           products: products.list,
@@ -1079,7 +1089,9 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
   const saveStep = async () => {
     if (step.key === STEP_OF_PARTY[parties.company]) {
       const details = form[parties.company]
-      const payload = buildCompanyUpdatePayload(companyId, { seller: details, settings: form.settings }, sellerBaseline)
+      // Branch fields go to the selected GST registration, company fields to the company (splitCompanyUpdate).
+      const target = { company, registration: gstRegistration }
+      const payload = buildCompanyUpdatePayload(companyId, { seller: details, settings: form.settings }, sellerBaseline, target)
       const files = companyFilesOf(details, sellerBaseline.seller)
       if (!payload && !files) return true
       await saveSellerCompany(files ? buildCompanyFilesUpdate(companyId, payload, files) : payload)

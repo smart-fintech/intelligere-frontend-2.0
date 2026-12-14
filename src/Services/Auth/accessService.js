@@ -155,7 +155,7 @@ export const hasActiveModule = (company, moduleKey) =>
  * THE SCREEN'S SIDE ONLY, like everything in this file.
  */
 const HIDDEN_MODULES_BY_USER_TYPE = {
-  accountingprofessional: ['Procurement Automation', 'Cheque Printing'],
+  accountingprofessional: ['Procurement Automation'],
   msme: ['B2B/CNDN', 'Sales Entries'],
 }
 

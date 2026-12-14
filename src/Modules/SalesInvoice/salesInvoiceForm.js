@@ -466,21 +466,24 @@ const savedCompanyFile = (path, fallbackName) => {
 }
 
 /**
- * The seller, as the company record from tally/user-companies-list/ holds
- * it - the same fields the Company Details form edits (comp_*, pan_no, udyam,
- * category), and its saved logo and signature ({ url, name }, until another
- * file is picked - saved to the company on Step 1's Next). A field the record
- * does not carry starts empty.
+ * The seller: the company (its name, PAN, Udyam, category, saved logo and
+ * signature - company-wide) at the GST registration being worked in (its
+ * contact, address, state, pincode and GSTIN - that branch's). Both from
+ * tally/user-companies-list/, read apart: `registration` is the selected one
+ * (useActiveGstRegistration - an old-shape company's is read from its own
+ * fields by gstRegistrationService), never copied onto the company. The
+ * logo and signature are { url, name } until another file is picked - saved
+ * to the company on Step 1's Next. A field neither carries starts empty.
  */
-export const sellerFromCompany = (company) => ({
+export const sellerFromCompany = (company, registration = null) => ({
   name: textOf(company?.comp_name),
-  phone: textOf(company?.comp_phone),
-  email: textOf(company?.comp_email),
-  address: textOf(company?.comp_address).slice(0, ADDRESS_MAX_LENGTH),
-  website: textOf(company?.comp_website),
-  state: canonicalStateName(company?.comp_state),
-  pincode: textOf(company?.pincode),
-  gstin: textOf(company?.comp_gstin).toUpperCase(),
+  phone: textOf(registration?.comp_phone),
+  email: textOf(registration?.comp_email),
+  address: textOf(registration?.comp_address).slice(0, ADDRESS_MAX_LENGTH),
+  website: textOf(registration?.comp_website),
+  state: canonicalStateName(registration?.comp_state),
+  pincode: textOf(registration?.pincode),
+  gstin: textOf(registration?.comp_gstin).toUpperCase(),
   pan: textOf(company?.pan_no).toUpperCase(),
   udyam: textOf(company?.udyam).toUpperCase(),
   category: textOf(company?.category),
@@ -489,13 +492,13 @@ export const sellerFromCompany = (company) => ({
 })
 
 /**
- * The company's invoice settings. e_invoice and e_way_bill are what the
- * invoice backend itself checks before saving (it asks for the dispatch and
- * shipping details they need), so the boxes start where the company is.
+ * The invoice settings. e_invoice and e_way_bill are the selected GST
+ * registration's (each GSTIN has its own portal setup) - what the invoice
+ * backend itself checks before saving; the rest are the company's.
  */
-export const settingsFromCompany = (company) => ({
-  eWayBill: flagOf(company?.e_way_bill),
-  eInvoice: flagOf(company?.e_invoice),
+export const settingsFromCompany = (company, registration = null) => ({
+  eWayBill: flagOf(registration?.e_way_bill),
+  eInvoice: flagOf(registration?.e_invoice),
   reverseCharge: false,
   voucherQr: company?.is_voucher_qr === undefined ? true : flagOf(company.is_voucher_qr),
   roundOff: company?.round_off === undefined ? true : flagOf(company.round_off),
@@ -508,11 +511,11 @@ export const settingsFromCompany = (company) => ({
 /** Today, as an <input type="date"> holds it - the local day, not UTC's. */
 const todayForInput = () => toInputDate(new Date())
 
-export const createInvoiceForm = (company) => ({
+export const createInvoiceForm = (company, registration = null) => ({
   documentType: DOCUMENT_TYPE_INVOICE,
 
-  seller: sellerFromCompany(company),
-  settings: settingsFromCompany(company),
+  seller: sellerFromCompany(company, registration),
+  settings: settingsFromCompany(company, registration),
   dispatchSameAsSeller: true,
   dispatch: { ...EMPTY_PARTY_ADDRESS },
 

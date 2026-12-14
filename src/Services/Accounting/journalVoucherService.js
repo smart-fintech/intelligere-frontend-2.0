@@ -3,6 +3,13 @@
  * takes `company_id` in every body: the Owner and the sub users of a company
  * share one set of ledgers, templates, vouchers and bank entries.
  *
+ * Each also takes the selected GST registration as `gstin_registration_id` -
+ * every registration has its own templates, vouchers and bank entries - left
+ * out when there is none (the company's own rows). `registrationId` is passed
+ * where it must be the one the rows on screen were read for: the list reads,
+ * and a second request that follows another (an `sr_no` counts within one
+ * registration's list).
+ *
  *   journal_vouchers/jv-ledgers/
  *     POST   { company_id }                      -> [{ id, ledger_name }]
  *     POST   multipart { company_id, file }      column "Ledger Name" -> those become JV ledgers
@@ -50,6 +57,7 @@
 
 import { JOURNAL_VOUCHER_MODULE } from '@/Constants/journalVoucher'
 import { hasActiveModule } from '@/Services/Auth/accessService'
+import { gstRegistrationIdFor, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 import { api } from '@/Services/Global/apiService'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
 
@@ -63,6 +71,17 @@ const VOUCHER_UPLOAD_URL = 'journal_vouchers/jv-vouchers-upload/'
 const BANK_ENTRIES_URL = 'journal_vouchers/jv-bank-entries/'
 
 // Named so axios sends the FormData as it is - see Services/Company/bankService.
+
+/** A body with the company and its registration. */
+const jvBody = (companyId, fields = {}, registrationId = gstRegistrationIdFor(companyId)) =>
+  withGstRegistrationId({ company_id: companyId, ...fields, gstin_registration_id: registrationId })
+
+/** The same for an upload. */
+const jvForm = (companyId, fields) => {
+  const body = new FormData()
+  Object.entries(jvBody(companyId, fields)).forEach(([key, value]) => body.append(key, value))
+  return body
+}
 
 /** The name this Tally operation goes by, in both directions (old project: journalVouchers). */
 export const TALLY_JV_MODULE = 'journal_vouchers'
@@ -85,66 +104,57 @@ export const hasJournalVoucherModule = (company) => hasActiveModule(company, JOU
 
 /* ---- JV ledgers ---- */
 
-export const getJvLedgers = (companyId) => api.post(LEDGERS_URL, { company_id: companyId })
+export const getJvLedgers = (companyId, registrationId) => api.post(LEDGERS_URL, jvBody(companyId, {}, registrationId))
 
 /** `changes` is [{ id, jv }]: true makes a ledger a JV ledger, false takes it off. */
-export const setJvLedgers = (companyId, changes) => api.put(LEDGERS_URL, { company_id: companyId, data: changes })
+export const setJvLedgers = (companyId, changes) => api.put(LEDGERS_URL, jvBody(companyId, { data: changes }))
 
-export const uploadJvLedgers = (companyId, file) => {
-  const body = new FormData()
-  body.append('company_id', companyId)
-  body.append('file', file)
-  return api.post(LEDGERS_URL, body, MULTIPART)
-}
+export const uploadJvLedgers = (companyId, file) => api.post(LEDGERS_URL, jvForm(companyId, { file }), MULTIPART)
 
 /* ---- Templates ---- */
 
-export const getJvTemplates = (companyId) => api.post(TEMPLATES_URL, { company_id: companyId })
+export const getJvTemplates = (companyId, registrationId) => api.post(TEMPLATES_URL, jvBody(companyId, {}, registrationId))
 
 /** `templates` is { name: { dr, cr, party_name? } }. */
-export const addJvTemplates = (companyId, templates) => api.post(TEMPLATES_URL, { company_id: companyId, templates })
+export const addJvTemplates = (companyId, templates) => api.post(TEMPLATES_URL, jvBody(companyId, { templates }))
 
-export const updateJvTemplates = (companyId, templates) => api.put(TEMPLATES_URL, { company_id: companyId, templates })
+export const updateJvTemplates = (companyId, templates) => api.put(TEMPLATES_URL, jvBody(companyId, { templates }))
 
 export const deleteJvTemplates = (companyId, names) =>
-  api.delete(TEMPLATES_URL, { data: { company_id: companyId, template_names: names } })
+  api.delete(TEMPLATES_URL, { data: jvBody(companyId, { template_names: names }) })
 
 /** The URL of the template's blank Excel. */
 export const exportJvTemplate = (companyId, templateName) =>
-  api.post(TEMPLATE_EXPORT_URL, { company_id: companyId, template_name: templateName })
+  api.post(TEMPLATE_EXPORT_URL, jvBody(companyId, { template_name: templateName }))
 
 /** The filled Excel read back as vouchers, for a look before they are saved. */
-export const readJvVoucherExcel = (companyId, templateName, file) => {
-  const body = new FormData()
-  body.append('company_id', companyId)
-  body.append('template_name', templateName)
-  body.append('file', file)
-  return api.post(VOUCHER_UPLOAD_URL, body, MULTIPART)
-}
+export const readJvVoucherExcel = (companyId, templateName, file) =>
+  api.post(VOUCHER_UPLOAD_URL, jvForm(companyId, { template_name: templateName, file }), MULTIPART)
 
 /* ---- Vouchers ---- */
 
-export const getJvVouchers = (companyId) => api.post(VOUCHERS_URL, { company_id: companyId })
+export const getJvVouchers = (companyId, registrationId) => api.post(VOUCHERS_URL, jvBody(companyId, {}, registrationId))
 
 /** Each voucher is { template_name, voucher_date: 'YYYY-MM-DD', narration, dr, cr }. */
-export const saveJvVouchers = (companyId, vouchers) => api.post(VOUCHERS_URL, withAppPlatform({ company_id: companyId, vouchers }))
+export const saveJvVouchers = (companyId, vouchers, registrationId) =>
+  api.post(VOUCHERS_URL, withAppPlatform(jvBody(companyId, { vouchers }, registrationId)))
 
 /** `id` counts within its template, so both are needed. */
 export const deleteJvVoucher = (companyId, templateName, id) =>
-  api.delete(VOUCHERS_URL, { data: { company_id: companyId, template_name: templateName, id } })
+  api.delete(VOUCHERS_URL, { data: jvBody(companyId, { template_name: templateName, id }) })
 
 /** The URL of an Excel of the saved vouchers - one template's, or with no name every template's. */
 export const exportJvVouchers = (companyId, templateName) =>
-  api.post(VOUCHER_EXPORT_URL, templateName ? { company_id: companyId, template_name: templateName } : { company_id: companyId })
+  api.post(VOUCHER_EXPORT_URL, jvBody(companyId, templateName ? { template_name: templateName } : {}))
 
 /* ---- Bank entries ---- */
 
-export const getJvBankEntries = (companyId) => api.post(BANK_ENTRIES_URL, { company_id: companyId })
+export const getJvBankEntries = (companyId, registrationId) => api.post(BANK_ENTRIES_URL, jvBody(companyId, {}, registrationId))
 
 /** Moves rows out of `source` (JV_BANK_SOURCE) to the other list, each with its chosen template. */
 export const assignJvBankEntries = (companyId, source, assign) =>
-  api.put(BANK_ENTRIES_URL, { company_id: companyId, source, assign })
+  api.put(BANK_ENTRIES_URL, jvBody(companyId, { source, assign }))
 
 /** `srNos` are numbers within `source`; the rows left are numbered again from 1. */
-export const deleteJvBankEntries = (companyId, source, srNos) =>
-  api.delete(BANK_ENTRIES_URL, { data: { company_id: companyId, source, sr_no: srNos } })
+export const deleteJvBankEntries = (companyId, source, srNos, registrationId) =>
+  api.delete(BANK_ENTRIES_URL, { data: jvBody(companyId, { source, sr_no: srNos }, registrationId) })

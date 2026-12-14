@@ -21,8 +21,15 @@
 
 import { configureStore } from '@reduxjs/toolkit'
 
+import { connectGstRegistrationReader } from '@/Services/Company/activeGstRegistrationId'
+
 import bankReducer from '@/Store/Slices/bankSlice'
-import companyReducer from '@/Store/Slices/companySlice'
+import companyReducer, {
+  selectActiveCompanyId,
+  selectGstRegistrationIdForCompany,
+  selectGstRegistrationForCompanyName,
+  selectGstRegistrationIdForCompanyName,
+} from '@/Store/Slices/companySlice'
 import inventoryReducer from '@/Store/Slices/inventorySlice'
 import ledgerReducer from '@/Store/Slices/ledgerSlice'
 import locationReducer, { fetchCountries } from '@/Store/Slices/locationSlice'
@@ -57,4 +64,16 @@ export const store = configureStore({
     profile: profileReducer,
     referral: referralReducer,
   },
+})
+
+/*
+ * The Ledger, Company Roles and Inventory services send the selected GST registration's
+ * id; they ask the store for it, live, through this reader - see
+ * Services/Company/activeGstRegistrationId.
+ */
+connectGstRegistrationReader({
+  forCompany: (companyId) => selectGstRegistrationIdForCompany(store.getState(), companyId),
+  forCompanyName: (companyName) => selectGstRegistrationIdForCompanyName(store.getState(), companyName),
+  registrationForCompanyName: (companyName) => selectGstRegistrationForCompanyName(store.getState(), companyName),
+  activeCompanyId: () => selectActiveCompanyId(store.getState()),
 })

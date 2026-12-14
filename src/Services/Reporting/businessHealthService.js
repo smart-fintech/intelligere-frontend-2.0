@@ -17,25 +17,34 @@
  * project saved - { reportType, responseType, current_period, range,
  * responseKey, responseSecondryKey? } - so dashboards saved there still load.
  *
+ * All three also take the selected GST registration as `gstin_registration_id`
+ * (a query parameter on the GET), left out when there is none: the pinned
+ * reports are then the company's own, a report every document's. A list read
+ * passes `registrationId` itself, so what it asks for and what it is cached
+ * under (QUERY.MIS_*) are the same registration.
+ *
  * Every failure is a 400 { msg }, which the shared setup (Services/Global/apiService)
  * hands back as an Error carrying that text, for the screen to show.
  * The Dashboard's Fetch Data goes to Tally instead - see the end of this file.
  */
 
+import { gstRegistrationIdFor, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 import { api } from '@/Services/Global/apiService'
 
 const REPORTS_URL = 'mis_reports/reports/'
 const DASHBOARD_URL = 'mis_reports/dashboard/'
 
 /** One report - the body from buildReportPayload. */
-export const getMisReport = (payload) => api.post(REPORTS_URL, payload)
+export const getMisReport = (payload, registrationId = gstRegistrationIdFor(payload?.company_id)) =>
+  api.post(REPORTS_URL, withGstRegistrationId({ ...payload, gstin_registration_id: registrationId }))
 
 /** The reports this user pinned on the company's dashboard. */
-export const getDashboardReports = (companyId) => api.get(DASHBOARD_URL, { params: { company_id: companyId } })
+export const getDashboardReports = (companyId, registrationId = gstRegistrationIdFor(companyId)) =>
+  api.post(DASHBOARD_URL, { ...withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId }) })
 
 /** Saves the pinned reports - the whole list, replacing what was there. */
 export const saveDashboardReports = (companyId, reports) =>
-  api.post(DASHBOARD_URL, { company_id: companyId, reports })
+  api.post(DASHBOARD_URL, withGstRegistrationId({ company_id: companyId, reports }, companyId))
 
 /* ------------------------------------------------------------------ */
 /* The Dashboard's Fetch Data (Tally)                                 */

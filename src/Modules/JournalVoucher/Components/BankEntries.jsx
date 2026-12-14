@@ -14,6 +14,7 @@ import { toast } from '@/Library/toast'
 import VoucherEditor from '@/Modules/JournalVoucher/Components/VoucherEditor'
 import { checkVoucher, toVoucherPayload, voucherFromBankEntry } from '@/Modules/JournalVoucher/journalVoucher'
 import { deleteJvBankEntries, saveJvVouchers } from '@/Services/Accounting/journalVoucherService'
+import { gstRegistrationIdFor } from '@/Services/Company/activeGstRegistrationId'
 
 import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
@@ -78,10 +79,13 @@ export default function BankEntries({ companyId, bankEntries, ledgers, onOpenDet
   const post = (which, chosen) =>
     run(which, async () => {
       const template = activeGroup.template
+      // Both requests are for the registration these entries are of, even if it is switched between them.
+      const registrationId = gstRegistrationIdFor(companyId)
       try {
         await saveJvVouchers(
           companyId,
           chosen.map((entry) => toVoucherPayload(template, voucherOf(entry))),
+          registrationId,
         )
       } catch (failure) {
         toast.error(failure.message)
@@ -95,6 +99,7 @@ export default function BankEntries({ companyId, bankEntries, ledgers, onOpenDet
           companyId,
           JV_BANK_SOURCE.SINGLE,
           chosen.map((entry) => entry.srNo),
+          registrationId,
         )
         toast.success(chosen.length === 1 ? 'Voucher saved.' : `${chosen.length} vouchers saved.`)
       } catch (failure) {

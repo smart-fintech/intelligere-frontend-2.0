@@ -34,14 +34,14 @@ import useJvTallySend from '@/Modules/JournalVoucher/useJvTallySend'
 
 const BANK_ENTRIES = Object.freeze({ kind: JV_WORKSPACE.BANK_ENTRIES })
 
-export default function JournalVoucherScreen({ companyId }) {
+export default function JournalVoucherScreen({ companyId, registrationId }) {
   const [view, setView] = useState(JV_VIEW.ENTRIES)
   const [workspace, setWorkspace] = useState(BANK_ENTRIES)
 
-  const templates = useJvTemplates(companyId)
-  const jvLedgers = useJvLedgers(companyId)
-  const bankEntries = useJvBankEntries(companyId)
-  const vouchers = useJvVouchers(companyId)
+  const templates = useJvTemplates(companyId, registrationId)
+  const jvLedgers = useJvLedgers(companyId, registrationId)
+  const bankEntries = useJvBankEntries(companyId, registrationId)
+  const vouchers = useJvVouchers(companyId, registrationId)
   const ledgers = useCompanyLedgers(companyId)
   const tally = useJvTallySend()
 

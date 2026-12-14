@@ -16,10 +16,15 @@
  * THAT one, so a module signs in under its own - GST Compare "GSTR 2B",
  * Sales Entries "GSTR 1". The sign-in flow itself is Hooks/useGstPortalAuth.
  *
+ * gstr1-return-data/ alone also sends the selected GST registration as
+ * `gstin_registration_id` (left out when there is none): the month is kept for
+ * that registration. The other calls do not take it.
+ *
  * Failures reach the caller as an Error carrying the backend's message
  * (authService).
  */
 
+import { withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 import { api } from '@/Services/Global/apiService'
 
 const GST_AUTH_URL = 'gst_portal_integration/gst-authentication/'
@@ -76,13 +81,19 @@ export const GSTR_1_NO_INVOICES = 'No B2B / B2C invoices found for this month'
  * so a partial success arrives THROWN - Modules/SalesEntries/MultiLedger/gstr1Reply reads both.
  */
 export const fetchGstr1 = ({ companyId, month, year, sections }) =>
-  api.post(GSTR_1_FETCH_URL, {
-    company_id: companyId,
-    month: Number(month),
-    year: Number(year),
-    premium_name: GSTR_1_PREMIUM,
-    api_section: [...sections],
-  })
+  api.post(
+    GSTR_1_FETCH_URL,
+    withGstRegistrationId(
+      {
+        company_id: companyId,
+        month: Number(month),
+        year: Number(year),
+        premium_name: GSTR_1_PREMIUM,
+        api_section: [...sections],
+      },
+      companyId,
+    ),
+  )
 
 /* ------------------------------------------------------------------ */
 /* Filing GSTR-1                                                       */

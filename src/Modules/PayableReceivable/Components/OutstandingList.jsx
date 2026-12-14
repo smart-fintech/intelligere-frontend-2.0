@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 import { AlertCircle, ArrowLeftRight, Download, IndianRupee, 
   // Plus,
    RefreshCw, SearchX, X } from 'lucide-react'
@@ -42,6 +43,7 @@ import { formatIndianCurrency } from '@/Utils/currency'
 import { formatDate } from '@/Utils/date'
 import { orDash } from '@/Utils/display'
 import { downloadPdf } from '@/Utils/pdf'
+import { selectGstRegistrationIdForCompanyName } from '@/Store/Slices/companySlice'
 
 /**
  * ONE LIST - Payable or Receivable, the same component with `source` saying
@@ -181,9 +183,11 @@ function PartyInvoices({ invoices, renderInvoice }) {
 }
 
 export default function OutstandingList({ companyName, companyId, source, syncing, syncActions, onRefresh, emptyHint }) {
+  // The company's selected GST registration: its invoices and the company-level ones (backend) - one entry per registration.
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompanyName(state, companyName))
   const outstanding = useQuery({
-    key: [QUERY.RECEIVABLE_PAYABLE, companyName, source],
-    fetch: () => getOutstanding(companyName, source).then(readOutstanding),
+    key: [QUERY.RECEIVABLE_PAYABLE, companyName, source, registrationId ?? ''],
+    fetch: () => getOutstanding(companyName, source, registrationId).then(readOutstanding),
     staleTime: MASTER_DATA_STALE_MS,
   })
   const parties = outstanding.data?.parties ?? NO_PARTIES

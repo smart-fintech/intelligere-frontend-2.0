@@ -6,7 +6,9 @@ import { Button } from '@/Components/ui/button'
 import { useSkuManagement } from '@/Hooks/useMasterDetails'
 import useWarehouses from '@/Hooks/useWarehouses'
 import { cn } from '@/Library/utils'
-import { automaticBooking, bookedOf, bookingItemsOf, checkBooking, hasBookingProblems, totalAvailable, totalBooked } from '@/Modules/SalesInvoice/inventoryBooking'
+import { automaticBooking, bookedOf, bookingItemsOf, checkBooking, hasBookingProblems,
+  //  totalAvailable, totalBooked
+   } from '@/Modules/SalesInvoice/inventoryBooking'
 import { toDecimalInput } from '@/Modules/SalesInvoice/salesInvoiceForm'
 
 const cell = 'px-2 py-1.5'
@@ -84,10 +86,10 @@ export default function InventoryBookingModal({ open, lines, productsByKey, comp
     >
       <div className="space-y-4" data-testid="inventory-booking">
         {items.map((item) => {
-          const total = totalBooked(item, booked)
+          // const total = totalBooked(item, booked)
           // The stock all its warehouses hold, and what the order needs beyond it (the backend books only what is there).
-          const available = totalAvailable(item)
-          const shortfall = Math.max(0, item.orderQty - available)
+          // const available = totalAvailable(item)
+          // const shortfall = Math.max(0, item.orderQty - available)
           const error = shown.items[item.key]
           return (
             <section key={item.key} className="space-y-1.5 rounded-md border border-border p-3" aria-label={`Booking of ${item.productName}`} data-testid="booking-item">

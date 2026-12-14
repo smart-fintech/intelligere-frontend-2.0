@@ -19,19 +19,23 @@
  */
 
 import { useMemo } from 'react'
+import { useSelector } from 'react-redux'
 
 import { MASTER_DATA_STALE_MS, QUERY } from '@/Constants/queryKeys'
 import { useQuery } from '@/Library/queryCache'
 import { readProductOptions, readVendorOptions } from '@/Modules/Procurement/procurement'
 import { getProducts } from '@/Services/Inventory/inventoryProductService'
 import { getVendors } from '@/Services/Inventory/vendorService'
+import { selectGstRegistrationIdForCompany, selectGstRegistrationIdForCompanyName } from '@/Store/Slices/companySlice'
 
 const hasCompany = (companyId) => companyId !== null && companyId !== undefined && companyId !== ''
 
 export default function useProductOptions(companyName, { staleTime = MASTER_DATA_STALE_MS } = {}) {
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompanyName(state, companyName))
   const query = useQuery({
-    key: companyName ? [QUERY.PRODUCTS, companyName] : null,
-    fetch: () => getProducts(companyName),
+    // The same key as useProducts - one entry per company and GST registration.
+    key: companyName ? [QUERY.PRODUCTS, companyName, registrationId ?? ''] : null,
+    fetch: () => getProducts(companyName, registrationId),
     staleTime,
   })
   const data = useMemo(() => (query.data ? readProductOptions(query.data) : query.data), [query.data])
@@ -39,9 +43,10 @@ export default function useProductOptions(companyName, { staleTime = MASTER_DATA
 }
 
 export function useCompanyVendors(companyId, { staleTime = MASTER_DATA_STALE_MS } = {}) {
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
   return useQuery({
-    key: hasCompany(companyId) ? [QUERY.PROCUREMENT_VENDORS, companyId] : null,
-    fetch: () => getVendors(companyId).then((rows) => readVendorOptions(rows, companyId)),
+    key: hasCompany(companyId) ? [QUERY.PROCUREMENT_VENDORS, companyId, registrationId ?? ''] : null,
+    fetch: () => getVendors(companyId, registrationId).then((rows) => readVendorOptions(rows, companyId)),
     staleTime,
   })
 }

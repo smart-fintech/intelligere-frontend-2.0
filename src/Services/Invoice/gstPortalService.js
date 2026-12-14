@@ -11,9 +11,11 @@
  * ...). Only the feature's own success message counts as authenticated -
  * any other answer is a failure, its msg the reason.
  *
- * Whether a company needs authenticating is read from its record
- * (tally/user-companies-list/): the feature's portal username AND password
- * both filled. Whether the feature is ON is its own flag (e_invoice /
+ * Whether authentication is needed is read from the selected GST
+ * registration (tally/user-companies-list/ - each GSTIN has its own portal
+ * login; an old-shape company's is read from the company itself, see
+ * gstRegistrationService): the feature's portal username AND password both
+ * filled. Whether the feature is ON is its own flag (e_invoice /
  * e_way_bill) - credentials alone never say that. Neither feature ever reads
  * or sends the other's credentials.
  */
@@ -50,17 +52,18 @@ const filled = (value) => {
 }
 
 /**
- * Whether the company record holds BOTH of this feature's portal credentials.
- * The store's record never carries a password (companyService drops them as
- * the list is read) - only whether it was filled, in `filled_credentials`.
+ * Whether a GST registration (useActiveGstRegistration's
+ * selectedGstRegistration) holds BOTH of this feature's portal credentials.
+ * The store never carries a password (companyService drops them as the list
+ * is read) - only whether it was filled, in `filled_credentials`.
  */
-export const hasPortalCredentials = (company, setting) => {
+export const hasPortalCredentials = (registration, setting) => {
   const feature = PORTAL_AUTH[setting]
   if (!feature) return false
-  const password = Object.hasOwn(company?.filled_credentials ?? {}, feature.passwordField)
-    ? company.filled_credentials[feature.passwordField] === true
-    : filled(company?.[feature.passwordField])
-  return filled(company?.[feature.usernameField]) && password
+  const password = Object.hasOwn(registration?.filled_credentials ?? {}, feature.passwordField)
+    ? registration.filled_credentials[feature.passwordField] === true
+    : filled(registration?.[feature.passwordField])
+  return filled(registration?.[feature.usernameField]) && password
 }
 
 const sameMessage = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()

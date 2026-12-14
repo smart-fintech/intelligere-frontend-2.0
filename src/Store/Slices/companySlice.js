@@ -39,7 +39,12 @@
 import { createAsyncThunk, createSelector, createSlice } from '@reduxjs/toolkit'
 
 import { ENV } from '@/Config/env'
-import { getActiveCompanyId, isSubUserSession } from '@/Library/secureStorage'
+import {
+  getActiveCompanyId,
+  getActiveGstRegistrationIds,
+  isSubUserSession,
+  setActiveGstRegistrationId,
+} from '@/Library/secureStorage'
 import {
   ACTIVE_COMPANY_RULE,
   findSubUserActiveCompany,
@@ -47,6 +52,14 @@ import {
   getUserCompanies,
   rememberSelectedCompany,
 } from '@/Services/Company/companyService'
+import {
+  ALL_GST_REGISTRATIONS,
+  describeGstSelection,
+  getGstRegistrations,
+  isAllGstPick,
+  pickGstRegistration,
+  registrationKey,
+} from '@/Services/Company/gstRegistrationService'
 import {
   selectErp,
   selectIsGoldTally,
@@ -141,6 +154,11 @@ const createInitialState = () => ({
   // Whether the signed-in user is a sub user - the role saved at sign-in,
   // read again as each load starts (a sign-in does not reload the page).
   subUser: isSubUserSession(),
+  // The GST registration picked in each company - { [company_id]:
+  // gstin_registration_id, '' for All } - read from secure storage on start and
+  // changed with it by selectGstRegistration / selectAllGstRegistrations. Never the company's own id: see
+  // selectActiveGstRegistration for how it is checked before use.
+  storedGstRegistrationIds: getActiveGstRegistrationIds(),
   // 'idle' | 'loading' | 'succeeded' | 'failed'
   status: 'idle',
   // The message to display when status is 'failed'.
@@ -180,6 +198,27 @@ const companySlice = createSlice({
     },
 
     /**
+     * The GST registration picked in one company changed - { companyId,
+     * registrationId } ('' is All; null forgets it). Dispatched by selectGstRegistration,
+     * which writes storage first - use that, not this. Other companies' picks,
+     * and the company selection itself, are not touched.
+     */
+    storedGstRegistrationChanged: (state, action) => {
+      const { companyId, registrationId } = action.payload ?? {}
+      if (companyId === null || companyId === undefined) return
+      const next = { ...state.storedGstRegistrationIds }
+      if (registrationId === null || registrationId === undefined) delete next[String(companyId)]
+      else next[String(companyId)] = registrationId
+      state.storedGstRegistrationIds = next
+    },
+
+    /** Every company's pick replaced at once - by the storage sync, after it wrote storage. */
+    storedGstRegistrationIdsReplaced: (state, action) => {
+      const picks = action.payload
+      state.storedGstRegistrationIds = picks && typeof picks === 'object' && !Array.isArray(picks) ? { ...picks } : {}
+    },
+
+    /**
      * A company was deleted: take it out of the list straight away, so it is
      * not left on screen while the reload that follows is on its way. If it
      * was the active company, there is none until that reload says otherwise.
@@ -189,7 +228,7 @@ const companySlice = createSlice({
     },
 
     // Called on logout, so the next user never sees the last one's companies.
-    clearCompanies: () => ({ ...createInitialState(), storedCompanyId: null }),
+    clearCompanies: () => ({ ...createInitialState(), storedCompanyId: null, storedGstRegistrationIds: {} }),
   },
 
   extraReducers: (builder) => {
@@ -222,8 +261,14 @@ const companySlice = createSlice({
   },
 })
 
-export const { markActiveCompany, storedCompanyChanged, removeCompany, clearCompanies } =
-  companySlice.actions
+export const {
+  markActiveCompany,
+  storedCompanyChanged,
+  storedGstRegistrationChanged,
+  storedGstRegistrationIdsReplaced,
+  removeCompany,
+  clearCompanies,
+} = companySlice.actions
 export default companySlice.reducer
 
 /**
@@ -242,6 +287,43 @@ export const selectStoredCompany = (company) => (dispatch) => {
   companyDebug('New Active Company ID:', companyId)
 
   dispatch(storedCompanyChanged(companyId))
+}
+
+/**
+ * The user picked a GST registration (a branch) of the company they are in.
+ *
+ * Only the registration changes: the company, its company_id and everything
+ * read from it (modules, permissions, Tally) stay as they are, and nothing is
+ * fetched. Storage first, then the store, as for a company pick.
+ *
+ * `registration` must be one of `company`'s (getGstRegistrations) - a key
+ * that is not is refused, so a registration can never be carried over to a
+ * company it does not belong to.
+ */
+export const selectGstRegistration = (company, registration) => (dispatch) => {
+  const companyId = company?.company_id ?? null
+  if (companyId === null || !registration) return
+  const key = registrationKey(registration)
+  if (!getGstRegistrations(company).some((entry) => registrationKey(entry) === key)) return
+
+  const registrationId = registration.gstin_registration_id
+  companyDebug('GST registration changed:', { companyId, registrationId })
+  setActiveGstRegistrationId(companyId, registrationId)
+  dispatch(storedGstRegistrationChanged({ companyId, registrationId }))
+}
+
+/**
+ * The user picked All in the header: the whole company, no one registration.
+ * Stored for that company like a registration's id, as '' - so it comes back
+ * after a reload and on returning to the company. Only a company with several
+ * registrations has All (isAllGstPick).
+ */
+export const selectAllGstRegistrations = (company) => (dispatch) => {
+  const companyId = company?.company_id ?? null
+  if (companyId === null || !isAllGstPick(getGstRegistrations(company), ALL_GST_REGISTRATIONS)) return
+  companyDebug('GST registration changed:', { companyId, registrationId: 'All' })
+  setActiveGstRegistrationId(companyId, ALL_GST_REGISTRATIONS)
+  dispatch(storedGstRegistrationChanged({ companyId, registrationId: ALL_GST_REGISTRATIONS }))
 }
 
 /* ------------------------------------------------------------------ */
@@ -310,3 +392,106 @@ export const selectActiveCompanyName = (state) => selectActiveCompanyInfo(state)
  * uses to wait before fetching its own data.
  */
 export const selectActiveCompanyId = (state) => selectActiveCompanyInfo(state).activeCompanyId
+
+/* ------------------------------------------------------------------ */
+/* 4. The GST registration being worked in                            */
+/* ------------------------------------------------------------------ */
+
+/** { [company_id]: gstin_registration_id } - each company's stored pick. */
+export const selectStoredGstRegistrationIds = (state) => state.company.storedGstRegistrationIds
+
+/**
+ * The active company's valid GST registrations (deleted ones left out, the
+ * old company shape read as one) - see getGstRegistrations. [] with no
+ * active company. Always for the ACTIVE company, so a switch of company
+ * leaves nothing of the last one's.
+ */
+export const selectActiveGstRegistrations = createSelector([selectActiveCompany], (company) =>
+  getGstRegistrations(company),
+)
+
+/** Whether the user picked All in the active company - see isAllGstPick. */
+export const selectIsAllGstSelected = (state) =>
+  isAllGstPick(selectActiveGstRegistrations(state), selectStoredGstRegistrationIds(state)?.[String(selectActiveCompanyId(state))])
+
+/**
+ * The registration being worked in, or null when the company has none - or
+ * while All is picked (selectIsAllGstSelected tells the two apart):
+ * the one stored for THIS company if it is still one of its registrations,
+ * else its first (pickGstRegistration). A stored id is never looked up in
+ * another company's list.
+ */
+export const selectActiveGstRegistration = createSelector(
+  [selectActiveGstRegistrations, selectActiveCompanyId, selectStoredGstRegistrationIds],
+  (registrations, companyId, storedIds) =>
+    pickGstRegistration(registrations, companyId === null ? null : storedIds?.[String(companyId)]),
+)
+
+/** Its gstin_registration_id - '' for All, null for none and for an old-shape company. */
+export const selectActiveGstRegistrationId = (state) =>
+  selectIsAllGstSelected(state) ? ALL_GST_REGISTRATIONS : (selectActiveGstRegistration(state)?.gstin_registration_id ?? null)
+
+/**
+ * The company and the registration, side by side and never merged - see
+ * describeGstSelection for the names. Memoised like selectActiveCompanyInfo.
+ */
+/**
+ * The gstin_registration_id an API call for `companyId` is to carry - the
+ * Ledger and Company Roles calls (Services/Company/activeGstRegistrationId):
+ *
+ *   the active company     its selected registration (selectActiveGstRegistrationId)
+ *   another listed one     the registration it would open on: its stored pick if
+ *                          still valid, else its first
+ *   All picked in it       '' - sent as it is: the backend's company-wide flow
+ *   unknown company, or an old-shape / no-registration one   null - the call
+ *                          then goes without the key (the backend's company-wide flow)
+ *
+ * Never another company's id: it is looked up in that company's own list.
+ */
+export const selectGstRegistrationIdForCompany = (state, companyId) => {
+  if (companyId === null || companyId === undefined || companyId === '') return null
+  const company = selectAllCompanies(state).find((entry) => String(entry?.company_id) === String(companyId))
+  if (isAllGstPick(getGstRegistrations(company), selectStoredGstRegistrationIds(state)?.[String(companyId)])) return ALL_GST_REGISTRATIONS
+  return selectGstRegistrationForCompany(state, companyId)?.gstin_registration_id ?? null
+}
+
+/**
+ * The registration itself that selectGstRegistrationIdForCompany takes its id
+ * from - so a call that also sends that registration's GSTIN (Send to Tally)
+ * reads both from the one entry. null for an unknown company, one with none,
+ * or one with All picked.
+ */
+export const selectGstRegistrationForCompany = (state, companyId) => {
+  if (companyId === null || companyId === undefined || companyId === '') return null
+  if (String(selectActiveCompanyId(state)) === String(companyId)) return selectActiveGstRegistration(state)
+  const company = selectAllCompanies(state).find((entry) => String(entry?.company_id) === String(companyId))
+  if (!company) return null
+  return pickGstRegistration(getGstRegistrations(company), selectStoredGstRegistrationIds(state)?.[String(companyId)])
+}
+
+/**
+ * The same, for a call that names its company by `company_name` (the
+ * inventory APIs): that company of the list - names are unique - and then
+ * selectGstRegistrationIdForCompany. A name no listed company has: null.
+ */
+export const selectGstRegistrationIdForCompanyName = (state, companyName) => {
+  const company = findCompanyByName(state, companyName)
+  return company ? selectGstRegistrationIdForCompany(state, company.company_id) : null
+}
+
+const findCompanyByName = (state, companyName) => {
+  const name = String(companyName ?? '').trim().toLowerCase()
+  if (!name) return null
+  return selectAllCompanies(state).find((entry) => String(entry?.comp_name ?? '').trim().toLowerCase() === name) ?? null
+}
+
+/** The registration itself, by the company's name (see selectGstRegistrationForCompany). */
+export const selectGstRegistrationForCompanyName = (state, companyName) => {
+  const company = findCompanyByName(state, companyName)
+  return company ? selectGstRegistrationForCompany(state, company.company_id) : null
+}
+
+export const selectActiveGstInfo = createSelector(
+  [selectActiveCompany, selectActiveGstRegistrations, selectActiveGstRegistration, selectIsAllGstSelected],
+  (company, registrations, registration, allSelected) => describeGstSelection(company, registrations, registration, allSelected),
+)

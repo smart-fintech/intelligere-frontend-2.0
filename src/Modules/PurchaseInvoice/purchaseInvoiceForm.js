@@ -154,8 +154,9 @@ defineDocumentProfiles(PURCHASE_PROFILES)
  * be chosen - its country India - and the company as the buyer, from its
  * record. Everything else starts as a new sales form does.
  */
-export const createPurchaseForm = (company) => {
-  const base = createInvoiceForm(company)
+export const createPurchaseForm = (company, registration = null) => {
+  // The buyer is the company at the selected GST registration (sellerFromCompany).
+  const base = createInvoiceForm(company, registration)
   return {
     ...base,
     documentType: PURCHASE_DOCUMENT_TYPE_INVOICE,

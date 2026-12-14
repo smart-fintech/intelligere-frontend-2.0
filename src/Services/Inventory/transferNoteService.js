@@ -5,12 +5,14 @@
 import { QUERY } from '@/Constants/queryKeys'
 import { invalidateQueries } from '@/Library/queryCache'
 import { api } from '@/Services/Global/apiService'
+import { gstRegistrationIdForCompanyName, withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
 import { changesProducts } from '@/Services/Product/productCache'
 
 /*
  * ONE URL, FOUR JOBS - AND THE LIST IS A **POST**:
  *
- *   POST    inventory/transfer_notes/   list them   { company_name, warehouse_id? }
+ *   POST    inventory/transfer_notes/   list them   { company_name, gstin_registration_id?, warehouse_id? }
+ *   (every request adds the selected gstin_registration_id at the root when there is one)
  *   POST    inventory/transfer_notes/   add one     { company_name, transfer_no, transfer_date (DD-MM-YYYY),
  *                                                     vehicle_no, declaration, from_warehouse_id,
  *                                                     to_warehouse_id, products: [{ product_id, quantity, remark }] }
@@ -37,13 +39,23 @@ const changesTransferNotes = (request) =>
   })
 
 /** The company's notes - one warehouse's (`warehouseId`), or all of them when it is not given. */
-export const getTransferNotes = ({ companyName, warehouseId }) =>
-  api.post(TRANSFER_NOTE_URL, { company_name: companyName, ...(warehouseId ? { warehouse_id: warehouseId } : null) })
+export const getTransferNotes = ({ companyName, warehouseId, registrationId = gstRegistrationIdForCompanyName(companyName) }) =>
+  api.post(
+    TRANSFER_NOTE_URL,
+    withGstRegistrationIdByName(
+      { company_name: companyName, gstin_registration_id: registrationId, ...(warehouseId ? { warehouse_id: warehouseId } : null) },
+      companyName,
+    ),
+  )
 
-export const createTransferNote = (body) => changesTransferNotes(api.post(TRANSFER_NOTE_URL, body))
+export const createTransferNote = (body) =>
+  changesTransferNotes(api.post(TRANSFER_NOTE_URL, withGstRegistrationIdByName(body, body?.company_name)))
 
-export const updateTransferNote = (body) => changesTransferNotes(api.put(TRANSFER_NOTE_URL, body))
+export const updateTransferNote = (body) =>
+  changesTransferNotes(api.put(TRANSFER_NOTE_URL, withGstRegistrationIdByName(body, body?.company_name)))
 
 /** A DELETE with a body has to be put under `data` for axios to send it. */
 export const deleteTransferNote = ({ companyName, id }) =>
-  changesTransferNotes(api.delete(TRANSFER_NOTE_URL, { data: { company_name: companyName, id } }))
+  changesTransferNotes(
+    api.delete(TRANSFER_NOTE_URL, { data: withGstRegistrationIdByName({ company_name: companyName, id }, companyName) }),
+  )

@@ -65,6 +65,7 @@ import {
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { selectIntelligereCompany } from '@/Services/Company/companyService'
 import AddCompanyModal from './AddCompanyModal'
+import GstRegistrationSwitcher from './GstRegistrationSwitcher'
 
 export default function CompanySwitcher() {
   const dispatch = useDispatch()
@@ -167,6 +168,10 @@ export default function CompanySwitcher() {
           ))}
         </SelectContent>
       </Select>
+
+      {/* ---------- The GST registration ----------
+          Right beside the company, only when it has more than one. */}
+      {!busy && <GstRegistrationSwitcher />}
 
       {/* ---------- Add company ----------
           Same IconAction the refresh and bell buttons use, so it matches

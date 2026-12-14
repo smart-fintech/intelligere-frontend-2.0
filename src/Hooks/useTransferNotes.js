@@ -16,11 +16,14 @@
  * screen; what others changed shows within MASTER_DATA_STALE_MS, or on Refresh.
  */
 
+import { useSelector } from 'react-redux'
+
 import { MASTER_DATA_STALE_MS, QUERY } from '@/Constants/queryKeys'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { useQuery } from '@/Library/queryCache'
 import { readTransferNotes } from '@/Modules/Dashboard/transferNotes'
 import { getTransferNotes } from '@/Services/Inventory/transferNoteService'
+import { selectGstRegistrationIdForCompanyName } from '@/Store/Slices/companySlice'
 
 const NO_NOTES = []
 
@@ -28,10 +31,12 @@ export default function useTransferNotes(warehouseId) {
   const { activeCompanyName: companyName } = useActiveCompany()
   const warehouse = warehouseId ? String(warehouseId) : ''
 
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompanyName(state, companyName))
+
   const query = useQuery({
-    key: companyName ? [QUERY.TRANSFER_NOTES, companyName, warehouse] : null,
+    key: companyName ? [QUERY.TRANSFER_NOTES, companyName, warehouse, registrationId ?? ''] : null,
     // Read once, as it arrives - every screen then shares the same rows.
-    fetch: () => getTransferNotes({ companyName, warehouseId: warehouse }).then(readTransferNotes),
+    fetch: () => getTransferNotes({ companyName, warehouseId: warehouse, registrationId }).then(readTransferNotes),
     staleTime: MASTER_DATA_STALE_MS,
   })
 

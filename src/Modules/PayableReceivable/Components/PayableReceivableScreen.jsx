@@ -46,6 +46,8 @@ export default function PayableReceivableScreen({ companyName, companyId }) {
   const [ledgerExportOpened, setLedgerExportOpened] = useState(false)
   if (view === PR_VIEW.LEDGER_EXPORT && !ledgerExportOpened) setLedgerExportOpened(true)
 
+  // The time is the whole company's: one entry per company. Each request still carries the
+  // selected gstin_registration_id (getLastSync reads it as the request is made).
   const lastSync = useQuery({
     key: [QUERY.RECEIVABLE_PAYABLE_SYNC, companyName],
     fetch: () => getLastSync(companyName).then(readLastSync),

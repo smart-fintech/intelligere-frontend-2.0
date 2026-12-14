@@ -14,6 +14,7 @@ import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import { historyVoucherPayload } from '@/Modules/JournalVoucher/journalVoucher'
 import { deleteJvVoucher, exportJvVouchers, saveJvVouchers } from '@/Services/Accounting/journalVoucherService'
+import { gstRegistrationIdFor } from '@/Services/Company/activeGstRegistrationId'
 import { formatIndianCurrency } from '@/Utils/currency'
 import { formatDate } from '@/Utils/date'
 import { orDash } from '@/Utils/display'
@@ -86,6 +87,7 @@ function TemplateVouchers({ companyId, group, tally, onChanged }) {
 
   const handleResend = async (voucher) => {
     setResending(true)
+    const registrationId = gstRegistrationIdFor(companyId) // the copy is this voucher's registration's
     let delivered = false
     try {
       const payload = historyVoucherPayload(group.template, voucher)
@@ -94,7 +96,7 @@ function TemplateVouchers({ companyId, group, tally, onChanged }) {
         delivered = await tally.send([payload])
         if (!delivered) return
       }
-      await saveJvVouchers(companyId, [payload])
+      await saveJvVouchers(companyId, [payload], registrationId)
       toast.success(
         isTally ? "Voucher sent to Tally - a copy is saved in History. Tally's answer follows." : 'Voucher resent - a copy is saved in History.',
       )

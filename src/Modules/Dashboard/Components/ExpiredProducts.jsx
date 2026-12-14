@@ -2,7 +2,7 @@
  * The Expired Products view of the Inventory tab - the company's expired
  * stock, in the product table every product list uses.
  *
- *   POST inventory/expired_products/ { company_name }  (getExpiredProducts)
+ *   POST inventory/expired_products/ { company_name, gstin_registration_id }  (getExpiredProducts)
  *
  * The reply has the product list's own shape (readProducts), so it is drawn
  * by ProductTable as it is: a row per product - here with its Total Amount
@@ -32,7 +32,7 @@ import ProductTable from './ProductTable'
 export default function ExpiredProducts({ enabled = true }) {
   const { activeCompanyName: companyName } = useActiveCompany()
 
-  const expired = useCompanyReport(getExpiredProducts, enabled)
+  const expired = useCompanyReport(getExpiredProducts, enabled, { byGstRegistration: true })
   const loading = expired.status === 'loading'
 
   const renderBody = () => {

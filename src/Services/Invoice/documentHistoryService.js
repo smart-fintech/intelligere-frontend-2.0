@@ -12,6 +12,7 @@
 
 import { sharedRequest, text } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
+import { withActiveGstRegistrationId, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 import { numberingDocumentType } from '@/Services/Invoice/salesInvoiceService'
 import { changesProducts } from '@/Services/Product/productCache'
 
@@ -50,13 +51,14 @@ export const regenerateVoucher = (record) => api.post(REGENERATE_VOUCHER_URL, bu
 export const exportDocumentsExcel = (body) => api.post(EXPORT_DOCUMENTS_URL, body)
 
 /**
- * POST invoice/business-document-history/  { company_id, date: "2025-2026", document_type }
+ * POST invoice/business-document-history/  { company_id, gstin_registration_id?, date: "2025-2026", document_type }
  * -> the company's saved documents of that type and financial year. The
  * document type is named as the numbering endpoint names it (an invoice is
  * "Sales Invoice"). A bare array is read, or one under `data` / `results`.
  */
 export const getDocumentHistory = async ({ companyId, financialYear, documentType }) => {
-  const body = { company_id: companyId, date: financialYear, document_type: numberingDocumentType(documentType) }
+  // The selected GST registration: its documents + the company-level ones.
+  const body = withGstRegistrationId({ company_id: companyId, date: financialYear, document_type: numberingDocumentType(documentType) }, companyId)
   const reply = await sharedRequest(DOCUMENT_HISTORY_URL, body, () => api.post(DOCUMENT_HISTORY_URL, body))
   const list = Array.isArray(reply) ? reply : Array.isArray(reply?.data) ? reply.data : Array.isArray(reply?.results) ? reply.results : []
   return list.filter((row) => row && typeof row === 'object')
@@ -106,5 +108,9 @@ export const saveProgressReport = (body) => api.put(PROGRESS_REPORT_URL, body)
  * DELETE here sends one. A refusal (a document referenced elsewhere, say)
  * arrives as an error carrying the backend's own message (see authService).
  */
-export const deleteBusinessDocument = (documentId) =>
-  changesProducts(api.delete(DOCUMENT_DELETE_URL, { data: { id: documentId, x_deleted: 'true', y_deleted: 'false' } }))
+export const deleteBusinessDocument = (documentId, companyId) => {
+  const data = { id: documentId, x_deleted: 'true', y_deleted: 'false' }
+  // The company's selected GST registration (the active company's when none is named).
+  const body = companyId ? withGstRegistrationId(data, companyId) : withActiveGstRegistrationId(data)
+  return changesProducts(api.delete(DOCUMENT_DELETE_URL, { data: body }))
+}

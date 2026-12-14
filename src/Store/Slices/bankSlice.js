@@ -26,11 +26,23 @@
  * Deciding it here rather than in a component is the whole point: reducers
  * run synchronously inside dispatch, so two screens asking at the same
  * moment still produce one request.
+ *
+ * Multi-GSTIN: the accounts are those of the company's selected GST
+ * registration plus its company-level ones, so the list is kept with the
+ * registration it was read for too - exactly as ledgerSlice keeps the
+ * ledgers. Another registration is another list (useGstScopedReload reads it
+ * again when the header's branch changes), the previous one's rows are not
+ * shown meanwhile, and a late answer for an older request is dropped.
  */
 
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 
 import { getBankDetails, getBankList } from '@/Services/Company/bankService'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
+
+/** The registration id as kept here - null for none. */
+const registrationOf = (state, companyId) => selectGstRegistrationIdForCompany(state, companyId) ?? null
+const sameRegistration = (a, b) => String(a ?? '') === String(b ?? '')
 
 /* ------------------------------------------------------------------ */
 /* 1. The bank accounts                                               */
@@ -44,10 +56,12 @@ import { getBankDetails, getBankList } from '@/Services/Company/bankService'
  */
 export const fetchBanks = createAsyncThunk(
   'bank/fetch',
-  async ({ companyId }, { rejectWithValue }) => {
+  async ({ companyId }, { getState, rejectWithValue }) => {
+    // Read now, with the request (the same value its pending meta carries).
+    const registrationId = registrationOf(getState(), companyId)
     try {
-      const items = await getBankDetails(companyId)
-      return { items, companyId }
+      const items = await getBankDetails(companyId, registrationId)
+      return { items, companyId, registrationId }
     } catch (error) {
       // `error.message` is already the backend's own text (see authService).
       return rejectWithValue(error.message)
@@ -58,15 +72,19 @@ export const fetchBanks = createAsyncThunk(
       // Without a company there is nothing to ask for.
       if (!companyId) return false
 
-      const { status, companyId: loadedFor } = getState().bank
+      const state = getState()
+      const registrationId = registrationOf(state, companyId)
+      const { status, companyId: loadedFor, registrationId: loadedRegistration, loadingCompanyId, loadingRegistrationId } =
+        state.bank
 
-      // One request at a time, whatever anyone asks for.
-      if (status === 'loading') return false
+      // Already asking for exactly this list.
+      if (status === 'loading' && loadingCompanyId === companyId && sameRegistration(loadingRegistrationId, registrationId)) return false
       if (force) return true
 
-      // Already have this company's accounts - asking again is wasted.
-      return !(status === 'succeeded' && loadedFor === companyId)
+      // Already have this company's (and registration's) accounts - asking again is wasted.
+      return !(status === 'succeeded' && loadedFor === companyId && sameRegistration(loadedRegistration, registrationId))
     },
+    getPendingMeta: ({ arg }, { getState }) => ({ registrationId: registrationOf(getState(), arg?.companyId) }),
   },
 )
 
@@ -115,8 +133,14 @@ const initialState = {
   // else".
   items: [],
   companyId: null,
+  // The GST registration the items were read for (null: none / old shape).
+  registrationId: null,
   status: 'idle', // 'idle' | 'loading' | 'succeeded' | 'failed'
   error: null,
+  // The newest request and what it is for - a late answer from an older one is dropped.
+  requestId: null,
+  loadingCompanyId: null,
+  loadingRegistrationId: null,
 
   // The Bank Name dropdown.
   names: [],
@@ -136,16 +160,26 @@ const bankSlice = createSlice({
   extraReducers: (builder) => {
     builder
       // ---- the accounts ----
-      .addCase(fetchBanks.pending, (state) => {
+      .addCase(fetchBanks.pending, (state, action) => {
+        const companyId = action.meta.arg?.companyId ?? null
+        const registrationId = action.meta.registrationId ?? null
+        // Another registration of the same company: its rows are not this one's - none shown meanwhile.
+        if (state.companyId === companyId && !sameRegistration(state.registrationId, registrationId)) state.items = []
         state.status = 'loading'
         state.error = null
+        state.requestId = action.meta.requestId
+        state.loadingCompanyId = companyId
+        state.loadingRegistrationId = registrationId
       })
       .addCase(fetchBanks.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.requestId) return
         state.status = 'succeeded'
         state.items = action.payload.items
         state.companyId = action.payload.companyId
+        state.registrationId = action.payload.registrationId ?? null
       })
       .addCase(fetchBanks.rejected, (state, action) => {
+        if (action.meta.requestId !== state.requestId) return
         state.status = 'failed'
         // The rows already in the store are LEFT ALONE: a refresh that could
         // not reach the server is no reason to throw away accounts the user
@@ -181,6 +215,8 @@ export const selectBankStatus = (state) => state.bank.status
 export const selectBankError = (state) => state.bank.error
 /** Which company the accounts in the store belong to - see selectLedgersCompanyId. */
 export const selectBanksCompanyId = (state) => state.bank.companyId
+/** Which GST registration they were read for (null: none / old shape). */
+export const selectBanksRegistrationId = (state) => state.bank.registrationId
 
 export const selectBankNames = (state) => state.bank.names
 export const selectBankOptionsStatus = (state) => state.bank.optionsStatus

@@ -12,6 +12,7 @@
 
 import { text } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
+import { withActiveGstRegistrationId, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 
 import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
 const TALLY_VOUCHERS_URL = 'invoice/tally-vouchers/'
@@ -114,7 +115,9 @@ const EDIT_INVOICE_URL = 'invoice/edit-document/'
  * every field under the name the voucher API sends it (buildVoucherEditPayload,
  * Voucher/voucherModel). Only a PDF-uploaded voucher (upload_type "pdf") is edited.
  */
-export const editVoucherDocument = (payload) => api.post(EDIT_INVOICE_URL, payload)
+export const editVoucherDocument = (payload, companyId) =>
+  // The company's selected GST registration (the active company's when none is named).
+  api.post(EDIT_INVOICE_URL, companyId ? withGstRegistrationId(payload, companyId) : withActiveGstRegistrationId(payload))
 
 /** The module a voucher goes to Tally under - sent as `module_name`, answered as `return_module_name`. */
 export const TALLY_VOUCHER_MODULE = 'invoice_voucher_create'

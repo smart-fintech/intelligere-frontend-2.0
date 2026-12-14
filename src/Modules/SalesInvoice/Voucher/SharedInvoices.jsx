@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Check, FileText, Inbox, X } from 'lucide-react'
+import { useSelector } from 'react-redux'
 
 import { ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Button } from '@/Components/ui/button'
@@ -8,8 +9,10 @@ import { invalidateQueries } from '@/Library/queryCache'
 import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import { PdfFrame } from '@/Modules/SalesInvoice/History/HistoryPdfModal'
+import { SELECT_GST_FOR_INVOICE } from '@/Services/Company/gstRegistrationService'
 import { fileUrlOf } from '@/Services/Global/apiHelpers'
 import { getSharedInvoices, respondToSharedInvoice } from '@/Services/Invoice/invoiceSharingService'
+import { selectIsAllGstSelected } from '@/Store/Slices/companySlice'
 
 /**
  * ADD VOUCHER (Purchase Invoice) - the documents other companies have shared
@@ -26,6 +29,9 @@ import { getSharedInvoices, respondToSharedInvoice } from '@/Services/Invoice/in
  * the list is asked for again, and the company's vouchers are read again
  * (an accepted one is now a Purchase Invoice voucher).
  *
+ * With All picked in the header's GST dropdown they can be read and declined,
+ * but not accepted: accepting makes a Purchase Invoice, which belongs to one GSTIN.
+ *
  *   company   the active company's record
  */
 const text = (value) => (value === null || value === undefined ? '' : String(value).trim())
@@ -38,6 +44,7 @@ export default function SharedInvoices({ company }) {
   const [chosenKey, setChosenKey] = useState(null)
   const [answering, setAnswering] = useState(null)
   const busy = useRef(false)
+  const gstRequired = useSelector(selectIsAllGstSelected)
 
   useEffect(() => {
     let current = true
@@ -149,12 +156,18 @@ export default function SharedInvoices({ company }) {
               </div>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-              <p className="text-sm">Are you sure you want to create a Purchase Invoice voucher for this invoice?</p>
+              {gstRequired ? (
+                <p className="text-sm text-destructive" role="alert">
+                  {SELECT_GST_FOR_INVOICE}
+                </p>
+              ) : (
+                <p className="text-sm">Are you sure you want to create a Purchase Invoice voucher for this invoice?</p>
+              )}
               <div className="flex gap-2">
                 <Button type="button" variant="outline" icon={X} loading={answering === 'decline'} disabled={answering !== null} onClick={() => answer(false)}>
                   Decline
                 </Button>
-                <Button type="button" icon={Check} loading={answering === 'accept'} disabled={answering !== null} onClick={() => answer(true)}>
+                <Button type="button" icon={Check} loading={answering === 'accept'} disabled={answering !== null || gstRequired} onClick={() => answer(true)}>
                   Accept
                 </Button>
               </div>

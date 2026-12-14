@@ -20,6 +20,7 @@
 import { EVENT_KIND, EVENT_KINDS, EVENT_STAGE, EVENT_STAGES } from '@/Constants/procurementAutomation'
 import { QUERY } from '@/Constants/queryKeys'
 import { invalidateQueries } from '@/Library/queryCache'
+import { gstRegistrationIdFor } from '@/Services/Company/activeGstRegistrationId'
 import { formatTime, isOnStep, parseTime, showTime12 } from '@/Library/timeOfDay'
 import { isHtmlEmpty, sanitizeHtml, toRichText } from '@/Utils/richText'
 
@@ -115,7 +116,13 @@ export const readEvents = (reply, kind) => {
   )
 }
 
-export const eventsKey = (companyId, kind) => [QUERY.PROCUREMENT_EVENTS, companyId, kind]
+/** The list's cache key - per company, kind and selected GST registration (another branch is another list). */
+export const eventsKey = (companyId, kind, registrationId = gstRegistrationIdFor(companyId)) => [
+  QUERY.PROCUREMENT_EVENTS,
+  companyId,
+  kind,
+  registrationId ?? '',
+]
 
 /**
  * A bid list (readEvents) with a live bid_update applied (ws/auction_bid/):
@@ -196,7 +203,7 @@ export const markCertificateVerified = (events, { eventId, vendorEmail, certific
 
 /** After a create, an edit or a cancel - the list on screen is read again at once. */
 export const refreshEvents = (companyId, kind) =>
-  invalidateQueries(QUERY.PROCUREMENT_EVENTS, { whose: [companyId, kind], refetchActive: true })
+  invalidateQueries(QUERY.PROCUREMENT_EVENTS, { whose: eventsKey(companyId, kind).slice(1), refetchActive: true })
 
 /** Whether an event can still be edited or cancelled. */
 export const isEditable = (event) => !event.cancelled && event.stage !== EVENT_STAGE.COMPLETED
