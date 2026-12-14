@@ -41,7 +41,7 @@ const isPdf = (file) => file.name.toLowerCase().endsWith('.pdf')
 export default function AiVoucher({ company, documentType, active }) {
   const createAction = useModuleAction('create')
   const [files, setFiles] = useState([])
-  const ai = useAiVoucherProcessing({ companyName: company.comp_name, companyId: company.company_id, documentType, active })
+  const ai = useAiVoucherProcessing({ companyName: company.comp_name, documentType, active })
   const uploading = ai.phase === 'uploading'
   const gstRequired = useSelector(selectIsAllGstSelected)
 

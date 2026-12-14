@@ -95,7 +95,7 @@ export default function useVoucherTallySend(companyId) {
       const result = await start()
       setSendingId(null)
       if (result.outcome !== 'busy') setResults((current) => ({ ...current, [`${companyId}:${documentId}`]: result }))
-      if (DONE.has(result.outcome)) invalidateQueries(QUERY.TALLY_VOUCHERS, { whose: companyId, refetchActive: true })
+      if (DONE.has(result.outcome)) invalidateQueries(QUERY.TALLY_VOUCHERS, { refetchActive: true })
       return result
     },
     [companyId],

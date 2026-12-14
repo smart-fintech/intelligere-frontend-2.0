@@ -686,7 +686,7 @@ export default function DocumentHistory({
       const reply = await regenerateVoucher({ companyId: company.company_id, documentId: row.source.document_id, documentType: typeOfRow(row, documentType) })
       toast.success(reply?.msg || 'Voucher regenerated.')
       // The voucher is the Voucher view's - read again wherever it is open.
-      invalidateQueries(QUERY.TALLY_VOUCHERS, { whose: company.company_id, refetchActive: true })
+      invalidateQueries(QUERY.TALLY_VOUCHERS, { refetchActive: true })
     } catch (failure) {
       toast.error(failure.message || 'The voucher could not be regenerated.')
     } finally {

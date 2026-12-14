@@ -72,7 +72,7 @@ export default function SharedInvoices({ company }) {
       toast.success(reply?.msg || (accepted ? 'Invoice accepted.' : 'Invoice declined.'))
       setChosenKey(null)
       reload()
-      if (accepted) invalidateQueries(QUERY.TALLY_VOUCHERS, { whose: companyId, refetchActive: true })
+      if (accepted) invalidateQueries(QUERY.TALLY_VOUCHERS, { refetchActive: true })
     } catch (failure) {
       toast.error(failure.message || 'The answer could not be sent.')
     } finally {

@@ -54,6 +54,7 @@ import {
   getTabulaCsvUrl,
   getVoucherSummary,
   saveLedgerMapping,
+  statementGstOf,
   uploadStatementAI,
   uploadStatementFile,
   verifyStatementRows,
@@ -390,6 +391,7 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
   const verifyRows = (list, withRefs = false) =>
     verifyStatementRows({
       companyId,
+      companyName,
       entryId,
       rows: list.map((entry) => toVerifyRow(entry, remainingLedger, withRefs ? refs[entry.sr_no] : undefined)),
     })
@@ -491,7 +493,8 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
       toTallyRow(entry, { companyName, bankLedger, email, remainingLedger, ref: refs[entry.sr_no] }),
     )
     pending.current = list
-    const started = await tally.start(buildBankStatementSocketMessage({ companyName, bank: bankLedger, rows, entryId }))
+    const { comp_gstin: compGstin } = statementGstOf(companyName)
+    const started = await tally.start(buildBankStatementSocketMessage({ companyName, bank: bankLedger, rows, entryId, compGstin }))
     if (!started) {
       pending.current = null
       finishSending()

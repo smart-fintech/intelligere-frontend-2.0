@@ -45,10 +45,12 @@ export const regenerateVoucher = (record) => api.post(REGENERATE_VOUCHER_URL, bu
 
 /**
  * POST invoice/export-documents-excel/ - the history's documents, as the
- * filters applied choose them (buildDocumentExportBody, historyHelpers)
+ * filters applied choose them (buildDocumentExportBody, historyHelpers), plus
+ * the company's selected gstin_registration_id ('' for All): that branch's
+ * documents + the company-level ones. The file, its columns too, is the backend's.
  *   -> { msg: "Excel exported successfully", file_name: "https://.../Invoice_x.xlsx" }
  */
-export const exportDocumentsExcel = (body) => api.post(EXPORT_DOCUMENTS_URL, body)
+export const exportDocumentsExcel = (body) => api.post(EXPORT_DOCUMENTS_URL, withGstRegistrationId(body, body.company_id))
 
 /**
  * POST invoice/business-document-history/  { company_id, gstin_registration_id?, date: "2025-2026", document_type }

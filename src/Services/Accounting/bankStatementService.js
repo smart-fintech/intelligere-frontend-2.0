@@ -25,6 +25,7 @@ import { api } from '@/Services/Global/apiService'
 import {
   gstRegistrationIdFor,
   gstRegistrationIdForCompanyName,
+  withGstRegistrationAndGstinByName,
   withGstRegistrationIdByName,
 } from '@/Services/Company/activeGstRegistrationId'
 import { MULTIPART, toList } from '@/Services/Global/apiHelpers'
@@ -102,12 +103,30 @@ export const getStatementPage = async ({ companyId, lastIndex = 0 }) => {
 }
 
 /**
+ * The company's selected GST registration, as this module sends it - its id and
+ * its own GSTIN, both from that one registration:
+ *
+ *   { gstin_registration_id: 7, comp_gstin: "24ABCDE1234F1Z5" }
+ *
+ * Both keys always: '' each for All and for a company with no registration,
+ * never another branch's. Read as the request or message is built.
+ */
+export const statementGstOf = (companyName) => {
+  const { gstin_registration_id = '', company_gstin = '' } = withGstRegistrationAndGstinByName({}, companyName)
+  return { gstin_registration_id, comp_gstin: company_gstin }
+}
+
+/**
  * Marks rows verified - the record that they were sent:
  *
- *   { company_id, bankstmnt_entry_id, data: [{ id: <sr_no>, Date, ledger, ... }] }
+ *   { company_id, bankstmnt_entry_id, data: [{ id: <sr_no>, Date, ledger, ... }],
+ *     gstin_registration_id, comp_gstin }   (statementGstOf)
  */
-export const verifyStatementRows = ({ companyId, entryId, rows }) =>
-  api.put(ENTRY_URL, withAppPlatform({ company_id: companyId, bankstmnt_entry_id: entryId, data: rows }))
+export const verifyStatementRows = ({ companyId, companyName, entryId, rows }) =>
+  api.put(
+    ENTRY_URL,
+    withAppPlatform({ company_id: companyId, bankstmnt_entry_id: entryId, data: rows, ...statementGstOf(companyName) }),
+  )
 
 /**
  * The verified rows of the statement and a summary per ledger:
@@ -201,18 +220,21 @@ export const BANK_STATEMENT_SOCKET_MODULE = 'bank_statement'
  * The Send to Tally message:
  *
  *   { payload: { company_name, bank_name, module_name: "bank_statement",
- *                bankstmnt_entry_id, data: [...] } }
+ *                bankstmnt_entry_id, data: [...], comp_gstin } }
  *
  * `bank` is the bank's ledger; `entryId` the bankstmnt_entry_id of the
  * interval-voucher/ reply, right after the module name; the rows are built by
- * toTallyRow (Modules/BankStatement/bankStatementModel).
+ * toTallyRow (Modules/BankStatement/bankStatementModel). `compGstin` is the
+ * selected GST registration's GSTIN ('' for All); a sender that gives none
+ * (Cheque Printing) sends no `comp_gstin` key.
  */
-export const buildBankStatementSocketMessage = ({ companyName, bank, rows, entryId }) => ({
+export const buildBankStatementSocketMessage = ({ companyName, bank, rows, entryId, compGstin }) => ({
   payload: {
     company_name: companyName,
     bank_name: bank,
     module_name: BANK_STATEMENT_SOCKET_MODULE,
     bankstmnt_entry_id: entryId,
     data: rows,
+    ...(compGstin === undefined ? {} : { comp_gstin: compGstin }),
   },
 })

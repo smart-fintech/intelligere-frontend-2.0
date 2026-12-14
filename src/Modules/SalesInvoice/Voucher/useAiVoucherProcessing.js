@@ -13,7 +13,7 @@ import {
 /**
  * AI VOUCHER'S UPLOAD AND ITS PROGRESS (Services/Invoice/aiInvoiceService):
  *
- *   const ai = useAiVoucherProcessing({ companyName, companyId, documentType, active })
+ *   const ai = useAiVoucherProcessing({ companyName, documentType, active })
  *
  *   ai.phase      'checking'    the first read of the company's latest upload
  *                 'idle'        nothing to show - the files can be chosen and sent
@@ -34,7 +34,7 @@ import {
  * pressed; never after an upload by itself, never because processing is still
  * going. One read at a time; an answer for a company no longer shown is dropped.
  */
-export function useAiVoucherProcessing({ companyName, companyId, documentType, active }) {
+export function useAiVoucherProcessing({ companyName, documentType, active }) {
   const [phase, setPhase] = useState('checking')
   const [progress, setProgress] = useState(null)
   const [sent, setSent] = useState(0)
@@ -71,7 +71,7 @@ export function useAiVoucherProcessing({ companyName, companyId, documentType, a
     setProgress(reply)
     setPhase(reply.finished ? 'finished' : 'processing')
     // The vouchers it made are in the company's list now.
-    if (reply.finished && reply.success > 0) invalidateQueries(QUERY.TALLY_VOUCHERS, { whose: companyId, refetchActive: true })
+    if (reply.finished && reply.success > 0) invalidateQueries(QUERY.TALLY_VOUCHERS, { refetchActive: true })
   }
   const fail = (asked, failure) => {
     if (companyRef.current !== asked) return

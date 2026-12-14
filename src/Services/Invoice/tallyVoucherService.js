@@ -12,20 +12,22 @@
 
 import { text } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
-import { withActiveGstRegistrationId, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
+import { gstRegistrationIdFor, withActiveGstRegistrationId, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 
 import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
 const TALLY_VOUCHERS_URL = 'invoice/tally-vouchers/'
 
 /**
- * POST invoice/tally-vouchers/  { company_id }  -> the company's vouchers,
- * grouped by document type:
+ * POST invoice/tally-vouchers/  { company_id, gstin_registration_id }  -> the
+ * vouchers of the selected GST registration's documents and the company-level
+ * ones ('' for All: every voucher of the company), grouped by document type:
  *   { "Sales Invoice": [...], "Purchase Invoice": [...], "Credit Note": [...], "Debit Note": [...] }
  * The answer is handed back exactly as it came; voucherGroupsOf reads the
  * groups out of it. Called through the shared cache (useTallyVouchers), never
  * straight from a screen.
  */
-export const getTallyVouchers = (companyId) => api.post(TALLY_VOUCHERS_URL, { company_id: companyId })
+export const getTallyVouchers = (companyId, registrationId = gstRegistrationIdFor(companyId)) =>
+  api.post(TALLY_VOUCHERS_URL, withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId }, companyId))
 
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 

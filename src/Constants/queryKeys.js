@@ -10,8 +10,8 @@
  *                       'Sales Invoice' or 'Purchase Invoice', each its own mappings
  *   KEYWORD_MAPPINGS    POST invoice/keyword-mapping/    [KEYWORD_MAPPINGS, companyId, documentType] - the
  *                       Voucher's product and ledger keywords, per side (useKeywordMappings)
- *   TALLY_VOUCHERS      POST invoice/tally-vouchers/     [TALLY_VOUCHERS, companyId] - one
- *                       answer per company, shared by Sales and Purchase Invoice
+ *   TALLY_VOUCHERS      POST invoice/tally-vouchers/     [TALLY_VOUCHERS, companyId, gstRegistrationId] - one
+ *                       answer per GST registration, shared by Sales and Purchase Invoice
  *   TALLY_VOUCHER_TYPES POST tally/voucher-list/        [TALLY_VOUCHER_TYPES, companyName] - the
  *                       company's voucher types, for every voucher of both modules
  *   APP_LEDGER_STOCK    POST invoice/app-ledger-product/    [APP_LEDGER_STOCK, companyId, documentType] - the ledgers and
