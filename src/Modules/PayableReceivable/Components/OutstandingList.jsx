@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { AlertCircle, ArrowLeftRight, Download, IndianRupee, 
   // Plus,
-   RefreshCw, SearchX, X } from 'lucide-react'
+   SearchX, X } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton,
   // RowActions, - for the Delete button, hidden for now
@@ -72,7 +72,6 @@ import { selectGstRegistrationIdForCompanyName } from '@/Store/Slices/companySli
  *
  *   syncing        Tally is working: the list area is the loader
  *   syncActions    the screen's Last Sync and Sync Now, for the header
- *   onRefresh      also runs on the header's Refresh
  *   emptyHint      what to say when there is nothing to list
  */
 
@@ -182,7 +181,7 @@ function PartyInvoices({ invoices, renderInvoice }) {
   )
 }
 
-export default function OutstandingList({ companyName, companyId, source, syncing, syncActions, onRefresh, emptyHint }) {
+export default function OutstandingList({ companyName, companyId, source, syncing, syncActions, emptyHint }) {
   // The company's selected GST registration: its invoices and the company-level ones (backend) - one entry per registration.
   const registrationId = useSelector((state) => selectGstRegistrationIdForCompanyName(state, companyName))
   const outstanding = useQuery({
@@ -191,7 +190,6 @@ export default function OutstandingList({ companyName, companyId, source, syncin
     staleTime: MASTER_DATA_STALE_MS,
   })
   const parties = outstanding.data?.parties ?? NO_PARTIES
-  const loading = outstanding.status === 'loading'
   const failed = outstanding.status === 'failed'
 
   /* ---------------- Filters ---------------- */
@@ -566,20 +564,6 @@ export default function OutstandingList({ companyName, companyId, source, syncin
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {syncActions}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            icon={RefreshCw}
-            loading={loading}
-            disabled={syncing}
-            onClick={() => {
-              outstanding.reload()
-              onRefresh?.()
-            }}
-          >
-            Refresh
-          </Button>
           {/* <Button type="button" variant="outline" size="sm" icon={Plus} disabled={syncing} onClick={() => setOpening({ ledger: '' })}>
             Add Opening Balance
           </Button> */}

@@ -39,7 +39,7 @@
 
 import { useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { AlertCircle, ArrowUpDown, Pencil, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { AlertCircle, ArrowUpDown, Pencil, Plus, SlidersHorizontal } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { YesNo } from '@/Components/Common/DetailList'
@@ -59,7 +59,6 @@ import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { useCustomFieldActions } from '@/Hooks/useCustomFieldActions'
 import useCustomFields from '@/Hooks/useCustomFields'
 import { useListView } from '@/Hooks/useListView'
-import { cn } from '@/Library/utils'
 import { selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { orDash } from '@/Utils/display'
 import CustomFieldFormModal from './CustomFieldFormModal'
@@ -343,18 +342,6 @@ export default function CustomFields() {
       <Panel
         title="Customised Fields"
         meta={companyName && rows.length > 0 ? `(Total Count: ${rows.length})` : undefined}
-        actions={
-          <Button
-            type="button"
-            size="sm"
-            onClick={reload}
-            disabled={!companyName || loading}
-            aria-label="Refresh customised fields"
-          >
-            <RefreshCw className={cn(loading && companyName && 'animate-spin')} />
-            Refresh
-          </Button>
-        }
       >
         {/* A failed refresh with rows still on screen: they stay, and this
             says why they have not changed. */}

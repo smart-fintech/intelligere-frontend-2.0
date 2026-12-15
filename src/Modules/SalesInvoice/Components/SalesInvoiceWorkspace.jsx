@@ -412,12 +412,8 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
   const profile = documentProfile(form)
   // A new company (Intelligere, or just fetched from Tally / another ERP) may
   // have no ledgers or products yet - said up front, read from the lists
-  // already loaded (no request of its own). Refresh reads the missing ones again.
+  // already loaded (no request of its own).
   const masterData = masterDataReadiness({ ledgers, products, productsRequired: !profile.services })
-  const refreshMasterData = () => {
-    if (masterData.missing.includes('ledgers')) ledgers.retry()
-    if (masterData.missing.includes('products')) products.retry()
-  }
   // A challan (or Inbound Challan): goods only - no GST, no ledgers to check, its own sheet and copies.
   const isChallanDoc = Boolean(profile.challan)
   // Purchase Invoice / Inbound Challan: no PDF made - the user's own file, uploaded when there is one.
@@ -1583,7 +1579,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
             </CardContent>
           </Card>
 
-          <MasterDataNotice readiness={masterData} onRefresh={refreshMasterData} />
+          <MasterDataNotice readiness={masterData} />
 
           {pendingEdit ? (
             <InlineAlert>Loading {String(pendingEdit.document_no ?? '').trim() || 'the document'} for editing...</InlineAlert>

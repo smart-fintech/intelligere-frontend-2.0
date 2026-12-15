@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, Plus, RefreshCw } from 'lucide-react'
+import { AlertCircle, Plus } from 'lucide-react'
 import { useSelector } from 'react-redux'
 import { useLocation, useNavigate } from 'react-router-dom'
 
@@ -198,16 +198,6 @@ export default function ProcurementScreen({ companyId, companyName }) {
         title={`${label}s`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              icon={RefreshCw}
-              loading={list.status === 'loading'}
-              onClick={list.reload}
-            >
-              Refresh
-            </Button>
             <Button type="button" size="sm" icon={Plus} loading={checking} title={createAction.title} disabled={!createAction.allowed} onClick={handleAdd}>
               Add {label}
             </Button>

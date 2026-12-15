@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, ChevronRight, RefreshCw, SendHorizontal, X } from 'lucide-react'
+import { ArrowLeft, ChevronRight, SendHorizontal, X } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton } from '@/Components/Common/DataList'
 import { Button } from '@/Components/ui/button'
@@ -118,18 +118,6 @@ export default function PreBidChatModal({ event, companyId, vendorEmail = null, 
           </p>
           <p className="truncate text-xs text-muted-foreground">{event.Auction_no}</p>
         </div>
-        {chat.live ? null : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            icon={RefreshCw}
-            tooltip="Not live - refresh to see new replies"
-            aria-label="Refresh the chat"
-            loading={chat.status === 'loading' && !loading}
-            onClick={chat.reload}
-          />
-        )}
         <Button
           type="button"
           variant="ghost"

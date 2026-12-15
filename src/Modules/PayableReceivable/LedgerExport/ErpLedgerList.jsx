@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { AlertCircle, ArrowLeftRight, Download, Landmark, Plus, RefreshCw, SearchX } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, Download, Landmark, Plus, SearchX } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, RowActions, StateMessage } from '@/Components/Common/DataList'
 import { SelectField } from '@/Components/Common/FormFields'
@@ -458,9 +458,6 @@ export default function ErpLedgerList({ companyName, companyId, companyAddress }
             onValueChange={changeYear}
             className="w-36"
           />
-          <Button type="button" variant="outline" size="sm" icon={RefreshCw} loading={erp.status === 'loading'} onClick={erp.reload}>
-            Refresh
-          </Button>
         </div>
       }
     >

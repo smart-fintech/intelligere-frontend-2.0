@@ -18,14 +18,12 @@
  * and read again on Refresh or when the company changes (useCompanyReport).
  */
 
-import { AlertCircle, CalendarX, RefreshCw } from 'lucide-react'
+import { AlertCircle, CalendarX } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
-import { Button } from '@/Components/ui/button'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import useCompanyReport from '@/Hooks/useCompanyReport'
-import { cn } from '@/Library/utils'
 import { getExpiredProducts } from '@/Services/Inventory/inventoryProductService'
 import ProductTable from './ProductTable'
 
@@ -72,18 +70,6 @@ export default function ExpiredProducts({ enabled = true }) {
     <Panel
       title="Expired Products"
       meta={expired.rows.length > 0 ? `(Total Count: ${expired.rows.length})` : undefined}
-      actions={
-        <Button
-          type="button"
-          size="sm"
-          onClick={expired.reload}
-          disabled={!companyName || loading}
-          aria-label="Refresh expired products"
-        >
-          <RefreshCw className={cn(loading && companyName && 'animate-spin')} />
-          Refresh
-        </Button>
-      }
     >
       {expired.status === 'failed' && expired.rows.length > 0 ? (
         <InlineAlert action={<RetryButton onClick={expired.reload} />}>{expired.error}</InlineAlert>

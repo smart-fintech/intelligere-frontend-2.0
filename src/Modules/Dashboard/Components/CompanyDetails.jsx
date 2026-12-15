@@ -39,7 +39,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { AlertCircle, Building2, ChevronRight, RefreshCw } from 'lucide-react'
+import { AlertCircle, Building2, ChevronRight } from 'lucide-react'
 
 import { CsvDownloadButton } from '@/Components/Common/CsvDownloadButton'
 import {
@@ -449,19 +449,6 @@ export default function CompanyDetails() {
           <Panel
             title="Company List"
             meta={`(Total Count: ${companies.length})`}
-            actions={
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={reload}
-                disabled={loading}
-                aria-label="Refresh company list"
-              >
-                <RefreshCw className={cn(loading && 'animate-spin')} />
-                Refresh
-              </Button>
-            }
           >
             {/* A failed refresh with rows still on screen: they stay, and this
                 says why they have not changed. */}

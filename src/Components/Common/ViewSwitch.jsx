@@ -16,7 +16,10 @@ import { cn } from '@/Library/utils'
  *     idPrefix="view"
  *   />
  *
- *   options        [{ value, label }]
+ *   options        [{ value, label, disabled?, disabledReason? }] - a
+ *                  `disabled` option is shown dimmed and cannot be chosen
+ *                  (click, keyboard or arrow keys); `disabledReason` is
+ *                  said on hover
  *   label          what the group is, for a screen reader
  *   idPrefix       each button's id is `${idPrefix}-${value}` - unique on the page
  *   className      optional - the strip's place in its screen
@@ -36,12 +39,17 @@ export function ViewSwitch({ options, value, onValueChange, label, idPrefix, cla
         <Label
           key={option.value}
           htmlFor={`${idPrefix}-${option.value}`}
+          title={option.disabled ? option.disabledReason : undefined}
           className={cn(
-            'flex cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors',
-            value === option.value ? 'bg-brand-soft font-semibold text-brand' : 'text-muted-foreground hover:text-brand',
+            'flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors',
+            option.disabled
+              ? 'cursor-not-allowed text-muted-foreground opacity-50'
+              : value === option.value
+                ? 'cursor-pointer bg-brand-soft font-semibold text-brand'
+                : 'cursor-pointer text-muted-foreground hover:text-brand',
           )}
         >
-          <RadioGroupItem id={`${idPrefix}-${option.value}`} value={option.value} />
+          <RadioGroupItem id={`${idPrefix}-${option.value}`} value={option.value} disabled={option.disabled} />
           {option.label}
         </Label>
       ))}

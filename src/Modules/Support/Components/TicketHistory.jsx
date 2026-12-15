@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, Download, Eye, Inbox, RefreshCw, SearchX } from 'lucide-react'
+import { AlertCircle, Download, Eye, Inbox, SearchX } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
@@ -248,20 +248,6 @@ export default function TicketHistory({ email }) {
     <Panel
       title="Latest Support History"
       meta={list.data ? ` (Total Count: ${view.total})` : undefined}
-      actions={
-        email ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            icon={RefreshCw}
-            loading={list.status === 'loading'}
-            onClick={list.reload}
-          >
-            Refresh
-          </Button>
-        ) : null
-      }
     >
       {renderList()}
     </Panel>

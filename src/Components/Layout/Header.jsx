@@ -55,6 +55,9 @@ const REPLY_TIMEOUT_MS = 15000
 /** Tally Gold: how long after Refresh's fetch is sent to read the recent companies. */
 const RECENT_COMPANIES_DELAY_MS = 5000
 
+/** "1 company", "3 companies". */
+const companiesLabel = (count) => `${count} compan${count === 1 ? 'y' : 'ies'}`
+
 /**
  * A browser-console line about the recent-companies step (ENV.DEBUG_LOGS).
  * The socket itself logs its messages as "[Header Tally WS] Message:".
@@ -111,6 +114,9 @@ export default function Header({ onToggleSidebar }) {
   const [preparing, setPreparing] = useState(false)
   const [recentCompanies, setRecentCompanies] = useState(null)
   const [deletingRecent, setDeletingRecent] = useState(false)
+  // Set the moment Continue starts, so a second click before the re-render
+  // (which disables the button) cannot send a second Delete.
+  const continuingRef = useRef(false)
   // A sub user's own switcher already shows the name.
   const companyLabel = isSilver && !subUser ? activeCompanyName.trim() : ''
   // The company being worked in - what the Refresh message is about.
@@ -273,10 +279,11 @@ export default function Header({ onToggleSidebar }) {
    * The Refresh button: the fetch_tally_company socket request, for everyone.
    * Tally Gold also reads tally/recent_companies/ RECENT_COMPANIES_DELAY_MS
    * later (showRecentCompanies). A Gold Refresh still in progress blocks
-   * another one.
+   * another one. Never for a sub user: the button is always disabled for them,
+   * whatever the company or its permissions.
    */
   const handleRefresh = () => {
-    if (!isTally) return
+    if (!isTally || subUser) return
     if (waitingRef.current || preparing || recentCompanies || goldCycleRef.current) return
     startFetchTallyCompany()
   }
@@ -319,24 +326,51 @@ export default function Header({ onToggleSidebar }) {
   }
 
   /**
-   * "Delete": `companyIds` are the UNTICKED companies (ticked = keep). None
-   * unticked -> no Delete call. Either way the modal then closes, which
-   * reloads the company list once.
+   * "Continue": `deleteIds` are the UNTICKED companies, `addIds` the ticked
+   * ones. Adding needs no request of its own - the Tally fetch has already
+   * created them (see RecentCompaniesModal), and the company list reloaded
+   * once the modal closes is what shows them. So only the existing Delete is
+   * sent, and only when something is unticked.
+   *
+   * The modal closes once that is done. If the Delete fails it stays open
+   * with the ticks as they were, and nothing is reported as done, so the
+   * user can try again or Continue Without Delete.
    */
-  const handleDeleteRecent = async (companyIds) => {
-    if (companyIds.length === 0) {
+  const handleContinueRecent = async (deleteIds, addIds) => {
+    if (continuingRef.current) return
+
+    if (deleteIds.length === 0) {
+      toast.success(`${companiesLabel(addIds.length)} added.`)
       closeRecentModal()
       return
     }
 
-    debug('Delete payload:', buildDeleteRecentCompaniesPayload(companyIds))
+    continuingRef.current = true
+    debug('Delete payload:', buildDeleteRecentCompaniesPayload(deleteIds))
     setDeletingRecent(true)
     try {
-      const response = await deleteRecentCompanies(companyIds)
-      toast.success(response?.msg || `Deleted ${companyIds.length} recent compan${companyIds.length === 1 ? 'y' : 'ies'}.`)
+      const response = await deleteRecentCompanies(deleteIds)
+
+      // The backend lists what it removed; only the caller's own companies
+      // go. Without that list, a 200 means all of them did.
+      const removed = Array.isArray(response?.deleted_ids)
+        ? new Set(response.deleted_ids.map(String))
+        : null
+      const deleted = removed ? deleteIds.filter((id) => removed.has(String(id))).length : deleteIds.length
+      const missed = deleteIds.length - deleted
+      const added = addIds.length ? `${companiesLabel(addIds.length)} added, ` : ''
+
+      if (missed > 0) {
+        toast.warning(`${added}${deleted} of ${deleteIds.length} deleted - ${companiesLabel(missed)} could not be deleted.`)
+      } else {
+        toast.success(`${added}${companiesLabel(deleted)} deleted.`)
+      }
     } catch (error) {
       console.error('[Header Tally] Recent companies delete failed:', error)
+      toast.error(`Could not delete the unticked companies: ${error.message}`)
+      return
     } finally {
+      continuingRef.current = false
       setDeletingRecent(false)
     }
 
@@ -403,10 +437,8 @@ export default function Header({ onToggleSidebar }) {
             CompanySwitcher, which holds that rule so this bar does not. */}
         {subUser ? <SubUserCompanySwitcher /> : <CompanySwitcher />}
 
-        {/* Refresh is for everybody. It asks the backend to re-read the
-            company the user is working in, which every ERP has - and an
-            Intelligere user, the one who can actually pick a company, needs
-            it most. */}
+        {/* Refresh (Tally users) asks the backend to re-read the company
+            the user is working in. A sub user sees it, always disabled. */}
         {/* Only when there is a name to show - no empty placeholder. */}
         {isTally && companyLabel && (
           <span
@@ -426,7 +458,8 @@ export default function Header({ onToggleSidebar }) {
             label="Refresh Company"
             icon={RefreshCw}
             onClick={handleRefresh}
-            disabled={refreshing || preparing || Boolean(recentCompanies)}
+            // Always disabled for a sub user - see handleRefresh.
+            disabled={subUser || refreshing || preparing || Boolean(recentCompanies)}
             // `animate-spin` is added only while a refresh is in progress.
             className={cn((refreshing || preparing) && '[&_svg]:animate-spin')}
           />
@@ -447,7 +480,7 @@ export default function Header({ onToggleSidebar }) {
             open
             companies={recentCompanies}
             busy={deletingRecent}
-            onDelete={handleDeleteRecent}
+            onContinue={handleContinueRecent}
             onSkip={handleSkipRecent}
             onCancel={handleCancelRecent}
           />

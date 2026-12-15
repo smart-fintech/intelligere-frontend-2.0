@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertCircle, Download, FileCheck, Printer, Receipt, RefreshCw, SearchX } from 'lucide-react'
+import { AlertCircle, Download, FileCheck, Printer, Receipt, SearchX } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, RowActions, StateMessage } from '@/Components/Common/DataList'
 import { Field } from '@/Components/Common/FormFields'
@@ -307,19 +307,6 @@ export default function ChequeHistory({ companyName, companyId, type }) {
       meta={list.data ? ` (Total Count: ${listView.total})` : undefined}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            icon={RefreshCw}
-            loading={list.status === 'loading'}
-            onClick={() => {
-              list.reload()
-              if (isPast) pending.reload()
-            }}
-          >
-            Refresh
-          </Button>
           {isPast ? (
             <Button type="button" variant="outline" size="sm" icon={Download} disabled={listView.total === 0} onClick={downloadCsv}>
               Download CSV

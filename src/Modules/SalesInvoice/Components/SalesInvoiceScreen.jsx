@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux'
 
 import { ListSkeleton } from '@/Components/Common/DataList'
 import { ViewSwitch } from '@/Components/Common/ViewSwitch'
+import { useFeatureAccess } from '@/Hooks/useModuleAccess'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import { toast } from '@/Library/toast'
 import ImsView from '@/Modules/PurchaseInvoice/Ims/ImsView'
@@ -11,7 +12,7 @@ import SalesInvoiceWorkspace from '@/Modules/SalesInvoice/Components/SalesInvoic
 import DocumentHistory from '@/Modules/SalesInvoice/History/DocumentHistory'
 import TallyVouchers from '@/Modules/SalesInvoice/Voucher/TallyVouchers'
 import VoucherModes from '@/Modules/SalesInvoice/Voucher/VoucherModes'
-import { isMsmeType } from '@/Services/Auth/accessService'
+import { FEATURE_PERMISSIONS, isMsmeType, noFeatureMessage } from '@/Services/Auth/accessService'
 import { SELECT_GST_FOR_INVOICE } from '@/Services/Company/gstRegistrationService'
 import { selectIsAllGstSelected } from '@/Store/Slices/companySlice'
 import { selectIsTallyErp, selectUserType } from '@/Store/Slices/profileSlice'
@@ -52,7 +53,10 @@ import { selectIsTallyErp, selectUserType } from '@/Store/Slices/profileSlice'
  *   prefillRequest   optional - a new document filled from elsewhere (Raise a
  *             PO): handed to the workspace (see its note), on Create Document
  *   ims       true - IMS beside Voucher: the GST portal's Invoice Management
- *             System (Purchase Invoice - ImsView), mounted once opened
+ *             System (Purchase Invoice - ImsView), mounted once opened. A sub
+ *             user without the IMS permission in the active company
+ *             (useFeatureAccess) sees it disabled and cannot open it - nor
+ *             stay on it if the permission goes while it is open
  */
 const VIEWS = [
   { value: 'create', label: 'Create Document' },
@@ -61,9 +65,13 @@ const VIEWS = [
   { value: 'voucher', label: 'Voucher' },
 ]
 const IMS_VIEW = { value: 'ims', label: 'IMS' }
+const NO_IMS_VIEW = Object.freeze({ ...IMS_VIEW, disabled: true, disabledReason: noFeatureMessage(FEATURE_PERMISSIONS.IMS) })
 
 export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', flow, history = {}, vouchers = {}, prefillRequest = null, ims = false }) {
   const [view, setView] = useState('create')
+  // IMS for a sub user only with the IMS permission (anyone else: always).
+  const imsAccess = useFeatureAccess(FEATURE_PERMISSIONS.IMS)
+  if (view === 'ims' && !imsAccess.allowed) setView('create')
   // A document filled from elsewhere is shown where it is filled in.
   const [seenPrefill, setSeenPrefill] = useState(null)
   if (prefillRequest && prefillRequest !== seenPrefill) {
@@ -96,6 +104,7 @@ export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', f
 
   const choose = (next) => {
     if (!next) return
+    if (next === 'ims' && !imsAccess.allowed) return
     if (next === 'voucher' && view !== 'voucher') setVoucherSelection((count) => count + 1)
     setView(next)
     if (next === 'history') setHistoryOpened(true)
@@ -119,7 +128,7 @@ export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', f
       <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_auto_1fr]">
         <h1 className="text-xl font-semibold text-brand">{title}</h1>
 
-        <ViewSwitch options={ims ? [...VIEWS, IMS_VIEW] : VIEWS} value={view} onValueChange={choose} label={`${title} view`} idPrefix="view" />
+        <ViewSwitch options={ims ? [...VIEWS, imsAccess.allowed ? IMS_VIEW : NO_IMS_VIEW] : VIEWS} value={view} onValueChange={choose} label={`${title} view`} idPrefix="view" />
 
         {/*<p className="truncate text-sm text-muted-foreground sm:text-right">{company.comp_name}</p>*/}
       </div>

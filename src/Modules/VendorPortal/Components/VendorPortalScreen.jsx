@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, Inbox, RefreshCw } from 'lucide-react'
+import { AlertCircle, Inbox } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
 import { ViewSwitch } from '@/Components/Common/ViewSwitch'
-import { Button } from '@/Components/ui/button'
 import { EVENT_KIND, EVENT_KINDS, EVENT_STAGE, VENDOR_REFRESH_MS } from '@/Constants/procurementAutomation'
 import PreBidChatModal from '@/Modules/Procurement/Components/PreBidChatModal'
 import VendorEventCard from '@/Modules/VendorPortal/Components/VendorEventCard'
@@ -131,18 +130,6 @@ export default function VendorPortalScreen({ email, lists }) {
       <Panel
         title={`${label}s`}
         meta={running ? 'Updates every 20 seconds while a Financial Bid runs' : undefined}
-        actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            icon={RefreshCw}
-            loading={list.status === 'loading'}
-            onClick={reload}
-          >
-            Refresh
-          </Button>
-        }
       >
         {renderList()}
       </Panel>

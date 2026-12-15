@@ -71,7 +71,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { AlertCircle, CloudDownload, Package, RefreshCw } from 'lucide-react'
+import { AlertCircle, CloudDownload, Package } from 'lucide-react'
 
 import { CsvDownloadButton } from '@/Components/Common/CsvDownloadButton'
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
@@ -85,7 +85,6 @@ import useProductUnits from '@/Hooks/useProductUnits'
 import useVendorOptions from '@/Hooks/useVendorOptions'
 import { useWebSocket } from '@/Hooks/useWebSocket'
 import { toast } from '@/Library/toast'
-import { cn } from '@/Library/utils'
 import { CSV_SOURCES } from '@/Services/Global/csvService'
 import {
   BASIC_PRODUCT_ERP,
@@ -388,17 +387,6 @@ export default function BasicProducts() {
           meta={companyName && rows.length > 0 ? `(Total Count: ${rows.length})` : undefined}
           actions={
             <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                onClick={reload}
-                disabled={!companyName || loading || syncing}
-                aria-label="Refresh product list"
-              >
-                <RefreshCw className={cn(loading && companyName && 'animate-spin')} />
-                Refresh
-              </Button>
-
               {/* Fetches from Tally, so only Tally users get it. */}
               {isTally ? (
                 <Button

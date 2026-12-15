@@ -1,7 +1,5 @@
-import { RefreshCw } from 'lucide-react'
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
 
-import { Button } from '@/Components/ui/button'
 import { ROUTES } from '@/Constants/routes'
 
 import { PaymentHistory } from '../Components/PaymentHistory'
@@ -34,7 +32,7 @@ export default function PaymentPage() {
   return (
     <div className="space-y-3 p-4 sm:p-6">
       {/* The old header: title left, the two sections as small radios in
-          the middle, and the refresh button right. */}
+          the middle. */}
       <div className="grid grid-cols-[1fr_auto] items-center gap-2 md:grid-cols-[1fr_auto_1fr]">
         <h1 className="text-2xl font-bold text-brand">Payment</h1>
 
@@ -59,18 +57,6 @@ export default function PaymentPage() {
               </label>
             )
           })}
-        </div>
-
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            size="icon"
-            aria-label="Refresh"
-            tooltip="Refresh"
-            icon={RefreshCw}
-            onClick={() => window.location.reload()}
-            className="border-brand bg-brand text-brand-foreground hover:bg-brand-dark hover:text-brand-foreground"
-          />
         </div>
       </div>
 

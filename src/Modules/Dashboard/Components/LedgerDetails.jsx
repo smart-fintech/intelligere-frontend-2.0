@@ -29,7 +29,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
-  AlertCircle, BookOpen, CloudDownload, Lock, RefreshCw,
+  AlertCircle, BookOpen, CloudDownload, Lock,
   // Trash2 
 } from 'lucide-react'
 
@@ -57,7 +57,6 @@ import { useListView } from '@/Hooks/useListView'
 import useSectionAccess from '@/Hooks/useSectionAccess'
 import { useWebSocket } from '@/Hooks/useWebSocket'
 import { toast } from '@/Library/toast'
-import { cn } from '@/Library/utils'
 import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
 import { CSV_SOURCES } from '@/Services/Global/csvService'
 import {
@@ -655,18 +654,6 @@ export default function LedgerDetails() {
               }
               actions={
                 <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    onClick={reload}
-                    disabled={loading || syncing || !companyId}
-                    aria-label="Refresh ledger list"
-                  >
-                    <RefreshCw className={cn(loading)} />
-                    Refresh
-                  </Button>
-
                   {/* Fetches the ledgers from Tally, then reloads the list. */}
                   {isTally && access.create && (
                     <Button

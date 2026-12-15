@@ -54,12 +54,11 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { AlertCircle, CopyPlus, Lock, Package, Plus, RefreshCw } from 'lucide-react'
+import { AlertCircle, CopyPlus, Lock, Package, Plus } from 'lucide-react'
 
 import { ActionDropdown } from '@/Components/Common/ActionDropdown'
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
-import { Button } from '@/Components/ui/button'
 import { ENV } from '@/Config/env'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import useCustomFields from '@/Hooks/useCustomFields'
@@ -68,7 +67,6 @@ import useProducts from '@/Hooks/useProducts'
 import useSectionAccess from '@/Hooks/useSectionAccess'
 import useVendorOptions from '@/Hooks/useVendorOptions'
 import useWarehouseOptions from '@/Hooks/useWarehouseOptions'
-import { cn } from '@/Library/utils'
 import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
 import { hasSingleWarehouseLimit, isSkuManagementEnabled } from '@/Services/Inventory/inventoryService'
 import { isProductCategory, PRODUCT_CATEGORY, productEditSource } from '../productList'
@@ -312,18 +310,6 @@ export default function Products() {
         meta={access.view && products.rows.length > 0 ? `(Total Count: ${products.rows.length})` : undefined}
         actions={
           <div className="flex items-center gap-2">
-            {access.view ? (
-              <Button
-                type="button"
-                size="sm"
-                onClick={products.reload}
-                disabled={!companyId || loadingProducts}
-                aria-label="Refresh products"
-              >
-                <RefreshCw className={cn(loadingProducts && companyId && 'animate-spin')} />
-                Refresh
-              </Button>
-            ) : null}
             {addButton}
           </div>
         }

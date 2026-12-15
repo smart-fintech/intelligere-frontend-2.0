@@ -1,4 +1,4 @@
-import { AlertCircle, FolderOpen, RefreshCw, SearchX, Users } from 'lucide-react'
+import { AlertCircle, FolderOpen, SearchX, Users } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
@@ -113,18 +113,6 @@ export default function DocuVaultUsers({ companyName, list, onOpen }) {
     <Panel
       title={`Users of ${companyName}`}
       meta={list.data ? ` (Total Count: ${view.total})` : undefined}
-      actions={
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          icon={RefreshCw}
-          loading={list.status === 'loading'}
-          onClick={list.reload}
-        >
-          Refresh
-        </Button>
-      }
     >
       {renderList()}
     </Panel>

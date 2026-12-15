@@ -7,7 +7,7 @@ import { Loader, formatBytes } from '@/Components/Common/Loader'
 import { Button } from '@/Components/ui/button'
 import { toast } from '@/Library/toast'
 import SelectGstNotice from '@/Modules/SalesInvoice/Components/SelectGstNotice'
-import AiVoucherProgress, { RefreshButton } from '@/Modules/SalesInvoice/Voucher/AiVoucherProgress'
+import AiVoucherProgress from '@/Modules/SalesInvoice/Voucher/AiVoucherProgress'
 import { useAiVoucherProcessing } from '@/Modules/SalesInvoice/Voucher/useAiVoucherProcessing'
 import { AI_INVOICE_ACCEPT } from '@/Services/Invoice/aiInvoiceService'
 import { selectIsAllGstSelected } from '@/Store/Slices/companySlice'
@@ -70,7 +70,6 @@ export default function AiVoucher({ company, documentType, active }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <RefreshButton ai={ai} />
           {files.length ? (
             <Button type="button" variant="ghost" size="sm" icon={Trash2} disabled={uploading} onClick={() => setFiles([])}>
               Clear All

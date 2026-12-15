@@ -1,4 +1,4 @@
-import { AlertCircle, ChevronLeft, ChevronRight, Info, RefreshCw, Send } from 'lucide-react'
+import { AlertCircle, ChevronLeft, ChevronRight, Info, Send } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
@@ -162,9 +162,6 @@ export default function EntriesPanel({ batch, isTally, busy, entryCount, meta, n
               Upload or fetch again
             </Button>
           ) : null} */}
-          <Button type="button" variant="outline" size="sm" icon={RefreshCw} loading={batch.status === 'loading' && !firstLoad} disabled={busy} onClick={batch.reload}>
-            Refresh
-          </Button>
         </div>
       }
     >

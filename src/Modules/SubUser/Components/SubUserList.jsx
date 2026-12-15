@@ -30,7 +30,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Eye, Pencil, Plus, RefreshCw, Users } from 'lucide-react'
+import { AlertCircle, Eye, Pencil, Plus, Users } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
@@ -319,9 +319,6 @@ export default function SubUserList() {
         meta={`(Total Count: ${rows.length})`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" icon={RefreshCw} loading={loading} onClick={reload}>
-              Refresh
-            </Button>
             <Button type="button" variant="default" size="sm" icon={Plus} onClick={() => setForm({ mode: 'create' })}>
               Create Sub User
             </Button>

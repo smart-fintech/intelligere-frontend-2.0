@@ -14,8 +14,9 @@
  *                    they can hand out (getCompanyModules)
  *   Premium Modules  its `premium_modules`        the company record itself,
  *                    all but Inventory Management (a sub user parent gets
- *                    it too) - for every user type, an Accounting
- *                    Professional's included
+ *                    it too). Not shown at all to an Accounting
+ *                    Professional - on an Edit, what was saved is still
+ *                    sent back as it was (the form keeps it, unseen)
  *   Permissions      the fixed list - the same for every company, except
  *                    Product Details: always for an Accounting
  *                    Professional; otherwise only for a company with
@@ -197,7 +198,7 @@ export default function SubUserCompanyCard({
     ? [
         withRole && config.roleName,
         `${modules.active.filter((name) => config.activeModules.includes(name)).length} active`,
-        `${modules.premium.filter((name) => config.premiumModules.includes(name)).length} premium`,
+        !professional && `${modules.premium.filter((name) => config.premiumModules.includes(name)).length} premium`,
       ]
         .filter(Boolean)
         .join(' \u00b7 ')
@@ -342,15 +343,18 @@ export default function SubUserCompanyCard({
                   onChange={(activeModules) => onChange({ activeModules })}
                 />
 
-                <CheckboxGroup
-                  idPrefix={`${idPrefix}-premium`}
-                  label="Premium Modules"
-                  options={asOptions(modules.premium)}
-                  selected={config.premiumModules}
-                  disabled={disabled}
-                  emptyText="This company has no premium modules."
-                  onChange={(premiumModules) => onChange({ premiumModules })}
-                />
+                {/* Not for an Accounting Professional - see the note at the top. */}
+                {professional ? null : (
+                  <CheckboxGroup
+                    idPrefix={`${idPrefix}-premium`}
+                    label="Premium Modules"
+                    options={asOptions(modules.premium)}
+                    selected={config.premiumModules}
+                    disabled={disabled}
+                    emptyText="This company has no premium modules."
+                    onChange={(premiumModules) => onChange({ premiumModules })}
+                  />
+                )}
 
                 <CheckboxGroup
                   idPrefix={`${idPrefix}-permission`}

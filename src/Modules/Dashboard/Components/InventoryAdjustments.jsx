@@ -25,7 +25,7 @@
  */
 
 import { Fragment, useCallback, useMemo, useState } from 'react'
-import { AlertCircle, FileText, Plus, RefreshCw, Scale, X } from 'lucide-react'
+import { AlertCircle, FileText, Plus, Scale, X } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { SelectField } from '@/Components/Common/FormFields'
@@ -402,12 +402,6 @@ export default function InventoryAdjustments() {
       <Panel
         title="Inventory Adjustments"
         meta={adjustments.rows.length > 0 ? `(Total Count: ${adjustments.rows.length})` : undefined}
-        actions={
-          <Button type="button" size="sm" onClick={adjustments.reload} disabled={loading} aria-label="Refresh inventory adjustments">
-            <RefreshCw className={cn(loading && 'animate-spin')} />
-            Refresh
-          </Button>
-        }
       >
         {/* A failed refresh with records still on screen: they stay, and this says why they have not changed. */}
         {adjustments.status === 'failed' && adjustments.rows.length > 0 ? <InlineAlert action={<RetryButton onClick={adjustments.reload} />}>{adjustments.error}</InlineAlert> : null}

@@ -7,6 +7,7 @@ import { ViewSwitch } from '@/Components/Common/ViewSwitch'
 import { Button } from '@/Components/ui/button'
 import { PR_VIEW, PR_VIEW_OPTIONS } from '@/Constants/payableReceivable'
 import { MASTER_DATA_STALE_MS, QUERY } from '@/Constants/queryKeys'
+import { useFeatureAccess } from '@/Hooks/useModuleAccess'
 import { invalidateQueries, useQuery } from '@/Library/queryCache'
 import OutstandingList from '@/Modules/PayableReceivable/Components/OutstandingList'
 import LedgerExportScreen from '@/Modules/PayableReceivable/LedgerExport/LedgerExportScreen'
@@ -17,6 +18,7 @@ import {
   buildReceivablePayableSyncMessage,
   getLastSync,
 } from '@/Services/Accounting/payableReceivableService'
+import { FEATURE_PERMISSIONS, noFeatureMessage } from '@/Services/Auth/accessService'
 import { selectIsTallyErp } from '@/Store/Slices/profileSlice'
 
 /**
@@ -32,6 +34,10 @@ import { selectIsTallyErp } from '@/Store/Slices/profileSlice'
  * what is held, so it asks first once there is data to lose. Its loader,
  * failures and timeout are useTallySync's. A user on another ERP has neither:
  * nothing there comes from Tally.
+ *
+ * A SUB USER may Sync Now only with "Send to Tally" in the active company
+ * (useFeatureAccess) - without it the button is disabled and the sync cannot
+ * be started from its confirm either. Anyone else, as before.
  */
 
 const SYNC_MESSAGES = Object.freeze({
@@ -67,7 +73,12 @@ export default function PayableReceivableScreen({ companyName, companyId }) {
     },
   })
 
+  // A sub user's Sync Now needs Send to Tally in the active company - see the note at the top.
+  const sendToTally = useFeatureAccess(FEATURE_PERMISSIONS.SEND_TO_TALLY)
+  const canSync = sendToTally.allowed
+
   const syncNow = () => {
+    if (!canSync) return
     if (syncedAt) setConfirmingSync(true)
     else sync.start()
   }
@@ -88,7 +99,16 @@ export default function PayableReceivableScreen({ companyName, companyId }) {
       <span className="text-xs text-muted-foreground" title={lastSync.error || lastSync.data?.message || undefined}>
         <span className="font-medium">Last Sync:</span> {lastSyncText}
       </span>
-      <Button type="button" variant="secondary" size="sm" icon={Download} loading={sync.syncing} onClick={syncNow}>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        icon={Download}
+        loading={sync.syncing}
+        disabled={!canSync}
+        title={sendToTally.known && !canSync ? noFeatureMessage(FEATURE_PERMISSIONS.SEND_TO_TALLY) : undefined}
+        onClick={syncNow}
+      >
         {sync.syncing ? 'Syncing...' : 'Sync Now'}
       </Button>
     </>
@@ -124,8 +144,7 @@ export default function PayableReceivableScreen({ companyName, companyId }) {
           source={view}
           syncing={sync.syncing}
           syncActions={syncActions}
-          onRefresh={isTally ? lastSync.reload : undefined}
-          emptyHint={isTally && !syncedAt ? 'Use Sync Now to bring this company’s data over from Tally.' : undefined}
+          emptyHint={isTally && !syncedAt && canSync ? 'Use Sync Now to bring this company’s data over from Tally.' : undefined}
         />
       )}
 
@@ -138,7 +157,7 @@ export default function PayableReceivableScreen({ companyName, companyId }) {
         variant="secondary"
         onConfirm={() => {
           setConfirmingSync(false)
-          sync.start()
+          if (canSync) sync.start()
         }}
       />
     </div>

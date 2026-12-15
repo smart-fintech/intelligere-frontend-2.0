@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AlertCircle, Landmark, RefreshCw, Save } from 'lucide-react'
+import { AlertCircle, Landmark, Save } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, RowActions, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
@@ -237,11 +237,6 @@ export default function BankEntries({ companyId, bankEntries, ledgers, onOpenDet
     <Panel
       title="Bank Entries"
       meta={bankEntries.data ? ` (${groups.reduce((sum, group) => sum + group.entries.length, 0)})` : undefined}
-      actions={
-        <Button type="button" variant="outline" size="sm" icon={RefreshCw} loading={reading} disabled={Boolean(busy)} onClick={bankEntries.reload}>
-          Refresh
-        </Button>
-      }
     >
       {renderBody()}
     </Panel>

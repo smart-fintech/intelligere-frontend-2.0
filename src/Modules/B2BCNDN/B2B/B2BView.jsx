@@ -380,20 +380,6 @@ export default function B2BView({ companyId, companyName, isTally, canCreateLedg
             >
               Ledger Mapping
             </Button>
-            {/* Only once an upload has brought entries - before that nothing asks the API. */}
-            {read.total > 0 ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                icon={RefreshCw}
-                loading={batch.status === 'loading' && read.total > 0}
-                disabled={busy}
-                onClick={batch.reload}
-              >
-                Refresh
-              </Button>
-            ) : null}
           </div>
         }
         footer={footer}

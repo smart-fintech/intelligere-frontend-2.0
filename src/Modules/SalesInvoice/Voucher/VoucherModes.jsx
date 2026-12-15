@@ -29,6 +29,12 @@ import TallyVouchers from '@/Modules/SalesInvoice/Voucher/TallyVouchers'
  *   aiDocumentType  AI Voucher's document_type - 'Purchase Invoice' | 'Sales Invoice'
  *   active          the voucher view is on screen (AI Voucher's progress is asked for only then)
  *   selection       the times the Voucher view was chosen - TallyVouchers reads the latest each time
+ *
+ * Every switch of the radio (View Voucher <-> AI Voucher / Add Voucher, either way)
+ * counts as one more selection too, so TallyVouchers reads invoice/tally-vouchers/
+ * and invoice/app-ledger-product/ again - once each per switch, sharing a request
+ * already on its way (useTallyVouchers / useAppLedgerStock). Picking another
+ * Add Voucher entry while one is shown is not a switch.
  */
 const ADD_MODES = Object.freeze({ shared: 'Add Voucher', ai: 'AI Voucher' })
 
@@ -39,16 +45,22 @@ export default function VoucherModes({ company, parties, options, addModes = ['s
   const [mode, setMode] = useState('view')
   const [addMode, setAddMode] = useState(addModes[0])
   const [opened, setOpened] = useState({})
+  // The radio switches so far - added to `selection` below.
+  const [switches, setSwitches] = useState(0)
+  const switchTo = (next) => {
+    if (next !== mode) setSwitches((count) => count + 1)
+    setMode(next)
+  }
 
   const open = (next) => {
     setAddMode(next)
-    setMode('add')
+    switchTo('add')
     setOpened((current) => (current[next] ? current : { ...current, [next]: true }))
   }
   const choose = (next) => {
     if (!next) return
     if (next === 'add') open(addMode)
-    else setMode(next)
+    else switchTo(next)
   }
   const showing = (kind) => mode === 'add' && addMode === kind
 
@@ -95,7 +107,7 @@ export default function VoucherModes({ company, parties, options, addModes = ['s
       </RadioGroup>
 
       <div hidden={mode !== 'view'}>
-        <TallyVouchers company={company} parties={parties} {...options} selection={selection} />
+        <TallyVouchers company={company} parties={parties} {...options} selection={selection + switches} />
       </div>
       {opened.shared ? (
         <div hidden={!showing('shared')}>

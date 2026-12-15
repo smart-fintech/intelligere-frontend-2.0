@@ -38,7 +38,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { AlertCircle, Info, Plus, RefreshCw, Warehouse } from 'lucide-react'
+import { AlertCircle, Info, Plus, Warehouse } from 'lucide-react'
 
 import { ListSkeleton, InlineAlert, RetryButton, RowActions, StateMessage } from '@/Components/Common/DataList'
 import { YesNo } from '@/Components/Common/DetailList'
@@ -57,7 +57,6 @@ import { useListView } from '@/Hooks/useListView'
 import useMasterDetails from '@/Hooks/useMasterDetails'
 import useWarehouses from '@/Hooks/useWarehouses'
 import { toast } from '@/Library/toast'
-import { cn } from '@/Library/utils'
 import { hasSingleWarehouseLimit } from '@/Services/Inventory/inventoryService'
 import { deleteWarehouse, getWarehouseId } from '@/Services/Inventory/warehouseService'
 import { selectCompanyStatus } from '@/Store/Slices/companySlice'
@@ -333,18 +332,6 @@ export default function Warehouses() {
       <Panel
         title="Warehouse List"
         meta={companyId && rows.length > 0 ? `(Total Count: ${rows.length})` : undefined}
-        actions={
-          <Button
-            type="button"
-            size="sm"
-            onClick={reload}
-            disabled={!companyId || loading}
-            aria-label="Refresh warehouse list"
-          >
-            <RefreshCw className={cn(loading && companyId && 'animate-spin')} />
-            Refresh
-          </Button>
-        }
       >
         {/* A failed refresh with rows still on screen: they stay, and this
             says why they have not changed. */}

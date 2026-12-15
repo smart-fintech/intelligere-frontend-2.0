@@ -2,19 +2,24 @@
  * "Delete Company" - asked before a Tally Gold user's Refresh when the
  * backend still has recent companies on record.
  *
- * Every recent company is listed with a checkbox, ALL TICKED when it opens:
+ * The recent companies are the ones the Tally fetch has JUST created (GET
+ * tally/recent_companies/ returns the caller's companies made in the last
+ * 15 seconds), so "adding" one means keeping it: there is no add request,
+ * the company list reloaded after the modal closes is what shows it. Every
+ * company is listed with a checkbox, NONE TICKED when it opens - the old
+ * app's "Company Fetch From Tally" rule:
  *
- *   ticked     KEEP it     - never sent to the Delete API
+ *   ticked     ADD it      - kept, never sent to the Delete API
  *   unticked   DELETE it   - its Comp_id goes in the payload
  *
- * Both buttons end with the Refresh carrying on; only "Delete" (with at least
- * one company unticked) calls the Delete API first.
+ * "Continue" hands both lists to the screen, which deletes the unticked ones
+ * (none unticked -> no Delete call). "Continue Without Delete" keeps them all.
  *
  *   <RecentCompaniesModal
  *     open={Boolean(recent)}
  *     companies={recent ?? []}          [{ Comp_id, Comp_name }]
- *     busy={deleting}
- *     onDelete={(ids) => ...}           ids of the UNTICKED companies (may be [])
+ *     busy={processing}
+ *     onContinue={(deleteIds, addIds) => ...}   UNTICKED / TICKED ids (either may be [])
  *     onSkip={() => ...}                "Continue Without Delete"
  *     onCancel={() => ...}              the X / Escape / backdrop
  *   />
@@ -34,28 +39,30 @@ export default function RecentCompaniesModal({
   open,
   companies = [],
   busy = false,
-  onDelete,
+  onContinue,
   onSkip,
   onCancel,
 }) {
-  // The Comp_ids the user UNTICKED - the ones to delete. Empty means every
-  // company is ticked (kept), which is how each opening starts: the modal is
-  // unmounted while closed.
-  const [unticked, setUnticked] = useState(() => new Set())
+  // The Comp_ids the user TICKED - the ones to add (keep). Empty means none
+  // is ticked, which is how each opening starts: the modal is unmounted
+  // while closed, so no tick survives from an earlier Refresh.
+  const [ticked, setTicked] = useState(() => new Set())
 
   const toggle = (companyId, checked) => {
-    setUnticked((previous) => {
+    setTicked((previous) => {
       const next = new Set(previous)
-      if (checked) next.delete(companyId)
-      else next.add(companyId)
+      if (checked) next.add(companyId)
+      else next.delete(companyId)
       return next
     })
   }
 
   // In the list's own order, so the payload reads the same as the screen.
-  const deleteIds = companies
-    .map((company) => company.Comp_id)
-    .filter((companyId) => unticked.has(companyId))
+  // A Set per id, so a company listed twice is still sent once.
+  const unique = (ids) => [...new Set(ids)]
+  const allIds = companies.map((company) => company.Comp_id)
+  const addIds = unique(allIds.filter((companyId) => ticked.has(companyId)))
+  const deleteIds = unique(allIds.filter((companyId) => !ticked.has(companyId)))
 
   return (
     <Modal
@@ -64,7 +71,7 @@ export default function RecentCompaniesModal({
         if (!next && !busy) onCancel?.()
       }}
       title="Delete Company"
-      description="Untick the recent companies to delete before fetching from Tally. Ticked companies are kept."
+      description="Tick the recent companies to add before fetching from Tally. Unticked companies are deleted."
       size="sm"
       closeOnBackdropClick={!busy}
       closeOnEsc={!busy}
@@ -78,11 +85,10 @@ export default function RecentCompaniesModal({
           {companies.length > 0 && (
             <Button
               type="button"
-              variant="destructive"
               loading={busy}
-              onClick={() => onDelete?.(deleteIds)}
+              onClick={() => onContinue?.(deleteIds, addIds)}
             >
-              {deleteIds.length > 0 ? `Delete (${deleteIds.length})` : 'Delete'}
+              Continue
             </Button>
           )}
         </>
@@ -100,7 +106,7 @@ export default function RecentCompaniesModal({
             <li key={company.Comp_id} className="flex items-center gap-2">
               <Checkbox
                 id={inputId}
-                checked={!unticked.has(company.Comp_id)}
+                checked={ticked.has(company.Comp_id)}
                 disabled={busy}
                 onCheckedChange={(checked) => toggle(company.Comp_id, checked === true)}
               />
@@ -111,6 +117,12 @@ export default function RecentCompaniesModal({
           )
         })}
       </ul>
+
+      {companies.length > 0 && (
+        <p className="mt-3 text-xs text-muted-foreground" aria-live="polite">
+          {addIds.length} to add, {deleteIds.length} to delete
+        </p>
+      )}
     </Modal>
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertCircle, ArrowLeftRight, Download, RefreshCw } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, Download } from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import { ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
@@ -7,6 +7,7 @@ import { Loader } from '@/Components/Common/Loader'
 import { Panel } from '@/Components/Common/Panel'
 import { Button } from '@/Components/ui/button'
 import { MASTER_DATA_STALE_MS, QUERY } from '@/Constants/queryKeys'
+import { useFeatureAccess } from '@/Hooks/useModuleAccess'
 import { invalidateQueries, useQuery } from '@/Library/queryCache'
 import LedgerReport from '@/Modules/PayableReceivable/LedgerExport/LedgerReport'
 import LedgerSyncModal from '@/Modules/PayableReceivable/LedgerExport/LedgerSyncModal'
@@ -14,6 +15,7 @@ import { PARTY_GROUPS, groupLedgers, partyGroupsOnly } from '@/Modules/PayableRe
 import { readLastSync } from '@/Modules/PayableReceivable/payableReceivable'
 import useTallySync from '@/Modules/PayableReceivable/useTallySync'
 import { TALLY_LEDGER_EXPORT_MODULE, buildLedgerExportSyncMessage, getLedgerLastSync } from '@/Services/Accounting/ledgerExportService'
+import { FEATURE_PERMISSIONS, noFeatureMessage } from '@/Services/Auth/accessService'
 import {
   fetchLedgers,
   selectLedgerError,
@@ -32,6 +34,10 @@ import {
  * The groups and ledgers the report offers are the company's own, from the
  * shared ledger store - only the party groups (PARTY_GROUPS), each with its
  * own ledgers. A ledger with nothing synced for it reports "No data found".
+ *
+ * A SUB USER may Sync Now only with "Send to Tally" in the active company
+ * (useFeatureAccess), as on the Payable / Receivable lists: without it the
+ * button is disabled and no period can be sent. Anyone else, as before.
  */
 
 const NO_RANGE = Object.freeze({ startMonth: '', startYear: '', endMonth: '', endYear: '' })
@@ -80,9 +86,14 @@ export default function TallyLedgerExport({ companyName, companyId, companyAddre
     },
   })
 
+  // A sub user's Sync Now needs Send to Tally in the active company - see the note at the top.
+  const sendToTally = useFeatureAccess(FEATURE_PERMISSIONS.SEND_TO_TALLY)
+  const canSync = sendToTally.allowed
+
   const startSync = (chosen) => {
     setRange(chosen)
     setChoosing(false)
+    if (!canSync) return
     sync.start({
       start_month: Number(chosen.startMonth),
       start_year: Number(chosen.startYear),
@@ -129,29 +140,26 @@ export default function TallyLedgerExport({ companyName, companyId, companyAddre
           <span className="text-xs text-muted-foreground" title={lastSync.error || lastSync.data?.message || undefined}>
             <span className="font-medium">Last Sync:</span> {lastSyncText}
           </span>
-          <Button type="button" variant="secondary" size="sm" icon={Download} loading={sync.syncing} onClick={() => setChoosing(true)}>
-            {sync.syncing ? 'Syncing...' : 'Sync Now'}
-          </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
-            icon={RefreshCw}
-            loading={ledgerStatus === 'loading'}
-            disabled={sync.syncing}
+            icon={Download}
+            loading={sync.syncing}
+            disabled={!canSync}
+            title={sendToTally.known && !canSync ? noFeatureMessage(FEATURE_PERMISSIONS.SEND_TO_TALLY) : undefined}
             onClick={() => {
-              reloadLedgers()
-              lastSync.reload()
+              if (canSync) setChoosing(true)
             }}
           >
-            Refresh
+            {sync.syncing ? 'Syncing...' : 'Sync Now'}
           </Button>
         </div>
       }
     >
       {renderReports()}
 
-      {choosing ? (
+      {choosing && canSync ? (
         <LedgerSyncModal
           companyName={companyName}
           lastSyncText={lastSyncText}

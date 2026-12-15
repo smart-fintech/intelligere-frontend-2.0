@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AlertCircle, Check, CheckCheck, RefreshCw, ScanSearch, SearchX } from 'lucide-react'
+import { AlertCircle, Check, CheckCheck, ScanSearch, SearchX } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, RowActions, StateMessage } from '@/Components/Common/DataList'
 import { SelectField } from '@/Components/Common/FormFields'
@@ -205,9 +205,6 @@ export default function DetectEntries({ companyId, bankEntries }) {
       meta={bankEntries.data ? ` (${rows.length} with several matching templates)` : undefined}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" size="sm" icon={RefreshCw} loading={reading} disabled={Boolean(busy)} onClick={bankEntries.reload}>
-            Refresh
-          </Button>
           <Button
             type="button"
             size="sm"

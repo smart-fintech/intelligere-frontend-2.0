@@ -58,9 +58,11 @@
  * BY THE PARENT'S USER TYPE (profile_details.user_type)
  * ------------------------------------------------------------------
  *   Accounting Professional   Active Modules: only PROFESSIONAL_SUB_USER_MODULES,
- *                             and of those only what the company has. Premium
- *                             modules and Product Details as for an MSME -
- *                             the company's own `premium_modules`
+ *                             and of those only what the company has. No
+ *                             Premium Modules section in the form (the card
+ *                             hides it), so a new sub user gets none; an
+ *                             edited one keeps what it was saved with.
+ *                             Product Details always - see below
  *   MSME                      the company's own active and premium modules, as
  *                             before; one more permission, "Send to Tally"; a
  *                             role only where the company has Multi

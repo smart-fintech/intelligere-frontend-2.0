@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronUp, Download, History, RefreshCw, SearchX, Send } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronUp, Download, History, SearchX, Send } from 'lucide-react'
 
 import { ConfirmPopover } from '@/Components/Common/ConfirmPopover'
 import { InlineAlert, ListSkeleton, RetryButton, RowActions, StateMessage } from '@/Components/Common/DataList'
@@ -280,14 +280,7 @@ export default function VoucherHistory({ companyId, vouchers, tally }) {
 
   if (groups.length === 0) {
     return (
-      <Panel
-        title="History"
-        actions={
-          <Button type="button" variant="outline" size="sm" icon={RefreshCw} loading={vouchers.status === 'loading'} onClick={vouchers.reload}>
-            Refresh
-          </Button>
-        }
-      >
+      <Panel title="History">
         <StateMessage icon={History} title="No vouchers saved yet">
           Every journal voucher you save is kept here, by template.
         </StateMessage>
@@ -349,9 +342,6 @@ export default function VoucherHistory({ companyId, vouchers, tally }) {
         meta={` (${active.vouchers.length})`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" icon={RefreshCw} loading={vouchers.status === 'loading'} onClick={vouchers.reload}>
-              Refresh
-            </Button>
             <Button type="button" variant="outline" size="sm" icon={Download} loading={exporting === 'one'} disabled={Boolean(exporting)} onClick={() => download('one')}>
               Download Excel
             </Button>

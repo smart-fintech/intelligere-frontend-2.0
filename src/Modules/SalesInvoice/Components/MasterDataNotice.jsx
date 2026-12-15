@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, BookOpen, Boxes, RefreshCw } from 'lucide-react'
+import { AlertCircle, AlertTriangle, BookOpen, Boxes } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { Button } from '@/Components/ui/button'
@@ -9,15 +9,14 @@ import { cn } from '@/Library/utils'
  * Says, above the form, which of the company's ledgers and products are
  * missing (masterDataReadiness), with the way to each: Ledger Details and
  * Inventory Details - where they are created, or synced from Tally (Sync
- * Now) - and a Refresh that reads the missing lists again once they exist.
+ * Now).
  *
  *   readiness   masterDataReadiness's answer; nothing is drawn when nothing is missing
- *   onRefresh   reads the missing lists again
  *
  * Red when the document cannot be made without them, amber when it only
  * limits the lines (no products on a type that also takes services).
  */
-export default function MasterDataNotice({ readiness, onRefresh }) {
+export default function MasterDataNotice({ readiness }) {
   if (!readiness?.missing.length) return null
 
   const Icon = readiness.blocking ? AlertCircle : AlertTriangle
@@ -49,11 +48,6 @@ export default function MasterDataNotice({ readiness, onRefresh }) {
             <Link to={ROUTES.INVENTORY_DETAILS}>
               <Boxes /> Inventory Details
             </Link>
-          </Button>
-        ) : null}
-        {onRefresh ? (
-          <Button type="button" variant="outline" size="sm" icon={RefreshCw} onClick={onRefresh}>
-            Refresh
           </Button>
         ) : null}
       </div>

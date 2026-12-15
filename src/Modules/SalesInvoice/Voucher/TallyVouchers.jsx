@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { AlertCircle, BadgeCheck, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Eye, FileText, Pencil, RefreshCw, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react'
+import { AlertCircle, BadgeCheck, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Eye, FileText, Pencil, Save, Send, Trash2, TriangleAlert, X } from 'lucide-react'
 
 import { ActionDropdown } from '@/Components/Common/ActionDropdown'
 import { ConfirmDialog } from '@/Components/Common/ConfirmDialog'
@@ -473,9 +473,6 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
               })}
             </RadioGroup>
           ) : null}
-          <Button type="button" variant="outline" size="sm" icon={RefreshCw} loading={loading && Object.keys(vouchers.groups).length > 0} disabled={loading} onClick={vouchers.reload}>
-            Refresh
-          </Button>
         </div>
 
         {pendingMasters.status === 'failed' ? (

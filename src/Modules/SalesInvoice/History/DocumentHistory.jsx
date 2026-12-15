@@ -21,7 +21,7 @@ import { cn } from '@/Library/utils'
 import { toast } from '@/Library/toast'
 import useInventoryAccess from '@/Hooks/useInventoryAccess'
 import { useListView } from '@/Hooks/useListView'
-import { selectIsIntelligereErp } from '@/Store/Slices/profileSlice'
+import { selectIsIntelligereErp, selectUserType } from '@/Store/Slices/profileSlice'
 import { GstProgressPanel, GstToolbarActions, Gstr1Filing } from '@/Modules/SalesInvoice/History/GstDocumentPanel'
 import HistoryPdfModal from '@/Modules/SalesInvoice/History/HistoryPdfModal'
 import HistoryChildDocuments from '@/Modules/SalesInvoice/History/HistoryChildDocuments'
@@ -56,6 +56,7 @@ import {
   exportDocumentsExcel,
   regenerateVoucher,
 } from '@/Services/Invoice/documentHistoryService'
+import { isMsmeType } from '@/Services/Auth/accessService'
 import { registrationOfDocument } from '@/Services/Company/gstRegistrationService'
 import { getDocumentTypeAccess } from '@/Services/Invoice/salesInvoiceService'
 import { getSalesOrderRequirement } from '@/Services/Procurement/procurementService'
@@ -163,14 +164,16 @@ const SALES_ORDER_VIEWS = [
   { value: 'inventory', label: 'Inventory Sales Order' },
 ]
 
-// By upload_type (filterHistoryRows). Tally Invoice is left out for an Intelligere ERP login - it has none.
+// By upload_type (filterHistoryRows). Tally Invoice is left out for an Intelligere ERP login - it has none;
+// AI Invoice for an MSME user (as AI Voucher is - SalesInvoiceScreen).
 const SOURCE_OPTIONS = [
   { value: ALL, label: 'All Sources' },
   { value: HISTORY_SOURCE.TALLY, label: 'Tally Invoice' },
   { value: HISTORY_SOURCE.INTELLIGERE, label: 'Intelligere Invoice' },
   { value: HISTORY_SOURCE.AI, label: 'AI Invoice' },
 ]
-const sourceOptionsFor = (intelligereErp) => (intelligereErp ? SOURCE_OPTIONS.filter((option) => option.value !== HISTORY_SOURCE.TALLY) : SOURCE_OPTIONS)
+const sourceOptionsFor = (intelligereErp, msme) =>
+  SOURCE_OPTIONS.filter((option) => !(intelligereErp && option.value === HISTORY_SOURCE.TALLY) && !(msme && option.value === HISTORY_SOURCE.AI))
 
 /** Money as the app shows it - formatIndianCurrency, from paise. */
 const rupees = (paise) => (paise === null ? '--' : formatIndianCurrency(paise / 100))
@@ -609,9 +612,10 @@ export default function DocumentHistory({
     setFilters(EMPTY_HISTORY_FILTERS)
     setPage(1)
   }
-  // The Source choices for this login's ERP; Tally Invoice chosen when it is not one of them -> All Sources.
+  // The Source choices for this login's ERP and user type; a source chosen that is not one of them -> All Sources.
   const intelligereErp = useSelector(selectIsIntelligereErp)
-  const sourceOptions = sourceOptionsFor(intelligereErp)
+  const msme = isMsmeType(useSelector(selectUserType))
+  const sourceOptions = sourceOptionsFor(intelligereErp, msme)
   if (filters.source && !sourceOptions.some((option) => option.value === filters.source)) setFilter({ source: '' })
   // The Excel export (invoice/export-documents-excel/) has no AI source to filter by.
   const exportBlocked = filters.source === HISTORY_SOURCE.AI

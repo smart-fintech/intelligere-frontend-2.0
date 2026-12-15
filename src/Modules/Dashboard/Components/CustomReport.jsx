@@ -33,7 +33,7 @@
  */
 
 import { Fragment, useMemo, useRef, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronRight, Download, FileSpreadsheet, RefreshCw } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronRight, Download, FileSpreadsheet } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
@@ -339,18 +339,6 @@ export default function CustomReport({ enabled = true }) {
     <Panel
       title="Custom Report"
       meta={read.rows.length > 0 ? `(Total Count: ${read.rows.length})` : undefined}
-      actions={
-        <Button
-          type="button"
-          size="sm"
-          onClick={report.reload}
-          disabled={!companyName || loading}
-          aria-label="Refresh custom report"
-        >
-          <RefreshCw className={cn(loading && companyName && 'animate-spin')} />
-          Refresh
-        </Button>
-      }
     >
       {report.status === 'failed' && read.rows.length > 0 ? (
         <InlineAlert action={<RetryButton onClick={report.reload} />}>{report.error}</InlineAlert>

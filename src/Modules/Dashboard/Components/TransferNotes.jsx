@@ -27,7 +27,7 @@
  */
 
 import { Fragment, useCallback, useMemo, useState } from 'react'
-import { AlertCircle, ArrowLeftRight, FileText, Plus, RefreshCw, X } from 'lucide-react'
+import { AlertCircle, ArrowLeftRight, FileText, Plus, X } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, RowActions, StateMessage } from '@/Components/Common/DataList'
 import { Field, SelectField } from '@/Components/Common/FormFields'
@@ -519,10 +519,6 @@ export default function TransferNotes() {
                 searchable={filterOptions.length > 8}
               />
             </div>
-            <Button type="button" size="sm" onClick={notes.reload} disabled={loading} aria-label="Refresh transfer notes">
-              <RefreshCw className={cn(loading && 'animate-spin')} />
-              Refresh
-            </Button>
           </div>
         }
       >

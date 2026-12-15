@@ -37,7 +37,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { AlertCircle, Pencil, Plus, RefreshCw, Star, Truck } from 'lucide-react'
+import { AlertCircle, Pencil, Plus, Star, Truck } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { YesNo } from '@/Components/Common/DetailList'
@@ -61,7 +61,6 @@ import {
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { useListView } from '@/Hooks/useListView'
 import { toast } from '@/Library/toast'
-import { cn } from '@/Library/utils'
 import { getVendorId, getVendors, vendorCompanyDetails, vendorRating } from '@/Services/Inventory/vendorService'
 import { selectCompanyStatus, selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 import {
@@ -372,16 +371,6 @@ export default function Vendors() {
         // a search that matched nothing.
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              onClick={reload}
-              disabled={!companyId || loading}
-              aria-label="Refresh vendor list"
-            >
-              <RefreshCw className={cn(loading && companyId && 'animate-spin')} />
-              Refresh
-            </Button>
             {addButton}
           </div>
         }

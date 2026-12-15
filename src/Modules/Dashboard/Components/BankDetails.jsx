@@ -33,7 +33,7 @@
 
 import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { AlertCircle, Landmark, Lock, RefreshCw } from 'lucide-react'
+import { AlertCircle, Landmark, Lock } from 'lucide-react'
 
 import { CsvDownloadButton } from '@/Components/Common/CsvDownloadButton'
 import {
@@ -51,12 +51,10 @@ import {
   TableFilters,
   TablePager,
 } from '@/Components/Common/TableTools'
-import { Button } from '@/Components/ui/button'
 import { TableCell, TableRow } from '@/Components/ui/table'
 import { useListView } from '@/Hooks/useListView'
 import useSectionAccess from '@/Hooks/useSectionAccess'
 import { toast } from '@/Library/toast'
-import { cn } from '@/Library/utils'
 import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
 import { deleteBank } from '@/Services/Company/bankService'
 import { CSV_SOURCES } from '@/Services/Global/csvService'
@@ -385,19 +383,6 @@ export default function BankDetails() {
             <Panel
               title="Bank List"
               meta={`(Total Count: ${banks.length})`}
-              actions={
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={reload}
-                  disabled={loading || !companyId}
-                  aria-label="Refresh bank list"
-                >
-                  <RefreshCw className={cn(loading)} />
-                  Refresh
-                </Button>
-              }
             >
               {/* A failed refresh with rows still on screen: the list below is
                   what the backend last gave us, so it stays and this only

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertCircle, ArrowLeft, Download, FileText, RefreshCw, SearchX, Upload } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Download, FileText, SearchX, Upload } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, RowActions, StateMessage } from '@/Components/Common/DataList'
 import { Panel } from '@/Components/Common/Panel'
@@ -226,16 +226,6 @@ export default function DocuVaultDocuments({ companyName, email, title, storageS
               Back
             </Button>
           ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            icon={RefreshCw}
-            loading={list.status === 'loading'}
-            onClick={list.reload}
-          >
-            Refresh
-          </Button>
           <Button type="button" size="sm" icon={Upload} title={createAction.title} disabled={!createAction.allowed} onClick={handleUploadClick}>
             Upload
           </Button>
