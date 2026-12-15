@@ -1,7 +1,8 @@
 /**
  * What a company's row opens out into on Company Details: its GST
  * registrations, one line each, with Edit and Delete at the end of each line
- * and Add GST under the last one.
+ * and - for a company with multiple_gstin (canAddGstRegistration) - Add GST
+ * under the last one.
  *
  * Only what tells the branches apart is shown; the rest is in the Company
  * Details form, which Edit opens with that registration.
@@ -39,6 +40,7 @@ import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import { deleteGstRegistration } from '@/Services/Company/companyService'
 import {
+  canAddGstRegistration,
   getGstRegistrations,
   gstRegistrationLabel,
   registrationKey,
@@ -57,7 +59,7 @@ const ACTIONS_TRACK = '4.5rem'
 
 export default function CompanyGstRegistrations({ company, onEdit, onAdd, onDeleted }) {
   const registrations = getGstRegistrations(company)
-  // Add and Delete need a backend that keeps a list of registrations.
+  // Delete needs a backend that keeps a list of registrations.
   const listed = usesGstRegistrationList(company)
   const columns = COLUMNS.filter((column) => column.always || registrations.some((registration) => registration[column.field]))
   const tracks = [...columns.map((column) => column.track), ACTIONS_TRACK].join(' ')
@@ -184,7 +186,7 @@ export default function CompanyGstRegistrations({ company, onEdit, onAdd, onDele
         </div>
       )}
 
-      {listed ? (
+      {canAddGstRegistration(company) ? (
         <div className="mt-2 flex justify-end">
           <Button type="button" size="sm" variant="outline" icon={Plus} aria-label={`Add GST to ${company.comp_name}`} onClick={onAdd}>
             Add GST

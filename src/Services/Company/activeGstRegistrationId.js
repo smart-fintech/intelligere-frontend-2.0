@@ -23,6 +23,9 @@
  *                                                   company (warehouse change / delete)
  *   withGstRegistrationAndGstinByName(body, name)   body + gstin_registration_id + company_gstin,
  *                                                   both from the ONE registration (Send to Tally)
+ *   withoutGstRegistrationId(body)                  body without the key - for the calls that
+ *                                                   must not send it (ledger and product groups;
+ *                                                   a Tally user's ledgers and products)
  *
  * The id is always one of that company's own registrations - never the
  * company id, never another company's. With All picked in the header it is
@@ -104,6 +107,12 @@ export const withGstRegistrationAndGstinByName = (body, companyName) => {
   if (id === null) return body
   const gstin = String(registration.comp_gstin ?? '').trim()
   return gstin ? { ...body, gstin_registration_id: id, company_gstin: gstin } : { ...body, gstin_registration_id: id }
+}
+
+/** The body without gstin_registration_id - the same object when it has none. */
+export const withoutGstRegistrationId = (body) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !Object.hasOwn(body, 'gstin_registration_id')) return body
+  return Object.fromEntries(Object.entries(body).filter(([key]) => key !== 'gstin_registration_id'))
 }
 
 /** See the top. Used as `refuseForAllGst(id, message) ?? api.post(...)`. */

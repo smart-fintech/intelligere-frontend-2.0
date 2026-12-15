@@ -17,8 +17,8 @@
  * ------------------------------------------------------------------
  * ONE URL DOES FOUR JOBS - AND THE LIST IS A **POST**
  * ------------------------------------------------------------------
- *   POST    tally/create-ledger/   list them   { company_id, gstin_registration_id? }
- *   POST    tally/create-ledger/   add one     the whole ledger + gstin_registration_id?
+ *   POST    tally/create-ledger/   list them   { company_id, gstin_registration_id? (not Tally) }
+ *   POST    tally/create-ledger/   add one     the whole ledger + gstin_registration_id? (not Tally)
  *   PUT     tally/create-ledger/   change one  { ledger_obj_id, company_id, gstin_registration_id?, ...changed }
  *   DELETE  tally/create-ledger/   remove one  { ledger_obj_id, company_id, gstin_registration_id?, delete: true }
  *
@@ -34,13 +34,17 @@
  * ------------------------------------------------------------------
  * MULTI-GSTIN - gstin_registration_id
  * ------------------------------------------------------------------
- * Every tally/create-ledger/ call and tally/ledger_groups/ also carries the
- * selected GST registration of that company (Services/Company/
- * activeGstRegistrationId), next to - never instead of - company_id. The
- * backend then lists that registration's ledgers / groups AND the
+ * The tally/create-ledger/ calls carry the selected GST registration of that
+ * company (Services/Company/activeGstRegistrationId), next to - never instead
+ * of - company_id. The backend then lists that registration's ledgers AND the
  * company-level ones, files a new ledger under it, and changes or deletes
  * only a ledger of it or of the company. A company with no registration (old
  * shape) sends no key - the company-wide flow, as before.
+ *
+ * Except (user's decision, 2026-12-15):
+ *   tally/ledger_groups/          never sends it, for any user
+ *   POST tally/create-ledger/     (list and add) not for a Tally user -
+ *                                 tallyLedgerBody; PUT and DELETE unchanged
  */
 
 import { ERP, getEmail, getERP } from '@/Library/secureStorage'
@@ -48,11 +52,14 @@ import { api } from '@/Services/Global/apiService'
 import { toList } from '@/Services/Global/apiHelpers'
 
 import { appPlatform, withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
-import { gstRegistrationIdFor, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
+import { gstRegistrationIdFor, withGstRegistrationId, withoutGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
 const LEDGER_URL = 'tally/create-ledger/'
 const LEDGER_DELETEALL_URL = 'tally/delete_all_ledger/'
 const GROUP_LIST_URL = 'tally/intelligere_group_list/'
 const TALLY_GROUP_LIST_URL = 'tally/ledger_groups/'
+
+/** A POST tally/create-ledger/ body as sent: a Tally user's goes without gstin_registration_id. */
+const tallyLedgerBody = (body) => (getERP() === ERP.TALLY ? withoutGstRegistrationId(body) : body)
 
 /* ------------------------------------------------------------------ */
 /* Which ledger is which                                              */
@@ -101,7 +108,9 @@ export const getLedgers = async (companyId, registrationId = gstRegistrationIdFo
   if (!companyId) return []
 
   // Only company_id (+ gstin_registration_id) - that is what makes this POST a list.
-  return toList(await api.post(LEDGER_URL, withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId })))
+  return toList(
+    await api.post(LEDGER_URL, tallyLedgerBody(withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId }))),
+  )
 }
 
 /** Where the ledger groups come from - one endpoint per ERP, never both. */
@@ -117,7 +126,8 @@ export const LEDGER_GROUP_SOURCE = Object.freeze({
  *
  *   Intelligere   GET  tally/intelligere_group_list/   the same for every
  *                                                     company; used as it comes
- *   Tally         POST tally/ledger_groups/            { company_id, gstin_registration_id? } ->
+ *   Tally         POST tally/ledger_groups/            { company_id } - never a
+ *                 gstin_registration_id, whatever is passed in ->
  *                 [{ id, group_name }] - `group_name` is copied to
  *                 `user_show_group`, the field the form reads, so the UI
  *                 needs no change. No company, no request.
@@ -125,16 +135,11 @@ export const LEDGER_GROUP_SOURCE = Object.freeze({
  * They fill the Ledger Group dropdown on the form. (The table does not need
  * them: each ledger row arrives with its own `ledger_group_name`.)
  */
-export const getLedgerGroups = async (
-  source = LEDGER_GROUP_SOURCE.INTELLIGERE,
-  companyId = null,
-  registrationId = gstRegistrationIdFor(companyId),
-) => {
+export const getLedgerGroups = async (source = LEDGER_GROUP_SOURCE.INTELLIGERE, companyId = null) => {
   if (source === LEDGER_GROUP_SOURCE.TALLY) {
     if (!companyId) return []
 
-    const body = withGstRegistrationId({ company_id: companyId, gstin_registration_id: registrationId })
-    return toList(await api.post(TALLY_GROUP_LIST_URL, body))
+    return toList(await api.post(TALLY_GROUP_LIST_URL, { company_id: companyId }))
       .filter((group) => group && group.id != null)
       .map((group) => ({ ...group, user_show_group: group.user_show_group ?? group.group_name }))
   }
@@ -174,7 +179,7 @@ const systemFields = () => ({
  * job, not this file's.
  */
 export const createLedger = (payload) =>
-  api.post(LEDGER_URL, withGstRegistrationId({ ...payload, ...systemFields() }, payload?.company_id))
+  api.post(LEDGER_URL, tallyLedgerBody(withGstRegistrationId({ ...payload, ...systemFields() }, payload?.company_id)))
 
 /**
  * Changes a ledger.

@@ -1,9 +1,9 @@
 /**
- * The GST registrations of a company, one card each - used by Add Company
- * when "Multiple GST Registrations" is on.
+ * One GST registration's fields, as a card: the Company Details form shows a
+ * saved one, the Add GST dialog a blank one.
  *
- * Every card has the registration's own details: branch name, GSTIN, phone,
- * email, address, state (and its GST state code - the selected state's own,
+ * It has the registration's own details: branch name, GSTIN, phone, email,
+ * address, state (and its GST state code - the selected state's own,
  * read-only, never taken from the GSTIN), country, website, pincode and
  * GST username. The company's own fields (name, PAN ...) are not repeated.
  *
@@ -12,28 +12,22 @@
  * authentication), and this form never sends them.
  *
  * Props:
- *   entries              the registrations (gstRegistrationForm's entries)
- *   errors               { [entry.key]: { field: message } }
+ *   entry        the registration (gstRegistrationForm's entry)
+ *   index        its place in the company, for "GST Registration <n>"
+ *   title        instead of "GST Registration <n>"
+ *   errors       { field: message }
  *   onChange(key, field, value)
- *   onAdd()              the Add button (none without it)
- *   onRemove(entry)      Remove - not offered on the only card
- *   disabled             while saving
- *   required             fields marked with an asterisk
- *   idPrefix             keeps ids unique when two forms are on one page
- *
- * RegistrationCard (one card) is exported too: the Company Details form shows
- * one saved registration's, the Add GST dialog a blank one. Its own props:
- *
- *   title      instead of "GST Registration <n>"
- *   children   shown in the card under its fields
- *   plain      the company-level form (Multi-GSTIN off): no frame, no heading,
- *              and no branch name, country or pincode
+ *   disabled     while saving
+ *   required     fields marked with an asterisk
+ *   plain        the company-level form (one GSTIN): no frame, no heading, and
+ *                no branch name, country or pincode
+ *   idPrefix     keeps ids unique when two forms are on one page
+ *   children     shown in the card under its fields
  */
 
-import { Building2, Globe, Mail, Phone, Plus, Trash2, User } from 'lucide-react'
+import { Building2, Globe, Mail, Phone, User } from 'lucide-react'
 
 import { Field, FormGrid, SelectField, TextareaField } from '@/Components/Common/FormFields'
-import { Button } from '@/Components/ui/button'
 import { INDIAN_STATES } from '@/Constants/indianStates'
 import { cn } from '@/Library/utils'
 import { DEFAULT_COUNTRY, stateCodeOfValues } from '@/Modules/Company/gstRegistrationForm'
@@ -46,7 +40,6 @@ export function RegistrationCard({
   title = null,
   errors = {},
   onChange,
-  onRemove = null,
   disabled = false,
   required = [],
   plain = false,
@@ -64,27 +57,13 @@ export function RegistrationCard({
   return (
     <fieldset className={cn('space-y-3', !plain && 'rounded-md border border-border p-3')} disabled={disabled}>
       <legend className="sr-only">{title ?? `GST Registration ${index + 1}`}</legend>
-      <div className={cn('flex items-center justify-between gap-2', plain && 'hidden')}>
+      <div className={cn(plain && 'hidden')}>
         <p className="text-sm font-semibold text-brand">
           {title ?? `GST Registration ${index + 1}`}
           {values.comp_branch_name.trim() ? (
             <span className="font-normal text-muted-foreground"> - {values.comp_branch_name.trim()}</span>
           ) : null}
         </p>
-        {onRemove ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-destructive hover:text-destructive"
-            disabled={disabled}
-            onClick={() => onRemove(entry)}
-            aria-label={`Remove GST registration ${index + 1}`}
-          >
-            <Trash2 />
-            Remove
-          </Button>
-        ) : null}
       </div>
 
       <FormGrid>
@@ -208,41 +187,5 @@ export function RegistrationCard({
 
       {children}
     </fieldset>
-  )
-}
-
-export default function GstRegistrationEditor({
-  entries,
-  errors = {},
-  onChange,
-  onAdd = null,
-  onRemove,
-  disabled = false,
-  required = [],
-  idPrefix = 'gst',
-}) {
-  return (
-    <div className="space-y-3">
-      {entries.map((entry, index) => (
-        <RegistrationCard
-          key={entry.key}
-          entry={entry}
-          index={index}
-          errors={errors[entry.key]}
-          onChange={onChange}
-          onRemove={entries.length > 1 ? onRemove : null}
-          disabled={disabled}
-          required={required}
-          idPrefix={idPrefix}
-        />
-      ))}
-
-      {onAdd ? (
-        <Button type="button" variant="outline" size="sm" onClick={onAdd} disabled={disabled}>
-          <Plus />
-          Add GST Registration
-        </Button>
-      ) : null}
-    </div>
   )
 }

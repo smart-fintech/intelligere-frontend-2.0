@@ -52,7 +52,7 @@
  *                 MUST be changed before deploying. It is two lines in .env
  *                 and nothing here:
  *
- *                   VITE_GST_LOOKUP_URL=<backend>/tally/gst-details/
+ *                   VITE_GST_LOOKUP_URL=<backend>/gst_portal_integration/gst-details/
  *                   VITE_GST_LOOKUP_METHOD=post
  *
  * Both are handled below, because the two speak differently: the GSP wants
@@ -73,6 +73,7 @@ import axios from 'axios'
 
 import { ENV } from '@/Config/env'
 import { findStateByName } from '@/Constants/indianStates'
+import { getAccessToken } from '@/Services/Auth/tokenService'
 
 /* ------------------------------------------------------------------ */
 /* Is this even a GST number?                                         */
@@ -258,9 +259,15 @@ export const fetchGstDetails = async (gstNumber) => {
     throw new Error('Enter a valid 15-character GST number.')
   }
 
+  // POST mode is our own backend (gst_portal_integration/gst-details/), which
+  // is IsAuthenticated - without the user's token it answers 401. The token
+  // is only ever sent there, never on the GET that may go to the GSP.
+  const token = ENV.GST_LOOKUP_METHOD === 'post' ? getAccessToken() : null
+
   const options = {
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       // Only sent when one is configured, which is normally never: the dev
       // proxy and the backend both add it themselves, where it is safe.
       ...(ENV.GST_SUBSCRIPTION_KEY

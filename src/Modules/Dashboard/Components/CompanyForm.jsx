@@ -18,12 +18,18 @@
  * before is kept, and no effect copies the record into state.
  *
  * ------------------------------------------------------------------
- * THE MULTI-GSTIN SWITCH
+ * WHICH FORM
  * ------------------------------------------------------------------
- *   off   the company-level form: the company's fields, with its only GST
- *         registration's (address, email, GSTIN ...) among them
- *   on    ONE GST registration - its form, with the company's own fields
- *         (PAN, CST, VAT, Udyam, Category) at the bottom
+ *   one GSTIN    the company-level form: the company's fields, with its only
+ *                GST registration's (address, email, GSTIN ...) among them
+ *   several      ONE GST registration - its form, with the company's own
+ *                fields (PAN, CST, VAT, Udyam, Category) at the bottom. A
+ *                company with several, or with multiple_gstin, and any
+ *                registration opened with Edit
+ *
+ * multiple_gstin is set when the company is created (Add Company). It is only
+ * read here - never changed, never sent - and Add GST is there only when it is
+ * true (canAddGstRegistration).
  *
  * The registration shown is found by its gstin_registration_id:
  *
@@ -32,18 +38,10 @@
  *   otherwise     the one selected for this company (the header's dropdown).
  *                 With All selected, or none added yet, a note takes its place
  *
- * Edit opens with the switch on, so all of that registration's fields are
- * there. That alone never saves multiple_gstin: only moving the switch does.
- *
- * A company with several starts with the switch on. There it only changes
- * what this form shows: off, it has no one registration's details to mix in,
- * and the saved multiple_gstin stays on.
- *
  * What the fields show is read from the company record, with only what the
  * user has typed (`draft`) kept here - so a registration changed elsewhere on
  * the page is never shown out of date. A draft belongs to one registration:
- * another one, or the other form, drops it (and says so), so nothing hidden
- * is ever saved.
+ * another one drops it (and says so), so nothing hidden is ever saved.
  *
  * ------------------------------------------------------------------
  * WHAT IS SENT
@@ -53,10 +51,9 @@
  * Only what the user actually edited goes up, so a field the list did not
  * return can never be blanked by saving the form.
  *
- * The company's own fields (PAN, VAT, CST, Udyam, Category, and
- * multiple_gstin from the switch) go on the company. The registration shown
- * goes through tally/company-gst-registration/ - with the company's company_id
- * AND the registration's own gstin_registration_id:
+ * The company's own fields (PAN, VAT, CST, Udyam, Category) go on the company.
+ * The registration shown goes through tally/company-gst-registration/ - with
+ * the company's company_id AND the registration's own gstin_registration_id:
  *
  *   PUT   { company_id, gstin_registration_id, ...changed }
  *
@@ -66,15 +63,14 @@
  * Never an E-Invoice / E-Way Bill setting or portal login: the documents
  * keep those. An old-shape company (no gstin_registration list - an older
  * backend) gets its single GSTIN's fields flat on the company, exactly as
- * before, and cannot turn Multi-GSTIN on or add one. See
- * Modules/Company/gstRegistrationForm.
+ * before, and cannot add one. See Modules/Company/gstRegistrationForm.
  */
 
 import { useMemo, useState } from 'react'
 import { Building2, Plus } from 'lucide-react'
 
 import { StateMessage } from '@/Components/Common/DataList'
-import { Field, FormActions, FormGrid, SwitchField } from '@/Components/Common/FormFields'
+import { Field, FormActions, FormGrid } from '@/Components/Common/FormFields'
 import { Panel } from '@/Components/Common/Panel'
 import { Button } from '@/Components/ui/button'
 import { useCompanyGstSelection } from '@/Hooks/useActiveGstRegistration'
@@ -88,6 +84,7 @@ import {
 } from '@/Modules/Company/gstRegistrationForm'
 import { updateCompany, updateGstRegistration } from '@/Services/Company/companyService'
 import {
+  canAddGstRegistration,
   findGstRegistration,
   gstRegistrationLabel,
   registrationKey,
@@ -158,22 +155,17 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
   const index = registrations.indexOf(registration)
   const branchName = registration ? gstRegistrationLabel(registration, index).primary : ''
 
-  // The Multi-GSTIN switch, once moved; until then what the company says. Moved
-  // with one registration it is not an answer for several, nor the other way round.
-  const [moved, setMoved] = useState(null)
-  const asked = moved?.several === several ? moved.on : null
-  const multiple = supportsMultiple && (asked ?? (Boolean(edited) || several || company?.multiple_gstin === true))
-  // Off, only a company's one registration is part of the form.
-  const showsGst = multiple || !several
+  // One registration's own form, rather than the company-level one.
+  const multiple = supportsMultiple && (Boolean(edited) || several || company?.multiple_gstin === true)
 
   const shownKey = `${multiple ? 'on' : 'off'}:${allSelected ? 'all' : registrationKey(registration)}`
   const [draft, setDraft] = useState(() => emptyDraft(shownKey))
-  // Another one, or the other form: what was typed into the last one goes with it.
+  // Another one: what was typed into the last one goes with it.
   if (draft.key !== shownKey) setDraft(emptyDraft(shownKey, Object.keys(draft.values).length > 0 ? draft.name : ''))
 
   const savedEntry = useMemo(
-    () => (registration && showsGst ? entryFromRegistration(registration) : null),
-    [registration, showsGst],
+    () => (registration ? entryFromRegistration(registration) : null),
+    [registration],
   )
   const entry = savedEntry ? { ...savedEntry, values: { ...savedEntry.values, ...draft.values } } : null
 
@@ -226,8 +218,8 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
    * What Update sends, worked out from the form:
    *
    *   company        PUT tally/user-companies-list/ { company_id, ...changed
-   *                  company fields, multiple_gstin? } - an old-shape company's
-   *                  single GSTIN fields here too, flat, as before
+   *                  company fields } - an old-shape company's single GSTIN
+   *                  fields here too, flat, as before. Never multiple_gstin
    *   registration   the changed fields of the registration shown, for
    *                  tally/company-gst-registration/
    */
@@ -238,10 +230,6 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
       return payload
     }, {})
     const companyFields = { ...changedCompany }
-    // The backend's own flag follows the switch - but stays on while there are several.
-    const flag = several || (asked ?? company.multiple_gstin === true)
-    if (supportsMultiple && flag !== (company.multiple_gstin === true)) companyFields.multiple_gstin = flag
-
     let registrationFields = {}
     if (entry && supportsMultiple) registrationFields = entryChanges(entry)
     else if (entry) Object.assign(companyFields, entryChanges(entry, LEGACY_FORM_FIELDS))
@@ -375,20 +363,11 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
     <Panel
       title="Company Details"
       actions={
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <SwitchField
-            id="multiple_gstin"
-            label="Multi-GSTIN"
-            checked={multiple}
-            disabled={submitting || !supportsMultiple}
-            onCheckedChange={(on) => setMoved({ several, on })}
-          />
-          {supportsMultiple ? (
-            <Button type="button" size="sm" icon={Plus} disabled={submitting} onClick={onAddGst}>
-              Add GST
-            </Button>
-          ) : null}
-        </div>
+        canAddGstRegistration(company) ? (
+          <Button type="button" size="sm" icon={Plus} disabled={submitting} onClick={onAddGst}>
+            Add GST
+          </Button>
+        ) : null
       }
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
@@ -431,8 +410,6 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
                   </StateMessage>
                 )}
               </div>
-            ) : several ? (
-              <p className="text-xs text-muted-foreground">Turn on Multi-GSTIN to see the GST registration.</p>
             ) : null}
             {companyFields}
           </>

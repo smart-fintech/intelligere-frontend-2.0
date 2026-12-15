@@ -275,7 +275,7 @@ export const deleteCompany = (companyId) =>
  * for every GSTIN of the company (and its pan_no); a GSTIN no other
  * registration has; comp_state matching the GSTIN (filled from it when
  * empty); a 6-digit pincode for India; a SECOND registration only when the
- * company has multiple_gstin (set through updateCompany); never the last
+ * company has multiple_gstin (set as it is created); never the last
  * registration deleted (it is a soft delete - is_deleted). state_code is the
  * backend's to set. A refusal is { msg } with 400 / 403 / 404, thrown by
  * apiService with that msg.

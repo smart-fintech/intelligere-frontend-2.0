@@ -42,9 +42,11 @@
  * ------------------------------------------------------------------
  * THE TWO DROPDOWNS OF THE FORM - the same for both ERPs
  * ------------------------------------------------------------------
- *   POST  inventory/product_group_list/   list the groups   { company_name, gstin_registration_id? }
+ *   POST  inventory/product_group_list/   list the groups   { company_name }
  *   POST  inventory/product_group_list/   add a group       { company_name, group_name }
  *   POST  inventory/product_units/        list the units    { company_name }
+ *   (no gstin_registration_id on the groups' calls, for any user - user's
+ *   decision, 2026-12-15)
  *                                                           -> ["NOS", "KGS", ...]
  *
  * THERE IS NO DELETE HERE YET, for either ERP: how a simple product is
@@ -60,7 +62,7 @@
 import { getEmail } from '@/Library/secureStorage'
 import { api } from '@/Services/Global/apiService'
 import { changesProducts } from '@/Services/Product/productCache'
-import { gstRegistrationIdFor, gstRegistrationIdForCompanyName, withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
+import { gstRegistrationIdFor, withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
 import { toList } from '@/Services/Global/apiHelpers'
 
 import { withAppPlatform } from '@/Services/Auth/tallyWriteTarget'
@@ -133,15 +135,15 @@ export const toBasicProduct = (product) => {
  *
  *   [{ "id": 1, "group_name": "Primary", "created_by": "...", "stockgroup_guid": null }]
  *
- * A POST, with the company's name in the body. A product names its group by
- * `group_name` - that is what the dropdown shows and what a save sends.
+ * A POST, with the company's name in the body - and no gstin_registration_id,
+ * whatever is passed in. A product names its group by `group_name` - that is
+ * what the dropdown shows and what a save sends.
  */
-export const getProductGroups = async (companyName, registrationId = gstRegistrationIdForCompanyName(companyName)) => {
+export const getProductGroups = async (companyName) => {
   if (!companyName) return []
 
-  // Only company_name (+ gstin_registration_id): that is what makes this POST the list.
-  const body = withGstRegistrationIdByName({ company_name: companyName, gstin_registration_id: registrationId }, companyName)
-  return toList(await api.post(PRODUCT_GROUP_URL, body))
+  // Only company_name: that is what makes this POST the list.
+  return toList(await api.post(PRODUCT_GROUP_URL, { company_name: companyName }))
 }
 
 /**
@@ -150,10 +152,7 @@ export const getProductGroups = async (companyName, registrationId = gstRegistra
  * { "msg": "Product group created" }.
  */
 export const createProductGroup = (companyName, groupName) =>
-  api.post(
-    PRODUCT_GROUP_URL,
-    withAppPlatform(withGstRegistrationIdByName({ company_name: companyName, group_name: groupName }, companyName)),
-  )
+  api.post(PRODUCT_GROUP_URL, withAppPlatform({ company_name: companyName, group_name: groupName }))
 
 /**
  * The units one company's products can be counted in - a plain list of

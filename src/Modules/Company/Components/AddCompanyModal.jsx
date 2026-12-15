@@ -40,22 +40,11 @@
  * ------------------------------------------------------------------
  * MULTIPLE GST REGISTRATIONS (switch, default off)
  * ------------------------------------------------------------------
- * Off: the form above, sent as it always was. On: the company name, then one
- * card per GSTIN (branch) with its details (GstRegistrationEditor - never
- * an E-Invoice / E-Way Bill login: the documents keep those). The create
- * endpoint makes a company with ONE registration, so saving is:
- *
- *   1. POST tally/intelligere-company-create/   the company and its first
- *      registration - { comp_name, gst_no, mobile_no, comp_address, pincode,
- *      comp_state, comp_country, multiple_gstin: true }
- *      (then the PAN, when one is entered - see above)
- *   2. PUT  tally/company-gst-registration/   { company_id, gstin_registration_id
- *      (the first's), ...its other details (branch name, email ...) }
- *   3. POST tally/company-gst-registration/   { company_id, ...details } for
- *      each further registration
- *
- * If 2 or 3 fails the company still exists with what was saved; the message
- * names the registration, which can be added from Company Details.
+ * The company's multiple_gstin, and nothing else: the create call carries it
+ * as a boolean - true on, false off - beside the fields above. It opens no
+ * form and adds no GST registration; more registrations are added later from
+ * Company Details, whose Add GST is there only for a company created with it
+ * on. This is the only place a user sets it.
  */
 
 import { useState } from 'react'
@@ -67,20 +56,7 @@ import { Button } from '@/Components/ui/button'
 import { INDIAN_STATES, findStateByGstNumber } from '@/Constants/indianStates'
 import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
-import {
-  addGstRegistration,
-  createIntelligereCompany,
-  updateCompany,
-  updateGstRegistration,
-} from '@/Services/Company/companyService'
-import { getGstRegistrations, usesGstRegistrationList } from '@/Services/Company/gstRegistrationService'
-import GstRegistrationEditor from '@/Modules/Company/Components/GstRegistrationEditor'
-import {
-  emptyRegistrationValues,
-  entryChanges,
-  newRegistrationEntry,
-  validateRegistrations,
-} from '@/Modules/Company/gstRegistrationForm'
+import { createIntelligereCompany, updateCompany } from '@/Services/Company/companyService'
 import { useGstLookup } from '@/Hooks/useGstLookup'
 import { isValidGstNumber } from '@/Services/Gst/gstService'
 import { isValidPan } from '@/Utils/validation'
@@ -102,17 +78,6 @@ const EMPTY_FORM = {
   comp_state: '',
 }
 
-/**
- * What every registration card must have: a branch name, and what the single
- * form requires besides its GSTIN. A card's GSTIN is optional and not checked
- * for format or PAN (gstRegistrationForm) - the backend checks the further
- * cards' GSTINs when they are added.
- */
-const REQUIRED_REGISTRATION_FIELDS = ['comp_branch_name', 'comp_phone', 'comp_address', 'pincode', 'comp_state']
-
-/** The fields the create call itself saves on the first registration - not sent again by the PUT. */
-const CREATE_CALL_FIELDS = ['comp_gstin', 'comp_phone', 'comp_address', 'pincode', 'comp_state', 'comp_country']
-
 const GST_OR_PAN_REQUIRED = 'Please enter either GST Number or PAN Number.'
 
 /** A PAN as typed: '' is fine here (see GST_OR_PAN_REQUIRED), anything else must be one. */
@@ -127,10 +92,8 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
 
-  // Multiple GST Registrations: off by default; on, one card per GSTIN.
+  // Multiple GST Registrations: the company's multiple_gstin, off by default.
   const [multiple, setMultiple] = useState(false)
-  const [entries, setEntries] = useState(() => [newRegistrationEntry()])
-  const [registrationErrors, setRegistrationErrors] = useState({})
 
   // Whether the form is in "look it up" mode rather than "type it in" mode.
   const [lookupMode, setLookupMode] = useState(false)
@@ -211,42 +174,7 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
     setErrors({})
     setLookupMode(false)
     setMultiple(false)
-    setEntries([newRegistrationEntry()])
-    setRegistrationErrors({})
     onOpenChange(false)
-  }
-
-  /* ---------------------------------------------------------------- */
-  /* Multiple GST Registrations                                       */
-  /* ---------------------------------------------------------------- */
-
-  /** On: the first card starts from what the single form already holds (a GSTIN lookup, say). */
-  const toggleMultiple = (next) => {
-    if (next) {
-      setEntries([
-        newRegistrationEntry({
-          ...emptyRegistrationValues(),
-          comp_gstin: form.gst_no.trim().toUpperCase(),
-          comp_phone: form.mobile_no.trim(),
-          comp_address: form.comp_address,
-          pincode: form.pincode.trim(),
-          comp_state: form.comp_state,
-        }),
-      ])
-      setLookupMode(false)
-    }
-    setMultiple(next)
-    setErrors({})
-    setRegistrationErrors({})
-  }
-
-  const setRegistrationField = (key, field, value) => {
-    setEntries((previous) =>
-      previous.map((entry) => (entry.key === key ? { ...entry, values: { ...entry.values, [field]: value } } : entry)),
-    )
-    setRegistrationErrors((previous) =>
-      previous[key]?.[field] ? { ...previous, [key]: { ...previous[key], [field]: undefined } } : previous,
-    )
   }
 
   /**
@@ -263,59 +191,6 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
     } catch (error) {
       toast.error(`${name} was added, but its PAN was not saved: ${error.message} Add it from Company Details.`)
     }
-  }
-
-  /**
-   * Multiple on: POST the company with its first registration, then PUT the
-   * first's other fields and every further registration (see the top).
-   */
-  const createWithRegistrations = async () => {
-    const name = form.comp_name.trim()
-    const [first, ...rest] = entries
-    const value = (field) => String(first.values[field] ?? '').trim()
-
-    const companies = await createIntelligereCompany({
-      gst_no: value('comp_gstin').toUpperCase(),
-      mobile_no: value('comp_phone'),
-      comp_name: name,
-      comp_address: value('comp_address'),
-      pincode: value('pincode'),
-      comp_state: first.values.comp_state,
-      comp_country: value('comp_country'),
-      multiple_gstin: true,
-    })
-
-    await savePan(companies, name)
-
-    const created = findCreated(companies, name)
-    const firstSaved = getGstRegistrations(created).find((registration) => !registration.is_legacy) ?? null
-    const firstExtra = Object.fromEntries(
-      Object.entries(entryChanges(first)).filter(([field]) => !CREATE_CALL_FIELDS.includes(field)),
-    )
-    if (rest.length === 0 && Object.keys(firstExtra).length === 0) return companies
-
-    if (!created || !usesGstRegistrationList(created)) {
-      toast.warning(`${name} was added with its first GSTIN only - this server does not take more. Add them from Company Details.`)
-      return companies
-    }
-
-    // The first registration's other details (branch name, email ...), by its own id.
-    if (firstSaved && Object.keys(firstExtra).length > 0) {
-      try {
-        await updateGstRegistration(created.company_id, firstSaved.gstin_registration_id, firstExtra)
-      } catch (error) {
-        toast.error(`${name} was added, but GST Registration 1's details were not all saved: ${error.message}`)
-      }
-    }
-    // Every further registration, each on its own.
-    for (const [index, entry] of rest.entries()) {
-      try {
-        await addGstRegistration(created.company_id, entryChanges(entry))
-      } catch (error) {
-        toast.error(`${name} was added, but GST Registration ${index + 2} was not: ${error.message} Add it from Company Details.`)
-      }
-    }
-    return companies
   }
 
   /* ---------------------------------------------------------------- */
@@ -369,39 +244,6 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
       return
     }
 
-    if (multiple) {
-      const name = form.comp_name.trim()
-      const nameError = !name ? 'Company name is required' : name.length < 2 ? 'Enter at least 2 characters' : null
-      const gstFound = validateRegistrations(entries, { required: REQUIRED_REGISTRATION_FIELDS })
-      const firstPhone = String(entries[0]?.values.comp_phone ?? '').trim()
-      // The create call takes the first registration's mobile, under the single form's rule.
-      if (firstPhone && !/^[6-9]\d{9}$/.test(firstPhone) && !gstFound[entries[0].key]?.comp_phone) {
-        gstFound[entries[0].key] = { ...gstFound[entries[0].key], comp_phone: 'Enter a valid 10-digit mobile number' }
-      }
-      const pan = form.pan_no.trim().toUpperCase()
-      const anyGstin = entries.some((entry) => String(entry.values.comp_gstin ?? '').trim())
-      const found = {}
-      if (nameError) found.comp_name = nameError
-      const panFound = !pan && !anyGstin ? GST_OR_PAN_REQUIRED : panError(pan)
-      if (panFound) found.pan_no = panFound
-      setErrors(found)
-      setRegistrationErrors(gstFound)
-      if (Object.keys(found).length > 0 || Object.keys(gstFound).length > 0) return
-
-      setSubmitting(true)
-      try {
-        const companies = await createWithRegistrations()
-        toast.success(`${name} has been added.`)
-        onCreated?.(companies)
-        close()
-      } catch (error) {
-        toast.error(error.message)
-      } finally {
-        setSubmitting(false)
-      }
-      return
-    }
-
     const found = validate()
     setErrors(found)
     if (Object.keys(found).length > 0) return
@@ -418,6 +260,8 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
         comp_address: form.comp_address.trim(),
         pincode: form.pincode.trim(),
         comp_state: form.comp_state,
+        // The switch, as a boolean - never worked out from anything else.
+        multiple_gstin: multiple,
       })
 
       // Before the list is read again (onCreated), so the new company arrives with it.
@@ -455,8 +299,7 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
       // Cancel, so there is one way out and it always clears the form.
       onOpenChange={(next) => (next ? onOpenChange(true) : close())}
       title="Add Company"
-      // Wider with one card per GSTIN.
-      size={multiple ? 'xl' : 'lg'}
+      size="lg"
       // While a request is in flight the modal cannot be dismissed by
       // accident - it would carry on regardless and the user would never
       // see whether it worked.
@@ -490,58 +333,29 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
     >
       <form id="add-company-form" onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          {/* ---------------- Fill from GSTIN ----------------
-              The single-GSTIN form's; turning Multiple on carries what it filled into the first card. */}
-          {multiple ? null : (
-            <SwitchField
-              id="fill-from-gstin"
-              label="Fill from GSTIN"
-              checked={lookupMode}
-              disabled={busy}
-              onCheckedChange={(next) => {
-                setLookupMode(next)
-                setErrors({})
-              }}
-            />
-          )}
+          {/* ---------------- Fill from GSTIN ---------------- */}
+          <SwitchField
+            id="fill-from-gstin"
+            label="Fill from GSTIN"
+            checked={lookupMode}
+            disabled={busy}
+            onCheckedChange={(next) => {
+              setLookupMode(next)
+              setErrors({})
+            }}
+          />
 
-          {/* ---------------- Multiple GST Registrations ---------------- */}
-          {lookupMode ? null : (
-            <SwitchField
-              id="add-multiple-gstin"
-              label="Multiple GST Registrations"
-              checked={multiple}
-              disabled={busy}
-              onCheckedChange={toggleMultiple}
-            />
-          )}
+          {/* ---------------- Multiple GST Registrations ----------------
+              Only what multiple_gstin is sent as - nothing opens, nothing else changes. */}
+          <SwitchField
+            id="add-multiple-gstin"
+            label="Multiple GST Registrations"
+            checked={multiple}
+            disabled={busy}
+            onCheckedChange={setMultiple}
+          />
         </div>
 
-        {multiple ? (
-          <>
-            <FormGrid>
-              <Field
-                id="comp_name"
-                label="Company Name"
-                required
-                value={form.comp_name}
-                error={errors.comp_name}
-                onChange={(e) => setField('comp_name', e.target.value)}
-              />
-              {panField}
-            </FormGrid>
-            <GstRegistrationEditor
-              idPrefix="add-company-gst"
-              entries={entries}
-              errors={registrationErrors}
-              onChange={setRegistrationField}
-              onAdd={() => setEntries((previous) => [...previous, newRegistrationEntry()])}
-              onRemove={(removed) => setEntries((previous) => previous.filter((entry) => entry.key !== removed.key))}
-              disabled={busy}
-              required={REQUIRED_REGISTRATION_FIELDS}
-            />
-          </>
-        ) : (
         <FormGrid>
           {/* The GST number is the one field shown in BOTH modes - it is
               what the lookup needs, and what the company is saved with. On
@@ -629,7 +443,6 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
             </>
           )}
         </FormGrid>
-        )}
       </form>
     </Modal>
   )

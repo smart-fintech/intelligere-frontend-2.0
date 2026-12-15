@@ -1,15 +1,15 @@
 /**
  * Adds one GST registration (branch) to a company, in a dialog. Company
- * Details opens it from its form's Add GST and from the opened company row's.
+ * Details opens it from its form's Add GST and from the opened company row's,
+ * both only there when the company has multiple_gstin (canAddGstRegistration).
  * An existing one is edited in the Company Details form, not here.
  *
- * The form opens BLANK every time - every field empty, Country included:
- * nothing is taken from the selected branch or any other. Its request is a
- * POST, so adding can never change an existing branch:
- *   1. the company has a registration but multiple_gstin is not on yet  ->
- *      PUT tally/user-companies-list/ { company_id, multiple_gstin: true } -
- *      the backend refuses a second registration without it
- *   2. POST tally/company-gst-registration/ { company_id, ...filled fields }
+ * The form opens BLANK every time - every field empty,
+ * Country included: nothing is taken from the selected branch or any other.
+ * Its request is a POST, so adding can never change an existing branch:
+ *   POST tally/company-gst-registration/ { company_id, ...filled fields }
+ * The company's multiple_gstin is never changed here; without it the backend
+ * refuses a second registration.
  *
  * The checks (gstRegistrationForm):
  *   Branch Name   required
@@ -41,7 +41,7 @@ import {
   newRegistrationEntry,
   validateRegistrations,
 } from '@/Modules/Company/gstRegistrationForm'
-import { addGstRegistration, updateCompany } from '@/Services/Company/companyService'
+import { addGstRegistration } from '@/Services/Company/companyService'
 import { getGstRegistrations } from '@/Services/Company/gstRegistrationService'
 
 const REQUIRED = ['comp_branch_name']
@@ -68,8 +68,7 @@ export default function GstRegistrationDialog({ open, onOpenChange, company, onS
     event.preventDefault()
     if (!company || saving) return
 
-    const registrations = getGstRegistrations(company)
-    const otherGstins = registrations.map((other) => other.comp_gstin)
+    const otherGstins = getGstRegistrations(company).map((other) => other.comp_gstin)
     const found = validateRegistrations([entry], { required: REQUIRED, otherGstins })[entry.key] ?? {}
     setErrors(found)
     if (Object.keys(found).length > 0) {
@@ -79,9 +78,6 @@ export default function GstRegistrationDialog({ open, onOpenChange, company, onS
 
     setSaving(true)
     try {
-      if (registrations.length > 0 && company.multiple_gstin !== true) {
-        await updateCompany({ company_id: company.company_id, multiple_gstin: true })
-      }
       const response = await addGstRegistration(company.company_id, entryChanges(entry))
       toast.success(response?.msg || 'GST registration added.')
       await onSaved?.()

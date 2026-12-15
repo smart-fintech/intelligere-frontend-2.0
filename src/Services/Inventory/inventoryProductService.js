@@ -3,14 +3,23 @@
  * the Inventory tab's other views, the opening-stock template, and creating
  * and editing a product with Inventory Management.
  *
+ * Every inventory/product/ request (the list, a create, an update, a barcode)
+ * carries the selected GST registration - except a Tally user's, which goes
+ * without gstin_registration_id (user's decision, 2026-12-15): tallyProductBody.
+ *
  * Whether a company has switched SKUs on is a Master Details question:
  * isSkuManagementEnabled, in Services/Inventory/inventoryService.
  */
 
 import { perSkuFieldRank } from '@/Constants/inventory'
+import { ERP, getERP } from '@/Library/secureStorage'
 import { MULTIPART, toList } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
-import { gstRegistrationIdForCompanyName, withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
+import {
+  gstRegistrationIdForCompanyName,
+  withGstRegistrationIdByName,
+  withoutGstRegistrationId,
+} from '@/Services/Company/activeGstRegistrationId'
 import { changesProducts, markProductsChanged } from '@/Services/Product/productCache'
 
 /* ------------------------------------------------------------------ */
@@ -18,6 +27,9 @@ import { changesProducts, markProductsChanged } from '@/Services/Product/product
 /* ------------------------------------------------------------------ */
 
 const PRODUCT_URL = 'inventory/product/'
+
+/** An inventory/product/ body as sent: a Tally user's goes without gstin_registration_id. */
+const tallyProductBody = (body) => (getERP() === ERP.TALLY ? withoutGstRegistrationId(body) : body)
 
 /**
  * THE PRODUCTS OF ONE COMPANY - the ONE call every product list makes.
@@ -45,7 +57,10 @@ export const getProducts = async (companyName, registrationId = gstRegistrationI
 
   // Only company_name (+ gstin_registration_id): that is what makes this POST the list.
   return toList(
-    await api.post(PRODUCT_URL, withGstRegistrationIdByName({ company_name: companyName, gstin_registration_id: registrationId }, companyName)),
+    await api.post(
+      PRODUCT_URL,
+      tallyProductBody(withGstRegistrationIdByName({ company_name: companyName, gstin_registration_id: registrationId }, companyName)),
+    ),
   )
 }
 
@@ -324,8 +339,9 @@ export const buildProductReference = ({ id, productName, skuCode, skuDetails, qt
 const productFormData = (payload, files = {}) => {
   const body = new FormData()
 
-  // The company's GST registration at the top level, beside company_name - never inside product_details.
-  Object.entries(withGstRegistrationIdByName(payload, payload?.company_name)).forEach(([name, value]) => {
+  // The company's GST registration at the top level, beside company_name - never inside product_details
+  // (and not at all for a Tally user).
+  Object.entries(tallyProductBody(withGstRegistrationIdByName(payload, payload?.company_name))).forEach(([name, value]) => {
     body.append(name, value !== null && typeof value === 'object' ? JSON.stringify(value) : (value ?? ''))
   })
 

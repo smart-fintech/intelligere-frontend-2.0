@@ -33,7 +33,8 @@
  * that company's own (CompanyGstRegistrations) - one company at a time, from
  * the list already here, so opening one asks for nothing. Edit there opens
  * the form (above); Add GST there, and in the form, open the one Add GST
- * dialog; Delete there removes that registration only.
+ * dialog - only for a company with multiple_gstin; Delete there removes that
+ * registration only.
  */
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'

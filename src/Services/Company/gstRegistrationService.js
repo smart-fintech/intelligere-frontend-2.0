@@ -29,10 +29,10 @@
  * registration read from its own fields, with gstin_registration_id null
  * (`is_legacy: true`) - so no screen ever has to ask which shape it got.
  *
- * `multiple_gstin` is the backend's own flag and is kept on the company, but
- * it decides nothing here: whether a company has several registrations is
- * how many valid ones it actually has (a company can send
- * multiple_gstin: false with two registrations).
+ * `multiple_gstin` is the company's own setting, chosen when it is created
+ * (Add Company). It decides one thing: whether more registrations may be added
+ * (canAddGstRegistration). Whether a company HAS several is how many valid
+ * ones there are (a company can send multiple_gstin: false with two).
  *
  * The API reply is never changed: every registration here is a new object.
  */
@@ -398,6 +398,12 @@ export const describeGstSelection = (company, registrations, registration, allSe
  * fields inside `gstin_registration`; the old one takes them on the company.
  */
 export const usesGstRegistrationList = (company) => Array.isArray(company?.gstin_registration)
+
+/**
+ * Whether Add GST is offered for a company: only with multiple_gstin true.
+ * Missing or null is not a yes, and how many it has does not matter.
+ */
+export const canAddGstRegistration = (company) => usesGstRegistrationList(company) && company.multiple_gstin === true
 
 /**
  * A flat company update - { company_id, comp_gstin, pan_no, e_invoice, ... }
