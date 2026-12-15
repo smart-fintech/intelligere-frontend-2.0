@@ -117,14 +117,19 @@ export const getExpiredProducts = async (companyName, registrationId = gstRegist
 /**
  * ONE URL, TWO REQUESTS - the body decides which:
  *
- *   POST inventory/inventory_excel/   JSON { company_name }
+ *   POST inventory/inventory_excel/   JSON { company_name, gstin_registration_id }
  *        -> { "data": "http://.../media/inventory_files/<company>_inventory_template.xlsx" }
  *        the company's own template, to download (getOpeningStockTemplate)
  *
- *   POST inventory/inventory_excel/   multipart: company_name, filed
+ *   POST inventory/inventory_excel/   multipart: company_name, gstin_registration_id, filed
  *        -> { "msg": "1 warehouse(s) and 3 product(s) uploaded successfully." }
  *        the filled-in template (uploadOpeningStock). The file goes under
  *        `filed` - the backend's own name for it, not `file`.
+ *
+ * Both send the company's selected GST registration as gstin_registration_id,
+ * read at the moment the request is built ('' for All; left out when the
+ * company has none). The backend (05b6571) does not read it yet - the template
+ * and the import are still company-wide there.
  */
 const OPENING_STOCK_URL = 'inventory/inventory_excel/'
 
@@ -132,7 +137,7 @@ const OPENING_STOCK_URL = 'inventory/inventory_excel/'
 export const getOpeningStockTemplate = async (companyName) => {
   if (!companyName) return ''
 
-  const response = await api.post(OPENING_STOCK_URL, { company_name: companyName })
+  const response = await api.post(OPENING_STOCK_URL, withGstRegistrationIdByName({  company_name: companyName }, companyName))
   return typeof response?.data === 'string' ? response.data.trim() : ''
 }
 
@@ -149,6 +154,8 @@ export const uploadOpeningStock = async (companyName, file) => {
   const body = new FormData()
 
   body.append('company_name', companyName)
+  const registrationId = gstRegistrationIdForCompanyName(companyName)
+  if (registrationId !== null) body.append('gstin_registration_id', String(registrationId))
   body.append('filed', file)
 
   const reply = await api.post(OPENING_STOCK_URL, body, { headers: { 'Content-Type': 'multipart/form-data' } })

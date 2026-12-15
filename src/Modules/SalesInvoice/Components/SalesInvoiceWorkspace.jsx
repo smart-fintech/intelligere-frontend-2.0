@@ -122,6 +122,7 @@ import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
 import { findGstRegistration, registrationKey } from '@/Services/Company/gstRegistrationService'
 import { selectUserType } from '@/Store/Slices/profileSlice'
 import { formatDate, isDateText } from '@/Utils/date'
+import { loadOnDemand, needsReload } from '@/Utils/pdf'
 import { missingGstLedgers, missingGstTypes, resolveGstLedgers } from '@/Utils/gstLedgers'
 
 import { useModuleAction } from '@/Hooks/useModuleAccess'
@@ -138,7 +139,7 @@ const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => req
  * of the page until a PDF is first made.
  */
 const makeInvoicePdf = async (model, layoutRef, copies) => {
-  const { createInvoicePdf } = await import('@/Modules/SalesInvoice/Document/invoicePdf')
+  const { createInvoicePdf } = await loadOnDemand(() => import('@/Modules/SalesInvoice/Document/invoicePdf'))
   await nextPaint()
   return createInvoicePdf({ model, layout: layoutRef.current, copies })
 }
@@ -148,7 +149,7 @@ const makeInvoicePdf = async (model, layoutRef, copies) => {
  * e-way bill is generated, so its number and date are not on it yet.
  */
 const makeEwayBillPdf = async (model, documentType) => {
-  const { createEwayBillPdf } = await import('@/Modules/SalesInvoice/Document/invoicePdf')
+  const { createEwayBillPdf } = await loadOnDemand(() => import('@/Modules/SalesInvoice/Document/invoicePdf'))
   return createEwayBillPdf(toEwayBillModel(model, { documentType, enteredDate: new Date() }))
 }
 
@@ -162,7 +163,7 @@ const ALL_COPIES = CHALLAN_COPIES.map((copy) => copy.value)
 const SALES_ORDER = 'Sales Order'
 
 const saveToDisk = async (bytes, fileName) => {
-  const { downloadPdf } = await import('@/Modules/SalesInvoice/Document/invoicePdf')
+  const { downloadPdf } = await loadOnDemand(() => import('@/Modules/SalesInvoice/Document/invoicePdf'))
   downloadPdf(bytes, fileName)
 }
 
@@ -1271,7 +1272,12 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
       case SAVE_OUTCOME.PDF_FAILED:
         console.error('[Sales Invoice] PDF generation failed:', error)
         setSaved(keep)
-        toast.error(`${what} was ${editing ? 'updated' : 'saved'}, but its PDF could not be generated: ${error.message} Press Retry PDF.`)
+        // An outdated page (a new release since it was opened) cannot make it - Retry PDF would fail the same way.
+        toast.error(
+          `${what} was ${editing ? 'updated' : 'saved'}, but its PDF could not be generated: ${error.message} ${
+            needsReload(error) ? 'After reloading, open it from History and press Update to make its PDF.' : 'Press Retry PDF.'
+          }`,
+        )
         return
       case SAVE_OUTCOME.UPLOAD_FAILED:
         console.error(`[Sales Invoice] ${attachment} upload failed:`, error)

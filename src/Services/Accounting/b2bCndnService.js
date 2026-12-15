@@ -45,7 +45,7 @@
 
 import { B2B_CNDN_MODULE, B2B_CNDN_SOURCE, B2B_MODULE_NAMES, CNDN_MODULE_NAMES } from '@/Constants/b2bCndn'
 import { hasActiveModule, listsModule } from '@/Services/Auth/accessService'
-import { withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
+import { withGstRegistrationIdOf } from '@/Services/Company/activeGstRegistrationId'
 import { api } from '@/Services/Global/apiService'
 import { GSTR_2B_PREMIUM } from '@/Services/Gst/gstCompareService'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
@@ -119,10 +119,10 @@ export const saveCndnAsMatched = async (companyId, note) =>
   refuseTextReply(await api.post(MATCHED_URL, { source: B2B_CNDN_SOURCE.CNDN, company_id: companyId, ...note }))
 
 /** The months' GSTR-2B, saved as B2B rows - the fetch GST Compare makes, with source "B2B". */
-export const fetchGstr2bIntoB2B = ({ companyId, startMonth, endMonth, year }) =>
+export const fetchGstr2bIntoB2B = ({ companyId, startMonth, endMonth, year, registrationId }) =>
   api.post(
     GSTR_2B_URL,
-    withGstRegistrationId(
+    withGstRegistrationIdOf(
       {
         company_id: companyId,
         start_month: Number(startMonth),
@@ -132,6 +132,7 @@ export const fetchGstr2bIntoB2B = ({ companyId, startMonth, endMonth, year }) =>
         premium_name: GSTR_2B_PREMIUM,
       },
       companyId,
+      registrationId,
     ),
   )
 

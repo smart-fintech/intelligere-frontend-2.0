@@ -36,10 +36,31 @@ jobs:
       env:
         VITE_STORAGE_SECRET: ${{ secrets.VITE_STORAGE_SECRET_PRODUCTION }}
 
+    # The hashed build files (dist/assets) go up FIRST and are never deleted. A tab
+    # opened before this deploy still loads its own chunks on demand (the invoice PDF
+    # module when a PDF is made); deleted, S3 answers 403 AccessDenied and the PDF
+    # fails ("Failed to fetch dynamically imported module"). A file's name is its
+    # content's hash, so nothing is ever overwritten with something else - they can
+    # be cached for a year.
+    - name: deploy assets to s3 (earlier releases' kept)
+      uses: jakejarvis/s3-sync-action@master
+      with:
+        args: --acl public-read --follow-symlinks --cache-control public,max-age=31536000,immutable
+      env:
+        SOURCE_DIR: './dist/assets'
+        DEST_DIR: 'assets'
+        AWS_REGION: ${{ secrets.AWS_REGION_PRODUCTION }}
+        AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET_PRODUCTION }}
+        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_PRODUCTION }}
+        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_PRODUCTION }}
+
+    # Then everything else (index.html, the public/ files) as before, --delete
+    # included - but never assets/. no-cache: browsers check index.html again on
+    # every load, so a new release is picked up at once.
     - name: deploy to s3
       uses: jakejarvis/s3-sync-action@master
       with:
-        args: --acl public-read --follow-symlinks --delete
+        args: --acl public-read --follow-symlinks --delete --exclude 'assets/*' --cache-control no-cache
       env:
         SOURCE_DIR: './dist'
         AWS_REGION: ${{ secrets.AWS_REGION_PRODUCTION }}

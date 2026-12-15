@@ -63,7 +63,7 @@ export default function useGstr1Fetch({ companyId, onSaved, onSettled }) {
   const portal = useGstPortalAuth({
     companyId,
     premiumName: GSTR_1_PREMIUM,
-    request: ({ month, year, sections }) => fetchGstr1({ companyId, month, year, sections }),
+    request: ({ month, year, sections, registrationId }) => fetchGstr1({ companyId, month, year, sections, registrationId }),
     onAnswer: (reply, asked) => settle(asked, readGstr1Reply(reply?.msg, { thrown: false, invoicesAsked: asked.invoicesAsked })),
     onFailure: (error, asked) =>
       settle(

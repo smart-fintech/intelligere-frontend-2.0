@@ -88,4 +88,4 @@ export const updateErpEntry = (payload) => api.put(ERP_LEDGER_URL, payload)
 export const deleteErpEntry = (payload) => api.delete(ERP_LEDGER_URL, { data: payload })
 
 /** Adds a bank entry to a ledger. */
-export const saveBankEntry = (payload) => api.post(BANK_ENTRY_URL, payload)
+export const saveBankEntry = (payload) => api.post(BANK_ENTRY_URL, withGstRegistrationId(payload, payload?.company_id))

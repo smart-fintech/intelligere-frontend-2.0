@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 
 import { toast } from '@/Library/toast'
+import { gstRegistrationIdFor } from '@/Services/Company/activeGstRegistrationId'
 import {
   GST_PORTAL_OTP_REQUIRED,
   GST_PORTAL_USERNAME_REQUIRED,
@@ -31,6 +32,14 @@ import {
  * The fetch after a verified OTP sends the very request the first fetch
  * made, and is not authenticated a second time: if the portal still asks,
  * that is shown as an error rather than texting another OTP.
+ *
+ * ONE GST registration per fetch: fetch(params) takes the company's selected
+ * gstin_registration_id once, as `params.registrationId` ('' for All, null
+ * when there is none) - unless params already name one (a later step of the
+ * same workflow, e.g. the IMS save after its fetch). The OTP send, its resend,
+ * the verify and the fetch after it all send that same id, so the portal
+ * username and token are never another registration's. request(params) and
+ * onAnswer / onFailure get it in params.
  */
 
 const STILL_ASKING = 'The GST portal is still asking for authentication. Please click Fetch to try again.'
@@ -64,7 +73,7 @@ export default function useGstPortalAuth({ companyId, premiumName, request, onAn
 
   /** Texts the OTP to `user` and moves to the OTP dialog. Throws when the portal would not send it. */
   const sendOtp = async (user) => {
-    const reply = await sendGstPortalOtp({ companyId, username: user, premiumName })
+    const reply = await sendGstPortalOtp({ companyId, username: user, premiumName, registrationId: params.current?.registrationId })
     setUsername(user)
     setOtp('')
     setStep('otp')
@@ -108,7 +117,7 @@ export default function useGstPortalAuth({ companyId, premiumName, request, onAn
 
   const fetch = (next) => {
     if (busy.current) return false
-    params.current = next
+    params.current = Object.hasOwn(next ?? {}, 'registrationId') ? next : { ...next, registrationId: gstRegistrationIdFor(companyId) }
     run({ afterAuth: false })
     return true
   }
@@ -127,7 +136,7 @@ export default function useGstPortalAuth({ companyId, premiumName, request, onAn
     if (!code) return
     // A wrong or expired OTP keeps this dialog open, the OTP still in it to correct.
     const verified = await exclusive('verify', async () => {
-      const reply = await verifyGstPortalOtp({ companyId, username, otp: code, premiumName })
+      const reply = await verifyGstPortalOtp({ companyId, username, otp: code, premiumName, registrationId: params.current?.registrationId })
       setStep(null)
       toast.success(reply?.msg || 'You are authorized for the GST process.')
     }).catch((error) => {

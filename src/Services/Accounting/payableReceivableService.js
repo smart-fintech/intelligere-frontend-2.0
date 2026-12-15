@@ -45,7 +45,11 @@ import { PAYABLE_RECEIVABLE_MODULE } from '@/Constants/payableReceivable'
 import { getEmail } from '@/Library/secureStorage'
 import { hasActiveModule } from '@/Services/Auth/accessService'
 import { api } from '@/Services/Global/apiService'
-import { gstRegistrationIdForCompanyName, withGstRegistrationIdByName } from '@/Services/Company/activeGstRegistrationId'
+import {
+  gstRegistrationIdForCompanyName,
+  withGstRegistrationId,
+  withGstRegistrationIdByName,
+} from '@/Services/Company/activeGstRegistrationId'
 
 const RECEIVABLE_PAYABLE_URL = 'tally/receivable_payable/'
 const OPENING_BALANCE_URL = 'tally/Save_opening_balance/'
@@ -104,4 +108,4 @@ export const updateEntry = (payload) => api.put(RECEIVABLE_PAYABLE_URL, payload)
 export const deleteEntry = (payload) => api.delete(RECEIVABLE_PAYABLE_URL, { data: payload })
 
 /** Saves a ledger's opening balance. */
-export const saveOpeningBalance = (payload) => api.post(OPENING_BALANCE_URL, payload)
+export const saveOpeningBalance = (payload) => api.post(OPENING_BALANCE_URL, withGstRegistrationId(payload, payload?.company_id))

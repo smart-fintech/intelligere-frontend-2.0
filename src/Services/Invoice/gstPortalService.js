@@ -1,10 +1,15 @@
 /**
  * GST portal authentication - E-Invoice and E-Way Bill, each on its own:
  *
- *   POST gst_portal_integration/einvoice-auth/   { username, password, company_id }
+ *   POST gst_portal_integration/einvoice-auth/   { username, password, company_id, gstin_registration_id }
  *     -> { msg: "EInvoiceAuth Successfully" }
- *   POST gst_portal_integration/ewaybill-auth/   { username, password, company_id }
+ *   POST gst_portal_integration/ewaybill-auth/   { username, password, company_id, gstin_registration_id }
  *     -> { msg: "EwayBillAuth Successfully" }
+ *
+ * gstin_registration_id: the selected GST registration - the login is checked
+ * with its GSTIN and saved on it alone ('' - the company's first GSTIN; left
+ * out when the company has none). The generate / cancel calls below send only
+ * { document_id }.
  *
  * A failure answers { msg: "<why>" } ("username, password, company_id is
  * required", "Please fill company GSTIN before E-Way Bill authentication",
@@ -20,6 +25,7 @@
  * or sends the other's credentials.
  */
 
+import { withGstRegistrationIdOf } from '@/Services/Company/activeGstRegistrationId'
 import { api } from '@/Services/Global/apiService'
 import { text } from '@/Services/Global/apiHelpers'
 
@@ -74,10 +80,10 @@ const sameMessage = (a, b) => String(a ?? '').trim().toLowerCase() === String(b 
  *    Error with the backend's msg otherwise (a refused request throws the
  *    same way, from authService).
  */
-export const authenticatePortal = async (setting, { username, password, companyId }) => {
+export const authenticatePortal = async (setting, { username, password, companyId, registrationId }) => {
   const feature = PORTAL_AUTH[setting]
   if (!feature) throw new Error('Unknown GST portal feature.')
-  const reply = await api.post(feature.url, { username, password, company_id: companyId })
+  const reply = await api.post(feature.url, withGstRegistrationIdOf({ username, password, company_id: companyId }, companyId, registrationId))
   if (!sameMessage(reply?.msg, feature.success)) {
     throw new Error(typeof reply?.msg === 'string' && reply.msg.trim() ? reply.msg.trim() : `${feature.label} authentication failed.`)
   }

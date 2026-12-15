@@ -15,6 +15,7 @@ import HistoryPdfJob from '@/Modules/SalesInvoice/History/HistoryPdfJob'
 import { getCountries, getStates } from '@/Services/Global/locationService'
 import { MAPPING_DOCUMENT_TYPE } from '@/Services/Invoice/documentMappingService'
 import { resolveGstLedgers } from '@/Utils/gstLedgers'
+import { loadOnDemand } from '@/Utils/pdf'
 import '@/Modules/SalesInvoice/Document/invoiceSheet.css'
 
 /**
@@ -152,7 +153,7 @@ export default function useHistoryDocumentPdf(company) {
     (record, { ewaybillNo = '', ewaybillDate = '', cancelled = false } = {}) =>
       enqueue(async () => {
         const { form, model } = await modelOf(record)
-        const { createEwayBillPdf } = await import('@/Modules/SalesInvoice/Document/invoicePdf')
+        const { createEwayBillPdf } = await loadOnDemand(() => import('@/Modules/SalesInvoice/Document/invoicePdf'))
         return createEwayBillPdf(toEwayBillModel(model, { documentType: form.documentType, ewaybillNo, ewaybillDate, enteredDate: new Date(), cancelled }))
       }),
     [enqueue, modelOf],

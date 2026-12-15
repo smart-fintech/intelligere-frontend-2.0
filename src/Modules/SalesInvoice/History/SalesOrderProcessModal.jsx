@@ -11,6 +11,7 @@ import { useSkuManagement } from '@/Hooks/useMasterDetails'
 import useProducts from '@/Hooks/useProducts'
 import useReorderAnimation from '@/Hooks/useReorderAnimation'
 import { toast } from '@/Library/toast'
+import { loadOnDemand } from '@/Utils/pdf'
 import { cn } from '@/Library/utils'
 import { readProducts } from '@/Modules/Dashboard/productList'
 import StockBookingModal from '@/Modules/SalesInvoice/Components/StockBookingModal'
@@ -444,8 +445,8 @@ export default function SalesOrderProcessModal({ companyName, order, onClose, on
     setDownloading(true)
     try {
       const [{ createProcessChartPdf }, { downloadPdf }] = await Promise.all([
-        import('@/Modules/SalesInvoice/History/processChartPdf'),
-        import('@/Modules/SalesInvoice/Document/invoicePdf'),
+        loadOnDemand(() => import('@/Modules/SalesInvoice/History/processChartPdf')),
+        loadOnDemand(() => import('@/Modules/SalesInvoice/Document/invoicePdf')),
       ])
       downloadPdf(await createProcessChartPdf(chart), `${String(soNo || 'process-report').replace(/[\\/:*?"<>|]+/g, '-')}-process.pdf`)
     } catch (failure) {

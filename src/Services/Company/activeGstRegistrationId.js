@@ -109,6 +109,19 @@ export const withGstRegistrationAndGstinByName = (body, companyName) => {
   return gstin ? { ...body, gstin_registration_id: id, company_gstin: gstin } : { ...body, gstin_registration_id: id }
 }
 
+/**
+ * The body with the id a workflow took once at its start (`registrationId`) -
+ * the GST portal's OTP, fetch, filing and IMS steps all send that one, so a
+ * later step never names another registration. undefined: none was taken,
+ * the company's selected one now (withGstRegistrationId). null: there is none
+ * - the key left out. '' (All) is sent as it is.
+ */
+export const withGstRegistrationIdOf = (body, companyId, registrationId) => {
+  if (registrationId === undefined) return withGstRegistrationId(body, companyId)
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return body
+  return withGstRegistrationId({ ...body, gstin_registration_id: registrationId }, companyId)
+}
+
 /** The body without gstin_registration_id - the same object when it has none. */
 export const withoutGstRegistrationId = (body) => {
   if (!body || typeof body !== 'object' || Array.isArray(body) || !Object.hasOwn(body, 'gstin_registration_id')) return body

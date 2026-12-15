@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import useGstPortalAuth from '@/Hooks/useGstPortalAuth'
 import { toast } from '@/Library/toast'
@@ -19,6 +19,11 @@ import { fetchIms, IMS_PREMIUM, saveImsActions } from '@/Services/Gst/gstReturnS
  *                                   row whole as it was fetched, with its `change`; once saved,
  *                                   those rows show the new action
  *   ims.busy, ims.working ('fetch' | 'save' | null), ims.portal (GstPortalAuthDialogs)
+ *
+ * The save sends the gstin_registration_id the shown rows were FETCHED with
+ * (taken by useGstPortalAuth when Fetch IMS was pressed) - never another one.
+ * The screen remounts on a company or GST registration switch, so rows of
+ * another registration are never saved under this one.
  */
 
 export const imsRowKey = (section, index) => `${section}:${index}`
@@ -27,11 +32,14 @@ export default function useIms({ companyId }) {
   const [sections, setSections] = useState(null)
   const [changes, setChanges] = useState({})
   const [working, setWorking] = useState(null)
+  // The gstin_registration_id the shown sections were fetched with - their save sends it.
+  const fetchedFor = useRef(undefined)
 
   const portal = useGstPortalAuth({
     companyId,
     premiumName: IMS_PREMIUM,
-    request: ({ kind, body }) => (kind === 'save' ? saveImsActions({ companyId, sections: body }) : fetchIms({ companyId })),
+    request: ({ kind, body, registrationId }) =>
+      kind === 'save' ? saveImsActions({ companyId, sections: body, registrationId }) : fetchIms({ companyId, registrationId }),
     onAnswer: (reply, asked) => {
       setWorking(null)
       if (asked.kind === 'save') {
@@ -41,6 +49,7 @@ export default function useIms({ companyId }) {
         toast.success(reply?.msg || 'Action completed successfully')
         return
       }
+      fetchedFor.current = asked.registrationId
       setSections(readImsSections(reply))
       setChanges({})
     },
@@ -61,7 +70,7 @@ export default function useIms({ companyId }) {
   const save = () => {
     if (busy || !sections || changeCount(changes) === 0) return
     const body = buildImsSaveSections(sections, changes, imsRowKey)
-    if (portal.fetch({ kind: 'save', body, changes })) setWorking('save')
+    if (portal.fetch({ kind: 'save', body, changes, registrationId: fetchedFor.current })) setWorking('save')
   }
 
   return {

@@ -37,7 +37,7 @@
 
 import { ENV } from '@/Config/env'
 import { getERP } from '@/Library/secureStorage'
-import { withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
+import { withGstRegistrationId, withGstRegistrationIdOf } from '@/Services/Company/activeGstRegistrationId'
 import { api, apiSetup } from '@/Services/Global/apiService'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
 
@@ -213,10 +213,10 @@ export const getPastMonths = (startYear, endYear, companyId) =>
  * Anything else - "Ledgers not found IGST", "company not found", a month the
  * portal had nothing for - is a 500, so it is thrown.
  */
-export const fetchGstr2b = ({ companyId, startMonth, endMonth, year }) =>
+export const fetchGstr2b = ({ companyId, startMonth, endMonth, year, registrationId }) =>
   api.post(
     GSTR_2B_FETCH_URL,
-    withGstRegistrationId(
+    withGstRegistrationIdOf(
       {
         company_id: companyId,
         start_month: Number(startMonth),
@@ -226,6 +226,7 @@ export const fetchGstr2b = ({ companyId, startMonth, endMonth, year }) =>
         premium_name: GSTR_2B_PREMIUM,
       },
       companyId,
+      registrationId,
     ),
   )
 

@@ -27,6 +27,10 @@ import {
  *   3. gstr1-final-filing/  only when File GSTR-1 is pressed in the EVC dialog, with
  *                           ret_period and the invoice ids step 2 answered
  *
+ * One gstin_registration_id throughout: the one useGstPortalAuth takes when step 1
+ * is first sent goes with the sign-in, steps 1 and 2, the EVC dialog (evc.registrationId)
+ * and step 3 - and with every re-run of them (resend, signing in again).
+ *
  * Step 3 is IRREVERSIBLE and is never sent by itself:
  *   filed                      the acknowledgement number shown (`outcome`), onSettled()
  *   GSTR_1_FILING_UNKNOWN      the portal never answered - it may be filed. Said, and
@@ -53,7 +57,7 @@ const failureText = (failure, fallback) => {
 }
 
 export default function useGstr1Filing({ companyId, onSettled }) {
-  // { invoiceIds, retPeriod } once step 2 is done - the EVC dialog's
+  // { invoiceIds, retPeriod, registrationId } once step 2 is done - the EVC dialog's
   const [evc, setEvc] = useState(null)
   const [evcOtp, setEvcOtp] = useState('')
   const [evcError, setEvcError] = useState('')
@@ -63,11 +67,11 @@ export default function useGstr1Filing({ companyId, onSettled }) {
   const filingNow = useRef(false)
 
   /** Steps 1 and 2 ('prepare'), or step 1 alone ('reauth' - signing in again before step 3). */
-  const request = async ({ stage, invoiceIds }) => {
-    const check = await checkGstr1Data({ companyId, invoiceIds })
+  const request = async ({ stage, invoiceIds, registrationId }) => {
+    const check = await checkGstr1Data({ companyId, invoiceIds, registrationId })
     if (stage !== 'prepare' || check?.msg !== GST_PORTAL_SIGNED_IN) return check
     try {
-      return { ...(await prepareGstr1Filing({ companyId, invoiceIds })), prepared: true }
+      return { ...(await prepareGstr1Filing({ companyId, invoiceIds, registrationId })), prepared: true }
     } catch (failure) {
       if (failure.message === GST_AUTH_REQUIRED) return { msg: GST_PORTAL_OTP_REQUIRED, gst_username: text(check.gst_username) }
       throw failure
@@ -81,7 +85,7 @@ export default function useGstr1Filing({ companyId, onSettled }) {
     onAnswer: (reply, asked) => {
       if (reply?.prepared && text(reply.ret_period)) {
         const ids = Array.isArray(reply.invoice_ids) && reply.invoice_ids.length > 0 ? reply.invoice_ids : asked.invoiceIds
-        setEvc({ invoiceIds: ids, retPeriod: text(reply.ret_period) })
+        setEvc({ invoiceIds: ids, retPeriod: text(reply.ret_period), registrationId: asked.registrationId })
         setEvcOtp('')
         setEvcError('')
         toast.success(reply.msg || 'The GSTR-1 return is saved on the portal.', { description: 'Enter the EVC OTP sent to the registered mobile to file it.' })
@@ -116,7 +120,13 @@ export default function useGstr1Filing({ companyId, onSettled }) {
     setSubmitting(true)
     setEvcError('')
     try {
-      const reply = await fileGstr1Final({ companyId, retPeriod: evc.retPeriod, evcOtp: code, invoiceIds: evc.invoiceIds })
+      const reply = await fileGstr1Final({
+        companyId,
+        retPeriod: evc.retPeriod,
+        evcOtp: code,
+        invoiceIds: evc.invoiceIds,
+        registrationId: evc.registrationId,
+      })
       const ackNo = text(reply?.ack_no)
       toast.success(text(reply?.msg) || 'GSTR-1 filed.', ackNo ? { description: `Acknowledgement No. ${ackNo}`, duration: 15000 } : undefined)
       // The backend's message names the ack no too - shown once, beside its label.
@@ -128,7 +138,7 @@ export default function useGstr1Filing({ companyId, onSettled }) {
       } else if (failure.message === GST_AUTH_REQUIRED) {
         // Refused before the portal was asked: sign in again, then the dialog is back for the user to file.
         setEvcOtp('')
-        portal.fetch({ stage: 'reauth', invoiceIds: evc.invoiceIds })
+        portal.fetch({ stage: 'reauth', invoiceIds: evc.invoiceIds, registrationId: evc.registrationId })
       } else {
         const message = failureText(failure, 'GSTR-1 could not be filed.')
         setEvcError(message)
@@ -157,7 +167,7 @@ export default function useGstr1Filing({ companyId, onSettled }) {
     resendEvc: () => {
       if (!evc || filingNow.current) return
       setEvcError('')
-      portal.fetch({ stage: 'prepare', invoiceIds: evc.invoiceIds })
+      portal.fetch({ stage: 'prepare', invoiceIds: evc.invoiceIds, registrationId: evc.registrationId })
     },
     /** Closes the dialog: the return stays saved on the portal, not filed. */
     cancelEvc: () => {
