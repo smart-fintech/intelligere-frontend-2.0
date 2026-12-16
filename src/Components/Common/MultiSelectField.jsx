@@ -147,9 +147,15 @@ export function MultiSelectField({
   return (
     <div className={cn('space-y-1.5', className)}>
       {label ? (
-        <span id={labelId} className={fieldLabelClass}>
+        // Laid out as FieldLabel is (a flex row, the asterisk close up), so it
+        // lines up with the labels of the fields beside it.
+        <span id={labelId} className={cn('flex items-center gap-0.5 select-none', fieldLabelClass)}>
           {label}
-          {required ? <span className="text-destructive"> *</span> : null}
+          {required ? (
+            <span aria-hidden="true" className="text-destructive">
+              *
+            </span>
+          ) : null}
         </span>
       ) : null}
 
@@ -173,8 +179,9 @@ export function MultiSelectField({
             onClick={() => show(!open)}
             onKeyDown={onBoxKey}
             className={cn(
-              'flex w-full cursor-pointer items-center gap-2 rounded-md border border-input bg-card pr-2 pl-2 text-sm shadow-xs transition-[color,box-shadow] outline-none',
-              compact ? 'h-8 pl-3' : 'min-h-10 py-1.5',
+              'flex w-full cursor-pointer items-center gap-2 rounded-md border border-input bg-card pl-2 text-sm shadow-xs transition-[color,box-shadow] outline-none',
+              // The arrow where a Select's is (its px-3).
+              compact ? 'h-8 pr-2 pl-3' : 'min-h-10 py-1.5 pr-3',
               'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30',
               'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
               open && 'border-ring ring-[3px] ring-ring/50',

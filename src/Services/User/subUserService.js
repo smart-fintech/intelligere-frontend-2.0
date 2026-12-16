@@ -368,6 +368,23 @@ export const createCompanyConfig = () => ({
 })
 
 /**
+ * One company's part of the form after `patch`, with View ticked when the
+ * patch ticks an Active Module that was not ticked before - a module is no
+ * use without View. Only ever adds View: unticking a module, or View itself
+ * afterwards, is left to the user, and no other permission is touched.
+ * Only where the company offers View (getCompanyPermissions).
+ */
+export const withViewForNewModules = (current, patch, company, userType) => {
+  const next = { ...current, ...patch }
+  const added = (patch.activeModules ?? []).some((name) => !current.activeModules.includes(name))
+  if (!added || next.permissions.includes(VIEW_PERMISSION)) return next
+  if (!getCompanyPermissions(company, userType).includes(VIEW_PERMISSION)) return next
+  return { ...next, permissions: [...next.permissions, VIEW_PERMISSION] }
+}
+
+const VIEW_PERMISSION = 'View'
+
+/**
  * The GST registrations a company can give a sub user, by id - its own valid
  * ones (getGstRegistrations); an old-shape one, which has no id, never.
  */
@@ -473,7 +490,10 @@ export const getSubUserEditValues = (subUser, companies) => {
         warehouseIds: entry.warehouseIds,
         activeModules: entry.activeModules,
         premiumModules: entry.premiumModules,
-        gstinRegistrationIds: entry.gstinRegistrationIds,
+        // Only ids that are this company's own registrations - never another's.
+        gstinRegistrationIds: entry.gstinRegistrationIds.filter((id) =>
+          getAssignableGstRegistrations(company).some((registration) => String(registration.gstin_registration_id) === id),
+        ),
         permissions: [
           ...new Set(
             entry.permissions
@@ -622,6 +642,22 @@ export const getSubUserCompanies = (subUser) =>
     .filter(([, config]) => config && typeof config === 'object')
     .map(([key, config]) => toCompanyEntry(key, config))
 
+/**
+ * The GST registrations a stored block gives, as text ids. Its
+ * `gstin_registration_id` (what the form sends) - one id or a list - and,
+ * should the list come back otherwise, `gstin_registration_ids` or
+ * `gstin_registration`; an entry may be the id itself or a registration
+ * object ({ gstin_registration_id } or { id }).
+ */
+const toGstinIdList = (block) => {
+  const value = block.gstin_registration_id ?? block.gstin_registration_ids ?? block.gstin_registration
+  return toTextList(
+    (Array.isArray(value) ? value : [value]).map((entry) =>
+      entry && typeof entry === 'object' ? (entry.gstin_registration_id ?? entry.id) : entry,
+    ),
+  )
+}
+
 /** One block of `subuser_details` read into an entry - see getSubUserCompanies. */
 const toCompanyEntry = (key, config) => ({
   key,
@@ -629,7 +665,7 @@ const toCompanyEntry = (key, config) => ({
   roleName: config['Role Name'] ? String(config['Role Name']) : '',
   roleGroups: toTextList(config['Role Group']),
   warehouseIds: toTextList(config.warehouse_id),
-  gstinRegistrationIds: toTextList(config.gstin_registration_id),
+  gstinRegistrationIds: toGstinIdList(config),
   activeModules: toTextList(config.active_modules),
   premiumModules: toTextList(config.premium_modules),
   permissions: Object.entries(readDetails(config.Permissions)).map(([permission, value]) => ({

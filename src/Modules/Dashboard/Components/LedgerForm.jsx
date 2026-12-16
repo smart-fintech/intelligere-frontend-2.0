@@ -604,7 +604,7 @@ export default function LedgerForm({
           required
           maxLength={15}
           autoFocus
-          placeholder="24BAUPS2722Q2ZV"
+          placeholder="Enter GSTIN"
           value={form.ledger_gstin}
           error={errors.ledger_gstin}
           disabled={looking}

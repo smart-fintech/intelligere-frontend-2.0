@@ -78,6 +78,7 @@ import {
   getSubUserEditValues,
   registerSubUser,
   updateSubUser,
+  withViewForNewModules,
 } from '@/Services/User/subUserService'
 import { fetchCompanies, selectCompanyError, selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { selectIsSubUser, selectProfile, selectUserType } from '@/Store/Slices/profileSlice'
@@ -187,11 +188,17 @@ export default function SubUserFormModal({ mode = 'create', subUser, onSaved, on
     setErrors((previous) => ({ ...previous, rows: { ...previous.rows, [row.key]: undefined } }))
   }
 
+  // Creating, a newly ticked Active Module ticks View too (withViewForNewModules) -
+  // per company, as each block's config is its own. An edit changes nothing by itself.
   const changeConfig = (row, patch) => {
-    setConfigs((previous) => ({
-      ...previous,
-      [row.companyId]: { ...(previous[row.companyId] ?? createCompanyConfig()), ...patch },
-    }))
+    const company = findCompanyById(companies, row.companyId)
+    setConfigs((previous) => {
+      const current = previous[row.companyId] ?? createCompanyConfig()
+      return {
+        ...previous,
+        [row.companyId]: editing ? { ...current, ...patch } : withViewForNewModules(current, patch, company, userType),
+      }
+    })
     clearRowErrors(row.key, Object.keys(patch))
   }
 

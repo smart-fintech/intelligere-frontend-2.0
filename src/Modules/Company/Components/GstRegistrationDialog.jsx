@@ -29,10 +29,12 @@
  */
 
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, Search } from 'lucide-react'
 
+import { Field, SwitchField } from '@/Components/Common/FormFields'
 import { Modal } from '@/Components/Common/Modal'
 import { Button } from '@/Components/ui/button'
+import { useGstLookup } from '@/Hooks/useGstLookup'
 import { toast } from '@/Library/toast'
 import { RegistrationCard } from '@/Modules/Company/Components/GstRegistrationEditor'
 import {
@@ -55,8 +57,18 @@ export default function GstRegistrationDialog({ open, onOpenChange, company, onS
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
 
+  /*
+   * "Fill from GSTIN" - the Ledger form's switch and lookup (Hooks/useGstLookup).
+   * While it is on, only the GSTIN and Fetch Details are shown; a successful
+   * fetch fills the fields and switches back, so they can be checked and
+   * edited before Add GST. Off, the form is filled in by hand as before.
+   */
+  const [gstMode, setGstMode] = useState(false)
+  const gst = useGstLookup()
+  const busy = saving || gst.looking
+
   const close = () => {
-    if (!saving) onOpenChange(false)
+    if (!busy) onOpenChange(false)
   }
 
   const setField = (key, field, value) => {
@@ -64,9 +76,54 @@ export default function GstRegistrationDialog({ open, onOpenChange, company, onS
     setErrors((previous) => (previous[field] ? { ...previous, [field]: undefined } : previous))
   }
 
+  const toggleGstMode = (next) => {
+    setGstMode(next)
+    setErrors({})
+  }
+
+  /**
+   * Looks up the GSTIN the user typed and writes what comes back into the new
+   * registration. As on the Ledger form, a value the record carries replaces
+   * the field and one it does not carry leaves it alone. The registration type
+   * has no field in this form (nor in what is sent), so it is not written.
+   */
+  const runGstLookup = async () => {
+    const result = await gst.lookup(entry.values.comp_gstin, { successMessage: 'Details filled in from GSTIN.' })
+
+    if (result.fieldError) {
+      setErrors({ comp_gstin: result.fieldError })
+      return
+    }
+    // Failed: the message has been shown and every field is left as it was.
+    if (!result.details) return
+
+    const details = result.details
+    setEntry((previous) => ({
+      ...previous,
+      values: {
+        ...previous.values,
+        comp_gstin: details.gstNumber || previous.values.comp_gstin.trim().toUpperCase(),
+        // The name the GST record carries, as the Ledger form names a party.
+        comp_branch_name: details.legalName || details.name || previous.values.comp_branch_name,
+        // No city field: the district goes on the end of the address, as on the Ledger form.
+        comp_address: [details.address, details.district].filter(Boolean).join(', ') || previous.values.comp_address,
+        pincode: details.pincode || previous.values.pincode,
+        comp_state: details.state || previous.values.comp_state,
+      },
+    }))
+    setErrors({})
+    setGstMode(false)
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (!company || saving) return
+    if (!company || busy) return
+
+    // In GSTIN mode the button (and Enter) fetches instead of saving.
+    if (gstMode) {
+      runGstLookup()
+      return
+    }
 
     const otherGstins = getGstRegistrations(company).map((other) => other.comp_gstin)
     const found = validateRegistrations([entry], { required: REQUIRED, otherGstins })[entry.key] ?? {}
@@ -97,31 +154,65 @@ export default function GstRegistrationDialog({ open, onOpenChange, company, onS
       title="Add GST Registration"
       description={company ? `A new GST registration for ${company.comp_name}.` : undefined}
       size="lg"
-      closeOnBackdropClick={!saving}
-      closeOnEsc={!saving}
-      showCloseButton={!saving}
+      closeOnBackdropClick={!busy}
+      closeOnEsc={!busy}
+      showCloseButton={!busy}
       footer={
         <>
-          <Button type="button" variant="ghost" onClick={close} disabled={saving}>
+          <Button type="button" variant="ghost" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" form={FORM_ID} loading={saving} icon={saving ? undefined : Plus}>
-            {saving ? 'Adding...' : 'Add GST'}
-          </Button>
+          {gstMode ? (
+            <Button type="submit" form={FORM_ID} loading={gst.looking} icon={Search}>
+              {gst.looking ? 'Fetching...' : 'Fetch Details'}
+            </Button>
+          ) : (
+            <Button type="submit" form={FORM_ID} loading={saving} icon={saving ? undefined : Plus}>
+              {saving ? 'Adding...' : 'Add GST'}
+            </Button>
+          )}
         </>
       }
     >
-      <form id={FORM_ID} onSubmit={handleSubmit} noValidate>
-        <RegistrationCard
-          entry={entry}
-          index={0}
-          title="New GST Registration"
-          errors={errors}
-          onChange={setField}
-          disabled={saving}
-          required={REQUIRED}
-          idPrefix="gst-dialog"
-        />
+      <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="space-y-3">
+        <div className="flex justify-end">
+          <SwitchField
+            id="gst-dialog-fill-from-gstin"
+            label="Fill from GSTIN"
+            checked={gstMode}
+            disabled={busy}
+            onCheckedChange={toggleGstMode}
+          />
+        </div>
+
+        {gstMode ? (
+          /* As on the Ledger form: only the GSTIN until the fetch fills the rest. */
+          <Field
+            id="gst-dialog-gstin-lookup"
+            label="GSTIN"
+            required
+            maxLength={15}
+            autoFocus
+            autoComplete="off"
+            placeholder="Enter GSTIN"
+            value={entry.values.comp_gstin}
+            error={errors.comp_gstin}
+            disabled={gst.looking}
+            inputClassName="uppercase"
+            onChange={(e) => setField(entry.key, 'comp_gstin', e.target.value.toUpperCase())}
+          />
+        ) : (
+          <RegistrationCard
+            entry={entry}
+            index={0}
+            title="New GST Registration"
+            errors={errors}
+            onChange={setField}
+            disabled={saving}
+            required={REQUIRED}
+            idPrefix="gst-dialog"
+          />
+        )}
       </form>
     </Modal>
   )
