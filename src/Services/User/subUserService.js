@@ -195,6 +195,18 @@ export const PROFESSIONAL_SUB_USER_MODULES = [
  */
 const PRODUCT_DETAILS_PERMISSION = 'Product Details'
 
+/*
+ * Where the parent is neither an Accounting Professional nor a sub user (an
+ * MSME) and the company has no Inventory Management, Product Details is still
+ * offered, and saved under this key instead - nothing goes up to the premium
+ * modules. With Inventory Management it is "Product Details" as above.
+ */
+const MANAGE_PRODUCT_DETAILS_PERMISSION = 'Product Details'
+
+/** Whether one company's Product Details is saved as Manage Product Details - see above. */
+const usesManageProductDetails = (company, userType) =>
+  !isAccountingProfessionalType(userType) && !isSubUserParent(userType) && !hasInventoryManagement(company)
+
 /** Whether `userType` stands for a parent who is a sub user - see the top of this file. */
 const isSubUserParent = (userType) => userType === SUB_USER_ROLE
 
@@ -263,7 +275,7 @@ const offeredPermissions = (company, userType) => {
     ? true
     : isSubUserParent(userType)
       ? holdsPermission(company, PRODUCT_DETAILS_PERMISSION)
-      : hasInventoryManagement(company)
+      : hasInventoryManagement(company) || usesManageProductDetails(company, userType)
   const withSendToTally = isSubUserParent(userType)
     ? holdsPermission(company, SEND_TO_TALLY_PERMISSION)
     : isMsmeType(userType)
@@ -498,7 +510,14 @@ export const getSubUserEditValues = (subUser, companies) => {
           ...new Set(
             entry.permissions
               .filter((permission) => permission.enabled)
-              .map((permission) => toFormPermission(permission.key))
+              .map((permission) =>
+                // Saved for a company without Inventory Management - the Product Details box.
+                permission.key === MANAGE_PRODUCT_DETAILS_PERMISSION
+                  ? hasInventoryManagement(company)
+                    ? undefined
+                    : PRODUCT_DETAILS_PERMISSION
+                  : toFormPermission(permission.key),
+              )
               .filter(Boolean),
           ),
         ],
@@ -711,6 +730,14 @@ const toPermissionsBlock = (company, selected, stored = {}, userType) => {
     if (!offered.includes(name)) {
       if (HELD_ONLY_PERMISSIONS.includes(name) && isSubUserParent(userType)) return
       storedKeys.forEach((key) => delete block[key])
+      return
+    }
+
+    // No Inventory Management (an MSME parent): Product Details goes as
+    // Product Details only.
+    if (name === PRODUCT_DETAILS_PERMISSION && usesManageProductDetails(company, userType)) {
+      storedKeys.forEach((key) => delete block[key])
+      block[MANAGE_PRODUCT_DETAILS_PERMISSION] = selected.includes(name)
       return
     }
 
