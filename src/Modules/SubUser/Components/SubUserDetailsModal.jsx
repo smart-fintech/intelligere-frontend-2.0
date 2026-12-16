@@ -4,7 +4,10 @@
  *   Basic Details    name, email, designation, created date
  *   Company Access   one block per company it has, each with that company's
  *                    own role, warehouses, modules and permissions - never
- *                    mixed with another company's
+ *                    mixed with another company's. Role Name and Role Groups
+ *                    only for a company with roles ("Multi Department" in
+ *                    ITS `features` - the entry's `withRoles`, see
+ *                    resolveSubUserCompany), each block deciding for itself
  *
  * The screen that opens it mounts it only while open.
  *
@@ -55,10 +58,14 @@ function CompanyAccess({ access }) {
       </header>
 
       <DetailList className="grid-cols-1 rounded-none border-0">
-        <DetailItem label="Role Name">{access.roleName}</DetailItem>
-        <DetailItem label="Role Groups">
-          <ChipList items={access.roleGroups} tone="outline" />
-        </DetailItem>
+        {access.withRoles ? (
+          <>
+            <DetailItem label="Role Name">{access.roleName}</DetailItem>
+            <DetailItem label="Role Groups">
+              <ChipList items={access.roleGroups} tone="outline" />
+            </DetailItem>
+          </>
+        ) : null}
         <DetailItem label="Warehouses">
           <ChipList items={warehouseNames} />
         </DetailItem>

@@ -27,6 +27,20 @@
  * dropdowns (one value per row) cannot match - so those two narrow the rows
  * BEFORE the view sees them, and are handed to the filter row beside the
  * view's own (`filterView`, as in CustomReport).
+ *
+ * ------------------------------------------------------------------
+ * ROLES ONLY WITH MULTI DEPARTMENT
+ * ------------------------------------------------------------------
+ * Roles exist only in a company whose `features` list "Multi Department"
+ * (hasRoles), so:
+ *
+ *   Role column, Role filter,   only while the ACTIVE company has it - the
+ *   role in the search          company that also decides the page's User /
+ *                               Role switch, so a company switch answers again
+ *   a row's roles               only those held in a company that has it
+ *                               (resolveSubUserCompany's `withRoles`)
+ *
+ * Only what is shown changes: saved roles are untouched.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -46,7 +60,7 @@ import { TableCell, TableRow } from '@/Components/ui/table'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { useListView } from '@/Hooks/useListView'
 import { toast } from '@/Library/toast'
-import { getSubUserCompanies, getSubUsers, resolveSubUserCompany } from '@/Services/User/subUserService'
+import { getSubUserCompanies, getSubUsers, hasRoles, resolveSubUserCompany } from '@/Services/User/subUserService'
 import { formatLongDate } from '@/Utils/date'
 import { orDash } from '@/Utils/display'
 import { Chip, ChipList } from './SubUserChips'
@@ -54,6 +68,8 @@ import SubUserDetailsModal from './SubUserDetailsModal'
 import SubUserFormModal from './SubUserFormModal'
 
 const SEARCH_FIELDS = ['name', 'email', 'designation', 'company_text', 'role_text']
+/** Without roles on screen, a search does not match what cannot be seen. */
+const SEARCH_FIELDS_WITHOUT_ROLES = SEARCH_FIELDS.filter((field) => field !== 'role_text')
 const FILTER_FIELDS = { designation: 'Designation' }
 /** The two filters a row can hold several values for - see the note at the top. */
 const NO_PICK = { company: '', role: '' }
@@ -65,7 +81,9 @@ const unique = (values) => [...new Set(values)]
 const sortedUnique = (values) => unique(values).sort((a, b) => a.localeCompare(b))
 
 export default function SubUserList() {
-  const { allCompanies: companies } = useActiveCompany()
+  const { allCompanies: companies, activeCompany } = useActiveCompany()
+  // The Role column, filter and search - see "Roles only with Multi Department" at the top.
+  const showRoles = hasRoles(activeCompany)
 
   /* ---------------- The list ----------------
      A reload keeps the rows on screen until the new ones arrive. */
@@ -111,9 +129,11 @@ export default function SubUserList() {
         }))
         const companyNames = unique(access.map((entry) => entry.name))
 
-        // A role held in two companies with the same groups is one line.
+        // A role held in two companies with the same groups is one line. Only
+        // a company with roles (Multi Department) shows one - see the top.
         const roles = []
         access.forEach((entry) => {
+          if (!entry.withRoles) return
           if (!entry.roleName && entry.roleGroups.length === 0) return
           const groups = entry.roleGroups.join(', ')
           if (!roles.some((role) => role.name === entry.roleName && role.groups === groups)) {
@@ -145,36 +165,42 @@ export default function SubUserList() {
   )
 
   const [picked, setPicked] = useState(NO_PICK)
+  // A role picked while the active company had roles no longer narrows the
+  // list once it has none (the filter is gone with it).
+  const pickedRole = showRoles ? picked.role : ''
 
   const narrowed = useMemo(
     () =>
       rows.filter(
         (row) =>
           (!picked.company || row.companyNames.includes(picked.company)) &&
-          (!picked.role || row.roleNames.includes(picked.role)),
+          (!pickedRole || row.roleNames.includes(pickedRole)),
       ),
-    [rows, picked],
+    [rows, picked.company, pickedRole],
   )
 
-  const view = useListView(narrowed, { searchFields: SEARCH_FIELDS, filterFields: FILTER_FIELDS })
+  const view = useListView(narrowed, {
+    searchFields: showRoles ? SEARCH_FIELDS : SEARCH_FIELDS_WITHOUT_ROLES,
+    filterFields: FILTER_FIELDS,
+  })
 
-  /* The view the filter row is handed: its own filters, with Company and Role
-     beside them. */
+  /* The view the filter row is handed: its own filters, with Company and -
+     where the active company has roles - Role beside them. */
   const filterView = {
     ...view,
-    filterFields: { company: 'Company', ...view.filterFields,  role: 'Role' },
+    filterFields: { company: 'Company', ...view.filterFields, ...(showRoles ? { role: 'Role' } : {}) },
     filterOptions: {
       ...view.filterOptions,
       company: sortedUnique(rows.flatMap((row) => row.companyNames)),
-      role: sortedUnique(rows.flatMap((row) => row.roleNames)),
+      ...(showRoles ? { role: sortedUnique(rows.flatMap((row) => row.roleNames)) } : {}),
     },
-    filters: { ...view.filters, ...picked },
+    filters: { ...view.filters, company: picked.company, ...(showRoles ? { role: picked.role } : {}) },
     setFilter: (field, value) => {
       if (!(field in NO_PICK)) return view.setFilter(field, value)
       setPicked((previous) => ({ ...previous, [field]: value }))
       view.setPage(1)
     },
-    isFiltered: view.isFiltered || Boolean(picked.company || picked.role),
+    isFiltered: view.isFiltered || Boolean(picked.company || pickedRole),
     clear: () => {
       setPicked(NO_PICK)
       view.clear()
@@ -214,7 +240,10 @@ export default function SubUserList() {
           <InlineAlert action={<RetryButton onClick={reload} />}>{state.error}</InlineAlert>
         ) : null}
 
-        <TableFilters view={filterView} searchPlaceholder="Search name, email, company or role" />
+        <TableFilters
+          view={filterView}
+          searchPlaceholder={showRoles ? 'Search name, email, company or role' : 'Search name, email or company'}
+        />
 
         {view.total === 0 ? (
           <StateMessage icon={Users} title="No matching sub users">
@@ -234,7 +263,7 @@ export default function SubUserList() {
                   Designation
                 </SortableHead>
                 <PlainHead width={180}>Companies</PlainHead>
-                <PlainHead width={200}>Role</PlainHead>
+                {showRoles ? <PlainHead width={200}>Role</PlainHead> : null}
                 <PlainHead width={190}>Active Modules</PlainHead>
                 <PlainHead width={190}>Premium Modules</PlainHead>
                 <SortableHead view={view} field="created_at" width={130}>
@@ -252,18 +281,19 @@ export default function SubUserList() {
                 <TableCell wrap>
                   <ChipList items={row.companyNames} max={CELL_CHIPS} tone="brand" />
                 </TableCell>
-                <TableCell wrap>
-                  {row.roles.length === 0 ? (
-                    <span className="text-sm text-muted-foreground">--</span>
-                  ) : (
-                    <div className="space-y-1">
-                      {row.roles.slice(0, CELL_CHIPS).map((role) => (
-                        <div key={`${role.name}|${role.groups}`} className="min-w-0">
-                          <Chip tone="outline">{role.name || '--'}</Chip>
-                          {role.groups ? (
-                            <p className="truncate text-xs text-muted-foreground" title={role.groups}>
-                              {role.groups}
-                            </p>
+                {showRoles ? (
+                  <TableCell wrap>
+                    {row.roles.length === 0 ? (
+                      <span className="text-sm text-muted-foreground">--</span>
+                    ) : (
+                      <div className="space-y-1">
+                        {row.roles.slice(0, CELL_CHIPS).map((role) => (
+                          <div key={`${role.name}|${role.groups}`} className="min-w-0">
+                            <Chip tone="outline">{role.name || '--'}</Chip>
+                            {role.groups ? (
+                              <p className="truncate text-xs text-muted-foreground" title={role.groups}>
+                                {role.groups}
+                              </p>
                           ) : null}
                         </div>
                       ))}
@@ -273,6 +303,7 @@ export default function SubUserList() {
                     </div>
                   )}
                 </TableCell>
+                ) : null}
                 <TableCell wrap>
                   <ChipList items={row.activeModules} max={CELL_CHIPS} />
                 </TableCell>

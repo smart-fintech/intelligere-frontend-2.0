@@ -71,8 +71,14 @@ const keepNoDataReply = (failure) => {
 export const getLedgerLastSync = (companyName) =>
   api.post(LEDGER_EXPORT_URL, { company_name: companyName }).catch(keepNoDataReply)
 
-/** The transactions of one or more ledgers. */
-export const getPartyWiseLedger = (payload) => api.post(PARTY_WISE_LEDGER_URL, payload)
+/**
+ * The transactions of one or more ledgers - for the GST registration
+ * `registrationId` (its vouchers + the company-level ones; the backend works
+ * the balances out again), '' for All. Sent as "" too when the company has
+ * none (null): the backend's company-wide flow, as before.
+ */
+export const getPartyWiseLedger = (payload, registrationId = gstRegistrationIdFor(payload?.company_id)) =>
+  api.post(PARTY_WISE_LEDGER_URL, { ...payload, gstin_registration_id: registrationId ?? '' })
 
 /** Every ledger for a financial year - see readErpLedgers. By default for the company's selected GST registration. */
 export const getErpLedgers = (financialYear, companyId, registrationId = gstRegistrationIdFor(companyId)) =>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { AlertCircle, Download, SearchX, SlidersHorizontal } from 'lucide-react'
+import { useSelector } from 'react-redux'
 
 import { ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Field, SelectField } from '@/Components/Common/FormFields'
@@ -23,6 +24,7 @@ import {
 import { formatAmount } from '@/Modules/SalesInvoice/Document/invoiceFormat'
 import { getPartyWiseLedger } from '@/Services/Accounting/ledgerExportService'
 import { createPdf, downloadPdf, safeFileName } from '@/Utils/pdf'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 
 /**
  * THE PARTY-WISE LEDGER REPORT from what came from Tally - nothing is asked for
@@ -151,9 +153,12 @@ export default function LedgerReport({ groups, companyId, companyName, companyAd
     [groups, filters.group],
   )
 
+  // The header's GST registration ('' for All and for none): the report shown is always the selected
+  // one's - a switch reads it again for the same choice, and each registration is kept apart.
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId)) ?? ''
   const report = useQuery({
-    key: asked ? [QUERY.LEDGER_REPORT, companyId, 'party', asked] : null,
-    fetch: () => getPartyWiseLedger(asked).then(readLedgerReport),
+    key: asked ? [QUERY.LEDGER_REPORT, companyId, 'party', asked, registrationId] : null,
+    fetch: () => getPartyWiseLedger(asked, registrationId).then(readLedgerReport),
   })
   const shown = report.data
   const loading = Boolean(asked) && report.status === 'loading'

@@ -64,6 +64,9 @@ const toFormData = (fields) => {
 /** toFormData, with the company's selected GST registration. */
 const toCompanyFormData = (fields) => toFormData(withGstRegistrationId(fields, fields.company_id))
 
+/** toFormData, with the given registration's id - "" when it is All or there is none. */
+const withFetchedRegistration = (registrationId) => (fields) => toFormData({ ...fields, gstin_registration_id: registrationId ?? '' })
+
 /** The period and matching options every comparison is run with. */
 const comparisonFields = ({ startMonth, endMonth, year, compareDate, compareInvoice }) => ({
   date: String(Boolean(compareDate)),
@@ -99,11 +102,15 @@ export const compareUploadedFiles = (options, ledgerFiles, portalFiles, config, 
 /** The ERP a purchase ledger was fetched from, sent as `source`. */
 export const ERP_SOURCE = Object.freeze({ TALLY: 'tally', INTELLIGERE: 'intelligere' })
 
-/** Compares the vouchers fetched from Tally (GST_Compare_Data_Fetch's `data`) with the portal data. */
-export const compareTallyVouchers = (options, tallyData, portalFiles, config, companyId) =>
+/**
+ * Compares the vouchers fetched from Tally (GST_Compare_Data_Fetch's `data`) with the portal data.
+ * `registrationId`: the GST registration those vouchers were fetched for (useGstCompare keeps it
+ * with them) - '' for All and for none; not given, the company's selected one now.
+ */
+export const compareTallyVouchers = (options, tallyData, portalFiles, config, companyId, registrationId) =>
   api.post(
     'gst_compare/AnnualgstpurchaseAPI/',
-    toCompanyFormData({
+    (registrationId === undefined ? toCompanyFormData : withFetchedRegistration(registrationId))({
       dataof: 'Monthly',
       ...comparisonFields(options),
       source: ERP_SOURCE.TALLY,
@@ -242,8 +249,14 @@ export const fetchGstr2b = ({ companyId, startMonth, endMonth, year, registratio
 /**
  * The purchase vouchers of a period. An end month before the start month runs
  * into the next year. The reply's `data` is [{ "1": voucher, "2": voucher, ... }].
+ *
+ * `compGstin`: the selected GST registration's own GSTIN number (never its id,
+ * never a party's), sent as data.comp_gstin - '' for All, for a company with no
+ * registration and for one saved without a GSTIN: every GSTIN's vouchers. The
+ * EXE does not read it yet (backend note, 2026-12-16): until it does, Tally
+ * answers with every GSTIN's vouchers whatever is sent.
  */
-export const buildVoucherFetchMessage = (companyName, { year, startMonth, endMonth, voucherTypes }) => ({
+export const buildVoucherFetchMessage = (companyName, { year, startMonth, endMonth, voucherTypes, compGstin = '' }) => ({
   payload: {
     module_name: GST_COMPARE_FETCH_MODULE,
     company_name: companyName,
@@ -252,6 +265,7 @@ export const buildVoucherFetchMessage = (companyName, { year, startMonth, endMon
       start_month: String(startMonth),
       end_month: String(endMonth),
       voucher_type: [...voucherTypes],
+      comp_gstin: String(compGstin ?? '').trim(),
     },
   },
 })

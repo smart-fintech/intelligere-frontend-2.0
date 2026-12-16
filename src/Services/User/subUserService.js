@@ -731,10 +731,15 @@ const findSubUserCompany = (entry, companies) =>
   null
 
 /**
- * Which company one of those entries is: { name, companyId }, from the
- * user's companies (the store's list) - see findSubUserCompany. A company
+ * Which company one of those entries is: { name, companyId, withRoles }, from
+ * the user's companies (the store's list) - see findSubUserCompany. A company
  * that is not in the list keeps the key as its name, which is the name the
  * backend filed it under.
+ *
+ * `withRoles`: whether THAT company has roles at all (hasRoles - "Multi
+ * Department" in its `features`), so whether its Role Name and Role Group
+ * are shown. A company not in the list has no `features` to read: no.
+ * Only what is shown depends on it - the saved role stays as it is.
  */
 export const resolveSubUserCompany = (entry, companies) => {
   const company = findSubUserCompany(entry, companies)
@@ -742,5 +747,6 @@ export const resolveSubUserCompany = (entry, companies) => {
   return {
     name: company?.comp_name || entry.key,
     companyId: entry.companyId ?? company?.company_id ?? null,
+    withRoles: hasRoles(company),
   }
 }

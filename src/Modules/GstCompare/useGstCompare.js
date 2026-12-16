@@ -26,6 +26,7 @@
  */
 
 import { useRef, useState } from 'react'
+import { useSelector } from 'react-redux'
 
 import { uploadPercent } from '@/Components/Common/Loader'
 import { toast } from '@/Library/toast'
@@ -61,6 +62,7 @@ import {
   setEntryStatus,
 } from '@/Services/Gst/gstCompareService'
 import { downloadFileFromUrl } from '@/Utils/fileDownload'
+import { selectGstRegistrationForCompany, selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 
 import { useTallyWrite } from '@/Hooks/useModuleAccess'
 export const LEDGER_SOURCE = Object.freeze({ UPLOAD: 'upload', TALLY: 'tally', INTELLIGERE: 'intelligere', PAST: 'past' })
@@ -94,6 +96,14 @@ export default function useGstCompare({ companyName, companyId }) {
   const [progress, setProgress] = useState(null)
   const [loadingPast, setLoadingPast] = useState(false)
   const [acting, setActing] = useState(null)
+
+  // The header's GST registration: its GSTIN goes to Tally with a fetch, and its id with the comparison
+  // of the vouchers that fetch brought - both taken ONCE, at Fetch (`asking`), and kept with the vouchers
+  // (`tallyDataFor`), never read again when the reply comes.
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
+  const registration = useSelector((state) => selectGstRegistrationForCompany(state, companyId))
+  const asking = useRef(null)
+  const tallyDataFor = useRef(null)
 
   // What Tally holds for each fetched voucher - never drawn, updated as vouchers are written.
   const voucherIndex = useRef(new Map())
@@ -141,7 +151,7 @@ export default function useGstCompare({ companyName, companyId }) {
       const reply = input.intelligereChosen
         ? await compareIntelligereData(period, input.portalFiles, tracking, companyId)
         : input.tallyData
-          ? await compareTallyVouchers(period, input.tallyData, input.portalFiles, tracking, companyId)
+          ? await compareTallyVouchers(period, input.tallyData, input.portalFiles, tracking, companyId, tallyDataFor.current?.registrationId ?? '')
           : await compareUploadedFiles(period, input.ledgerFiles, input.portalFiles, tracking, companyId)
       if (!isComparison(reply)) throw new Error(reply?.msg || 'The comparison could not be read.')
       show(reply)
@@ -201,6 +211,7 @@ export default function useGstCompare({ companyName, companyId }) {
         return
       }
       voucherIndex.current = buildVoucherIndex(data)
+      tallyDataFor.current = asking.current
       setTallyData(data)
       toast.success(reply.msg || 'Purchase data fetched from Tally.')
       compareWhenReady({ tallyData: data })
@@ -212,8 +223,12 @@ export default function useGstCompare({ companyName, companyId }) {
       toast.error('Please select an active company before fetching from Tally.')
       return
     }
+    if (voucherFetch.busy) return
     setNoTallyData(false)
-    voucherFetch.start(buildVoucherFetchMessage(companyName, { year, startMonth, endMonth, voucherTypes }))
+    // All ('') and none (null): '' for both - every GSTIN's vouchers, the company-wide comparison.
+    const one = registrationId !== '' && registrationId !== null && registrationId !== undefined
+    asking.current = { registrationId: one ? registrationId : '', gstin: one ? String(registration?.comp_gstin ?? '').trim() : '' }
+    voucherFetch.start(buildVoucherFetchMessage(companyName, { year, startMonth, endMonth, voucherTypes, compGstin: asking.current.gstin }))
   }
 
   const voucherUpdate = useTallyExchange({
