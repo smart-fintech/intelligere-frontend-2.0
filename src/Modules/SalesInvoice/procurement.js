@@ -108,7 +108,8 @@ const REVIEW_STATES = [S.PURCHASE_REVIEW, S.QUOTATION_SUCCESS, S.QUOTATION_ERROR
 
 export const initialProcurement = Object.freeze({
   state: S.INITIAL,
-  // The saved order: { documentId, documentNo, companyName, lines, productsByKey, booked }.
+  // The saved order: { documentId, documentNo, companyName, lines, productsByKey, booked, registrationId }
+  // (registrationId - the GST registration its requirement and request for quotation send).
   order: null,
   // The order's stock, as its PDF save answered it.
   stock: null,

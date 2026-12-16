@@ -553,15 +553,17 @@ export default function DocumentHistory({
   const offersQuotation = documentType === SALES_ORDER && inventoryAccess.full && !inventoryOrders
   const procurement = useProcurement({ companyId: company.company_id })
   // The company asking for a quotation, at the GST registration selected now.
-  const { selectedGstRegistration: gstRegistration } = useActiveGstRegistration()
+  const { selectedGstRegistration: gstRegistration, selectedGstRegistrationId } = useActiveGstRegistration()
   // The row whose requirement is being fetched (its key), and { key, documentNo } of the one whose request is open.
   const [fetchingQuotation, setFetchingQuotation] = useState(null)
   const [quotationOrder, setQuotationOrder] = useState(null)
   const requestQuotation = async (row, rowKey) => {
     if (fetchingQuotation !== null) return
     setFetchingQuotation(rowKey)
+    // Taken once, at the press: the requirement read and the request sent for it name the same registration.
+    const registrationId = selectedGstRegistrationId
     try {
-      const reply = await getSalesOrderRequirement({ companyName: company.comp_name, documentNo: row.documentNo })
+      const reply = await getSalesOrderRequirement({ companyName: company.comp_name, documentNo: row.documentNo, registrationId })
       // With All picked: the registration the order itself was made under.
       const own = sellerFromCompany(company, gstRegistration ?? registrationOfDocument(company, row.source))
       // What the request and its Word file name: the order (number, date - DD/MM/YYYY as the history sends it) and the company asking.
@@ -575,6 +577,7 @@ export default function DocumentHistory({
           lines: [],
           productsByKey: {},
           booked: null,
+          registrationId,
         },
         readRequirement(reply),
       )

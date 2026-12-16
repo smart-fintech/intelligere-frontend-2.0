@@ -347,7 +347,7 @@ function VendorComparison({ vendors, onRaisePo }) {
   )
 }
 
-export default function QuotationCompareModal({ open, onOpenChange, documentNo, companyName, companyId }) {
+export default function QuotationCompareModal({ open, onOpenChange, documentNo, companyName, companyId, registrationId }) {
   const navigate = useNavigate()
   const [state, setState] = useState({ status: 'loading', vendors: [], error: null })
   const [attempt, setAttempt] = useState(0)
@@ -356,13 +356,13 @@ export default function QuotationCompareModal({ open, onOpenChange, documentNo, 
   useEffect(() => {
     if (!open || !documentNo || !companyName) return undefined
     let current = true
-    compareQuotations({ companyName, documentNo })
+    compareQuotations({ companyName, documentNo, registrationId })
       .then((reply) => current && setState({ status: 'ready', vendors: readQuotationComparison(reply), error: null }))
       .catch((failure) => current && setState({ status: 'failed', vendors: [], error: failure.message || 'The quotations could not be compared.' }))
     return () => {
       current = false
     }
-  }, [open, documentNo, companyName, attempt])
+  }, [open, documentNo, companyName, registrationId, attempt])
 
   const retry = () => {
     setState({ status: 'loading', vendors: [], error: null })

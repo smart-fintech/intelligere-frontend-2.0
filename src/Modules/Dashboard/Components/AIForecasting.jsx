@@ -198,7 +198,7 @@ function ForecastCard({ result, index }) {
 
 /* ---------------- The form - shown once the rules allow it ---------------- */
 
-function ForecastWorkspace({ companyName, rules }) {
+function ForecastWorkspace({ companyName, registrationId, rules }) {
   const productRows = useProducts()
   const productOptions = useMemo(() => {
     const names = readProducts(productRows.rows).map((product) => product.name).filter(Boolean)
@@ -234,7 +234,7 @@ function ForecastWorkspace({ companyName, rules }) {
     inFlight.current = true
     setResults((current) => ({ ...current, status: 'loading', error: '' }))
     try {
-      const reply = await generateForecast(buildForecastBody(form, { companyName }))
+      const reply = await generateForecast(buildForecastBody(form, { companyName }), registrationId)
       const items = readForecasts(reply)
       setResults({ status: 'ready', items, error: '' })
       const made = items.filter((item) => item.ok).length
@@ -445,10 +445,15 @@ export default function AIForecasting({ active = true }) {
     )
   }
 
-  // `key`: another company starts the form, and its results, afresh.
+  // `key`: another company - or GST registration, whose invoices it is worked out from - starts the form, and its results, afresh.
   return (
     <div className="animate-in space-y-3 duration-300 fade-in-0">
-      <ForecastWorkspace key={companyName} companyName={companyName} rules={rules.rules} />
+      <ForecastWorkspace
+        key={`${companyName}|${rules.registrationId ?? ''}`}
+        companyName={companyName}
+        registrationId={rules.registrationId}
+        rules={rules.rules}
+      />
     </div>
   )
 }

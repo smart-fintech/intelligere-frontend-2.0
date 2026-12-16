@@ -77,7 +77,11 @@ export default function useProcurement({ companyId }) {
     let current = true
     const { products } = requirementProductsOf(stock)
     // Nothing short of stock - nothing to ask (the server refuses an empty list).
-    const asked = products.length === 0 ? Promise.resolve({}) : getOrderRequirement(buildRequirementBody({ companyName: order.companyName, documentNo: order.documentNo, products }))
+    // The order's own GST registration (taken as it was saved / its request opened) - the same one the request sends.
+    const asked =
+      products.length === 0
+        ? Promise.resolve({})
+        : getOrderRequirement(buildRequirementBody({ companyName: order.companyName, documentNo: order.documentNo, products }), order.registrationId)
     asked
       .then((reply) => current && dispatch({ type: EVENT.REQUIREMENTS_LOADED, attempt, requirement: readRequirement(reply) }))
       .catch((failure) => current && dispatch({ type: EVENT.REQUIREMENTS_FAILED, attempt, message: failure.message }))
@@ -118,7 +122,7 @@ export default function useProcurement({ companyId }) {
   const send = (submission, document) => {
     sending.current = true
     dispatch({ type: EVENT.SUBMIT, submission })
-    requestQuotation(submission.body)
+    requestQuotation(submission.body, order?.registrationId)
       .then((reply) => {
         const message = reply?.msg || 'The request for quotation was sent.'
         toast.success(message)

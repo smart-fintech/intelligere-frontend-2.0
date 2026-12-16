@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, ArrowDown, ArrowUp, Download, GripVertical, Inbox, Loader2, Send } from 'lucide-react'
+import { useSelector } from 'react-redux'
 
 import { RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Field } from '@/Components/Common/FormFields'
@@ -29,6 +30,7 @@ import {
   withEqualShare,
 } from '@/Modules/SalesInvoice/History/soProcess'
 import { getProgressReport, saveProgressReport } from '@/Services/Invoice/documentHistoryService'
+import { selectGstRegistrationIdForCompanyName } from '@/Store/Slices/companySlice'
 
 import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
@@ -305,6 +307,10 @@ function ProcessStock({ soNo, entries, onDone, onCancel }) {
 export default function SalesOrderProcessModal({ companyName, order, onClose, onSaved }) {
   const createAction = useModuleAction('create')
   const soNo = order.soNo
+  // The GST registration selected as the dialog opens - its read, Retry and every save (PUT) send this
+  // same one, so the order read is the order saved, whatever the header picks meanwhile.
+  const selectedRegistrationId = useSelector((state) => selectGstRegistrationIdForCompanyName(state, companyName))
+  const [registrationId] = useState(selectedRegistrationId)
   // { status: 'loading' | 'ready' | 'failed', error }
   const [load, setLoad] = useState({ status: 'loading', error: null })
   const [attempt, setAttempt] = useState(0)
@@ -327,7 +333,7 @@ export default function SalesOrderProcessModal({ companyName, order, onClose, on
 
   useEffect(() => {
     let current = true
-    getProgressReport({ companyName, soNo })
+    getProgressReport({ companyName, soNo, registrationId })
       .then((reply) => {
         if (!current) return
         const prepared = prepareProcesses(readProcessItems(reply))
@@ -339,7 +345,7 @@ export default function SalesOrderProcessModal({ companyName, order, onClose, on
     return () => {
       current = false
     }
-  }, [companyName, soNo, attempt])
+  }, [companyName, soNo, registrationId, attempt])
 
   useEffect(() => {
     if (chart) chartRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -396,7 +402,10 @@ export default function SalesOrderProcessModal({ companyName, order, onClose, on
     setStock(null)
     setPhase('finishing')
     try {
-      const reply = await saveProgressReport(buildProgressBody({ companyName, soNo, items: submitted.map((row) => row.item), inventoryAdd: true }))
+      const reply = await saveProgressReport(
+        buildProgressBody({ companyName, soNo, items: submitted.map((row) => row.item), inventoryAdd: true }),
+        registrationId,
+      )
       finish(submitted, reply)
     } catch (failure) {
       toast.error(failure.message || 'The process could not be saved.')
@@ -424,7 +433,10 @@ export default function SalesOrderProcessModal({ companyName, order, onClose, on
     setChart(null)
     const submitted = rows
     try {
-      const reply = await saveProgressReport(buildProgressBody({ companyName, soNo, items: submitted.map((row) => row.item), inventoryAdd: false }))
+      const reply = await saveProgressReport(
+        buildProgressBody({ companyName, soNo, items: submitted.map((row) => row.item), inventoryAdd: false }),
+        registrationId,
+      )
       const entries = Array.isArray(reply?.inventory_add) ? reply.inventory_add : []
       if (entries.length > 0) {
         // Its stock first - the workflow is done only once that, and the PUT after it, are.

@@ -111,7 +111,8 @@ export default function CustomReport({ enabled = true }) {
   const { activeCompany, activeCompanyName: companyName } = useActiveCompany()
   const singleWarehouse = hasSingleWarehouseLimit(activeCompany)
 
-  const report = useCompanyReport(getProductCustomReport, enabled)
+  // Per GST registration: its products only ('' - the whole company), read again on a switch.
+  const report = useCompanyReport(getProductCustomReport, enabled, { byGstRegistration: true })
   const loading = report.status === 'loading'
 
   const read = useMemo(() => readCustomReport(report.rows), [report.rows])

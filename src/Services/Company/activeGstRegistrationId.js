@@ -23,6 +23,8 @@
  *                                                   company (warehouse change / delete)
  *   withGstRegistrationAndGstinByName(body, name)   body + gstin_registration_id + company_gstin,
  *                                                   both from the ONE registration (Send to Tally)
+ *   withGstRegistrationIdOf(body, companyId, id)    body + the id a workflow took once (undefined:
+ *   withGstRegistrationIdByNameOf(body, name, id)     the selected one now; null: no key)
  *   withoutGstRegistrationId(body)                  body without the key - for the calls that
  *                                                   must not send it (ledger and product groups;
  *                                                   a Tally user's ledgers and products)
@@ -120,6 +122,13 @@ export const withGstRegistrationIdOf = (body, companyId, registrationId) => {
   if (registrationId === undefined) return withGstRegistrationId(body, companyId)
   if (!body || typeof body !== 'object' || Array.isArray(body)) return body
   return withGstRegistrationId({ ...body, gstin_registration_id: registrationId }, companyId)
+}
+
+/** The same, for a body that names its company by `company_name` (the inventory APIs). */
+export const withGstRegistrationIdByNameOf = (body, companyName, registrationId) => {
+  if (registrationId === undefined) return withGstRegistrationIdByName(body, companyName)
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return body
+  return withGstRegistrationIdByName({ ...body, gstin_registration_id: registrationId }, companyName)
 }
 
 /** The body without gstin_registration_id - the same object when it has none. */

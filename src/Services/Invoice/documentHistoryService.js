@@ -12,7 +12,7 @@
 
 import { sharedRequest, text } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
-import { withActiveGstRegistrationId, withGstRegistrationId } from '@/Services/Company/activeGstRegistrationId'
+import { withActiveGstRegistrationId, withGstRegistrationId, withGstRegistrationIdByNameOf } from '@/Services/Company/activeGstRegistrationId'
 import { numberingDocumentType } from '@/Services/Invoice/salesInvoiceService'
 import { changesProducts } from '@/Services/Product/productCache'
 
@@ -89,9 +89,13 @@ const PROGRESS_REPORT_URL = 'inventory/progress_report/'
  * Order's processes: [{ pid, name, sku_code, sku_details, product_details,
  * warehouse, colour_code, percentage, total, totalDone, ... }] (read by
  * History/soProcess - readProcessItems). The reply as it came.
+ *
+ * Both calls also send gstin_registration_id at the root - the SAME one for the
+ * read and the save of an order (`registrationId`, taken once as its process
+ * dialog opens - SalesOrderProcessModal); not given, the selected one now.
  */
-export const getProgressReport = ({ companyName, soNo }) => {
-  const body = { company_name: companyName, document_no : soNo }
+export const getProgressReport = ({ companyName, soNo, registrationId }) => {
+  const body = withGstRegistrationIdByNameOf({ company_name: companyName, document_no : soNo }, companyName, registrationId)
   return sharedRequest(PROGRESS_REPORT_URL, body, () => api.post(PROGRESS_REPORT_URL, body))
 }
 
@@ -101,7 +105,8 @@ export const getProgressReport = ({ companyName, soNo }) => {
  * - the products whose stock is still to be added, when there are any:
  * [{ name, sku_code, warehouse_id, add_qty, category }].
  */
-export const saveProgressReport = (body) => api.put(PROGRESS_REPORT_URL, body)
+export const saveProgressReport = (body, registrationId) =>
+  api.put(PROGRESS_REPORT_URL, withGstRegistrationIdByNameOf(body, body?.company_name, registrationId))
 
 /**
  * DELETE invoice/document-delete/  { id, x_deleted: "true", y_deleted: "false" }

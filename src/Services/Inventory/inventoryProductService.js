@@ -72,7 +72,8 @@ export const getProducts = async (companyName, registrationId = gstRegistrationI
  * THE CUSTOM REPORT - one row per product, its fields under the company's
  * own names, and its stock:
  *
- *   POST inventory/ProductCustomizedReport/   { company_name }
+ *   POST inventory/ProductCustomizedReport/   { company_name, gstin_registration_id? }
+ *        (that GST registration's products, as the product list; '' - the whole company)
  *
  *   [{ "id": 30029, "Product Name": "shirt", "Category": "Semi-Finished",
  *      "Quantity": "200", "Unit Rate": "900", ...whatever fields the company has,
@@ -81,10 +82,12 @@ export const getProducts = async (companyName, registrationId = gstRegistrationI
  */
 const CUSTOM_REPORT_URL = 'inventory/ProductCustomizedReport/'
 
-export const getProductCustomReport = async (companyName) => {
+export const getProductCustomReport = async (companyName, registrationId = gstRegistrationIdForCompanyName(companyName)) => {
   if (!companyName) return []
 
-  return toList(await api.post(CUSTOM_REPORT_URL, { company_name: companyName }))
+  return toList(
+    await api.post(CUSTOM_REPORT_URL, withGstRegistrationIdByName({ company_name: companyName, gstin_registration_id: registrationId }, companyName)),
+  )
 }
 
 /**

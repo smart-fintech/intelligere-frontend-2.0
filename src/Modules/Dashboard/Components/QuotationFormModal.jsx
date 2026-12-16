@@ -117,7 +117,7 @@ function TermList({ id, title, items, onChange }) {
   )
 }
 
-export default function QuotationFormModal({ open, onOpenChange, order, vendor, companyName, onSaved }) {
+export default function QuotationFormModal({ open, onOpenChange, order, vendor, companyName, registrationId, onSaved }) {
   const showSku = useSkuManagement()
   const [form, setForm] = useState(() => quoteFormOf(order, vendor))
   const [submitting, setSubmitting] = useState(false)
@@ -143,7 +143,11 @@ export default function QuotationFormModal({ open, onOpenChange, order, vendor, 
     inFlight.current = true
     setSubmitting(true)
     try {
-      const reply = await saveQuotationForm(buildQuotationBody({ documentNo: order.documentNo, vendorEmail: vendor.seller.email, companyName, form }))
+      // The GST registration the order was listed for - its Sales Order, never another GSTIN's.
+      const reply = await saveQuotationForm(
+        buildQuotationBody({ documentNo: order.documentNo, vendorEmail: vendor.seller.email, companyName, form }),
+        registrationId,
+      )
       toast.success(reply?.msg || 'Quotation saved successfully.')
       onSaved?.()
     } catch (failure) {

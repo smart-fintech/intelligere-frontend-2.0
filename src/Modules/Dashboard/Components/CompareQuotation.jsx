@@ -389,11 +389,14 @@ function QuotationHistory() {
 
   /* The dialogs - each mounted afresh as it opens (`session`), so nothing of
      the last one is left in it. `quote` { order, vendor }; `comparing` the order. */
-  const [quote, setQuote] = useState({ open: false, order: null, vendor: null, session: 0 })
-  const openQuote = (order, vendor) => setQuote((current) => ({ open: true, order, vendor, session: current.session + 1 }))
+  // Each also keeps the GST registration its order was listed for (requests.registrationId), which it sends.
+  const [quote, setQuote] = useState({ open: false, order: null, vendor: null, registrationId: null, session: 0 })
+  const openQuote = (order, vendor) =>
+    setQuote((current) => ({ open: true, order, vendor, registrationId: requests.registrationId, session: current.session + 1 }))
   const closeQuote = () => setQuote((current) => ({ ...current, open: false }))
-  const [comparing, setComparing] = useState({ open: false, order: null, session: 0 })
-  const compare = (order) => setComparing((current) => ({ open: true, order, session: current.session + 1 }))
+  const [comparing, setComparing] = useState({ open: false, order: null, registrationId: null, session: 0 })
+  const compare = (order) =>
+    setComparing((current) => ({ open: true, order, registrationId: requests.registrationId, session: current.session + 1 }))
 
   // The table's visible width: an opened row's details are kept to it, however far the table is scrolled.
   const [visibleWidth, setVisibleWidth] = useState(null)
@@ -481,6 +484,7 @@ function QuotationHistory() {
           order={quote.order}
           vendor={quote.vendor}
           companyName={companyName}
+          registrationId={quote.registrationId}
           // Saved: the History is read again by the save itself (saveQuotationForm).
           onSaved={closeQuote}
         />
@@ -495,6 +499,7 @@ function QuotationHistory() {
           }}
           documentNo={comparing.order.documentNo}
           companyName={companyName}
+          registrationId={comparing.registrationId}
           companyId={companyId}
         />
       ) : null}

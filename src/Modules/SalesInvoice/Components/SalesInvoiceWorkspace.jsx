@@ -390,7 +390,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
   // The company side's GST registration (GSTIN, address, state, E-Invoice /
   // E-Way Bill) - the one picked in the header, read apart from the company.
   // The page remounts this workspace when it changes, as for a company switch.
-  const { selectedGstRegistration: gstRegistration } = useActiveGstRegistration()
+  const { selectedGstRegistration: gstRegistration, selectedGstRegistrationId: gstRegistrationId } = useActiveGstRegistration()
   const invoice = useSalesInvoiceForm(company, flow.createForm, gstRegistration)
   const { form, setErrors, reset } = invoice
   const { ledgers, banks, countries, products } = useInvoiceReferenceData(company.company_id)
@@ -794,6 +794,8 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
       lines: applicable.lines,
       productsByKey: products.byKey,
       booked: null,
+      // The GST registration the order is saved under - its requirement and request for quotation send it.
+      registrationId: gstRegistrationId,
     }
   }
   /** Opens the booking modal - its answer: { items, booked } on OK, null when closed. */
@@ -839,7 +841,8 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
     // Every goods line is sent, also one no warehouse holds; an order of services only has nothing to book.
     if (body.products.length > 0) {
       try {
-        const reply = await bookInventory(body)
+        // The registration the order was just saved under (the workspace is remounted on a switch).
+        const reply = await bookInventory(body, gstRegistrationId)
         toast.success(reply?.msg || 'The stock was booked.')
       } catch (failure) {
         toast.error(failure.message || 'The stock could not be booked.')
@@ -915,7 +918,7 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
     if (editing && challanStockRows.current?.lines === linesTaken) return challanStockRows.current.answer
     const { body, items } = buildStockSummaryRequest({ companyName: company.comp_name, lines: applicable.lines, productsByKey: products.byKey })
     if (body.length === 0) return Promise.resolve([])
-    const answer = getStockSummary(body).then((reply) => readStockSummary(reply, items))
+    const answer = getStockSummary(body, gstRegistrationId).then((reply) => readStockSummary(reply, items))
     if (editing) challanStockRows.current = { lines: linesTaken, answer }
     return answer
   }

@@ -1,7 +1,5 @@
 import { useMemo, useState } from 'react'
-import { DownloadCloud, FileSearch, Lock, RefreshCcw, Save, Search, Undo2, Zap } from 'lucide-react'
-import { Link } from 'react-router-dom'
-
+import { DownloadCloud, FileSearch, Lock, RefreshCcw, Save, Search, Undo2 } from 'lucide-react'
 import { StateMessage } from '@/Components/Common/DataList'
 import { Field, SelectField } from '@/Components/Common/FormFields'
 import { GstPortalAuthDialogs } from '@/Components/Common/GstPortalAuthDialogs'
@@ -11,14 +9,12 @@ import { Button } from '@/Components/ui/button'
 import { Card, CardContent } from '@/Components/ui/card'
 import { Checkbox } from '@/Components/ui/checkbox'
 import { TableCell, TableRow } from '@/Components/ui/table'
-import { ROUTES } from '@/Constants/routes'
 import { useFeatureAccess } from '@/Hooks/useModuleAccess'
 import { useListView } from '@/Hooks/useListView'
 import { cn } from '@/Library/utils'
 import { ACTION_FIELD, actionOf, changeCount, IMS_ACTIONS, IMS_SECTIONS, imsColumns, STATUS_FIELD } from '@/Modules/PurchaseInvoice/Ims/imsModel'
 import useIms, { imsRowKey } from '@/Modules/PurchaseInvoice/Ims/useIms'
-import { FEATURE_PERMISSIONS, listsModule } from '@/Services/Auth/accessService'
-import { IMS_PREMIUM } from '@/Services/Gst/gstReturnService'
+import { FEATURE_PERMISSIONS } from '@/Services/Auth/accessService'
 
 /**
  * IMS - Purchase Invoice's view of the GST portal's Invoice Management System
@@ -40,7 +36,6 @@ import { IMS_PREMIUM } from '@/Services/Gst/gstReturnService'
  */
 export default function ImsView({ company }) {
   const access = useFeatureAccess(FEATURE_PERMISSIONS.IMS)
-  if (!listsModule(company?.premium_modules, [IMS_PREMIUM])) return <ImsPremiumLocked />
   if (!access.known) return null
   if (!access.allowed) return <ImsNoPermission />
   return <ImsWorkspace company={company} />
@@ -58,27 +53,6 @@ function ImsNoPermission() {
   )
 }
 
-function ImsPremiumLocked() {
-  return (
-    <Card className="border-border/70 py-3 shadow-sm" data-testid="ims-premium-locked">
-      <CardContent className="px-3">
-        <StateMessage
-          icon={Lock}
-          title="IMS Premium Feature"
-          action={
-            <Button asChild>
-              <Link to={ROUTES.PREMIUM_PAYMENT}>
-                <Zap /> Purchase Premium
-              </Link>
-            </Button>
-          }
-        >
-          IMS is available as a premium feature. Upgrade your plan to access IMS functionality.
-        </StateMessage>
-      </CardContent>
-    </Card>
-  )
-}
 
 const SEARCH_FIELDS = ['GSTIN of Supplier', 'Trade/Legal Name', 'Invoice Number']
 const ACTION_OPTIONS = IMS_ACTIONS.map((action) => ({ value: action.value, label: action.label }))
