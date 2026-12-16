@@ -8,6 +8,9 @@
  *                    a company with "Multi Department" in its
  *                    `features` (canAssignRole); any other
  *                    has no Role Name field and its roles are not read
+ *   GSTIN            its GST registrations        the company record itself -
+ *                    only for a company with multiple_gstin === true;
+ *                    several may be chosen, at least one (SubUserFormModal)
  *   warehouses       its warehouses               useWarehouseOptions
  *   Active Modules   its `active_modules`         the company record itself -
  *                    for an Accounting Professional, only the six modules
@@ -23,7 +26,8 @@
  *                    Inventory Management in its `premium_modules`, which
  *                    it sends up when ticked (a sub user
  *                    parent: only where they hold Product Details themselves); and Send to
- *                    Tally: only for an MSME (getCompanyPermissions)
+ *                    Tally: only for an MSME, and never for a company with
+ *                    multiple_gstin === true (getCompanyPermissions)
  *
  * The card holds no form state: `config` is this company's part of the form
  * (createCompanyConfig), kept by SubUserFormModal under the company's id, so
@@ -67,6 +71,7 @@ import { Collapsible } from 'radix-ui'
 
 import { InlineAlert, RetryButton } from '@/Components/Common/DataList'
 import { FieldError, FieldLabel, FormGrid, SelectField } from '@/Components/Common/FormFields'
+import { MultiSelectField } from '@/Components/Common/MultiSelectField'
 import { Button } from '@/Components/ui/button'
 import { Checkbox } from '@/Components/ui/checkbox'
 import { Label } from '@/Components/ui/label'
@@ -74,8 +79,10 @@ import useCompanyRoles from '@/Hooks/useCompanyRoles'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import useWarehouseOptions from '@/Hooks/useWarehouseOptions'
 import { isAccountingProfessionalType } from '@/Services/Auth/accessService'
+import { gstRegistrationLabel, isMultipleGstinCompany } from '@/Services/Company/gstRegistrationService'
 import {
   canAssignRole,
+  getAssignableGstRegistrations,
   getCompanyModules,
   getCompanyPermissions,
   getCompanyUserPlan,
@@ -171,6 +178,19 @@ export default function SubUserCompanyCard({
   const withRole = canAssignRole(company, userType)
   const showRole = withRole
   const userPlan = getCompanyUserPlan(company)
+
+  // Several GST registrations to give only where the company is set up for
+  // them (multiple_gstin) - each shown as the header shows it.
+  const withGstin = isMultipleGstinCompany(company)
+  const gstinOptions = withGstin
+    ? getAssignableGstRegistrations(company).map((registration, position) => {
+        const label = gstRegistrationLabel(registration, position)
+        return {
+          value: String(registration.gstin_registration_id),
+          label: label.secondary && label.secondary !== 'No GSTIN' ? `${label.primary} - ${label.secondary}` : label.primary,
+        }
+      })
+    : []
 
   const roles = useCompanyRoles(withRole ? companyId : null)
   const warehouses = useWarehouseOptions(Boolean(companyId), companyId)
@@ -281,6 +301,21 @@ export default function SubUserCompanyCard({
                 onValueChange={onCompanyChange}
                 options={companyOptions}
               />
+
+              {withGstin ? (
+                <MultiSelectField
+                  id={`${idPrefix}-gstin`}
+                  label="GSTIN"
+                  required
+                  placeholder={gstinOptions.length === 0 ? 'This company has no GST registrations' : 'Select GSTIN'}
+                  searchPlaceholder="Search GSTIN..."
+                  options={gstinOptions}
+                  value={config.gstinRegistrationIds ?? []}
+                  error={errors.gstinRegistrationIds}
+                  disabled={disabled || gstinOptions.length === 0}
+                  onChange={(gstinRegistrationIds) => onChange({ gstinRegistrationIds })}
+                />
+              ) : null}
 
               {showRole ? (
                 <SelectField

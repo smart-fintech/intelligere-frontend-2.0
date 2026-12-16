@@ -116,6 +116,7 @@ import {
 } from '@/Services/Auth/accessService'
 import { api } from '@/Services/Global/apiService'
 import { findCompanyById } from '@/Services/Company/companyService'
+import { getGstRegistrations, isMultipleGstinCompany } from '@/Services/Company/gstRegistrationService'
 import { hasInventoryManagement } from '@/Services/Inventory/inventoryService'
 
 const REGISTER_URL = 'useraccount/register/'
@@ -247,7 +248,17 @@ const HELD_ONLY_PERMISSIONS = [PRODUCT_DETAILS_PERMISSION, SEND_TO_TALLY_PERMISS
  * Inventory Management (its `premium_modules`) - and Send to Tally only for
  * an MSME, or a sub user who holds it in this company.
  */
-export const getCompanyPermissions = (company, userType) => {
+export const getCompanyPermissions = (company, userType) =>
+  offeredPermissions(company, userType).filter(
+    (name) => name !== SEND_TO_TALLY_PERMISSION || !isMultipleGstinCompany(company),
+  )
+
+/**
+ * getCompanyPermissions before the multi-GSTIN rule: a company with
+ * multiple_gstin === true offers no Send to Tally, and never sends it as true
+ * (toPermissionsBlock).
+ */
+const offeredPermissions = (company, userType) => {
   const withProductDetails = isAccountingProfessionalType(userType)
     ? true
     : isSubUserParent(userType)
@@ -351,7 +362,32 @@ export const createCompanyConfig = () => ({
   premiumModules: [],
   // The permission keys that are ticked; the rest go up as false.
   permissions: [],
+  // The GST registrations given, as text ids - only for a company with
+  // multiple_gstin === true (isMultipleGstinCompany).
+  gstinRegistrationIds: [],
 })
+
+/**
+ * The GST registrations a company can give a sub user, by id - its own valid
+ * ones (getGstRegistrations); an old-shape one, which has no id, never.
+ */
+export const getAssignableGstRegistrations = (company) =>
+  getGstRegistrations(company).filter((registration) => registration.gstin_registration_id !== null)
+
+/**
+ * `gstin_registration_id` for one company's block: the ticked registrations'
+ * ids, as the numbers the API sent - only those the company still has, and
+ * only for a company with multiple_gstin === true. {} for any other company.
+ */
+const toGstinRegistrationBlock = (company, config) => {
+  if (!isMultipleGstinCompany(company)) return {}
+  const chosen = config.gstinRegistrationIds ?? []
+  return {
+    gstin_registration_id: getAssignableGstRegistrations(company)
+      .map((registration) => registration.gstin_registration_id)
+      .filter((id) => chosen.includes(String(id))),
+  }
+}
 
 /** A warehouse id as the number the backend filed it under, where it is one. */
 const toWarehouseId = (id) => (Number.isNaN(Number(id)) ? id : Number(id))
@@ -382,6 +418,7 @@ export const buildSubUserPayload = ({ account, parentUserId, assignments, userTy
       String(company.comp_name),
       {
         parent_user_id: parentUserId,
+        ...toGstinRegistrationBlock(company, config),
         warehouse_id: config.warehouseIds.map(toWarehouseId),
         ...(canAssignRole(company, userType) ? { 'Role Name': config.roleName } : {}),
         active_modules: toActiveModules(company, config, userType),
@@ -436,6 +473,7 @@ export const getSubUserEditValues = (subUser, companies) => {
         warehouseIds: entry.warehouseIds,
         activeModules: entry.activeModules,
         premiumModules: entry.premiumModules,
+        gstinRegistrationIds: entry.gstinRegistrationIds,
         permissions: [
           ...new Set(
             entry.permissions
@@ -488,6 +526,7 @@ export const buildSubUserUpdatePayload = ({ subUser, assignments, kept = [], use
           ...withoutRoleName(block),
           ...(canAssignRole(company, userType) ? { 'Role Name': config.roleName } : {}),
           Permissions: toPermissionsBlock(company, config.permissions, readDetails(block.Permissions), userType),
+          ...toGstinRegistrationBlock(company, config),
           warehouse_id: config.warehouseIds.map(toWarehouseId),
           active_modules: toActiveModules(company, config, userType),
           premium_modules: toPremiumModules(company, config, userType),
@@ -590,6 +629,7 @@ const toCompanyEntry = (key, config) => ({
   roleName: config['Role Name'] ? String(config['Role Name']) : '',
   roleGroups: toTextList(config['Role Group']),
   warehouseIds: toTextList(config.warehouse_id),
+  gstinRegistrationIds: toTextList(config.gstin_registration_id),
   activeModules: toTextList(config.active_modules),
   premiumModules: toTextList(config.premium_modules),
   permissions: Object.entries(readDetails(config.Permissions)).map(([permission, value]) => ({
@@ -621,6 +661,16 @@ const toPermissionsBlock = (company, selected, stored = {}, userType) => {
   const block = { ...stored }
   SUB_USER_PERMISSIONS.forEach((name) => {
     const storedKeys = Object.keys(stored).filter((key) => toFormPermission(key) === name)
+
+    // A multi-GSTIN company: Send to Tally is never sent as true - false
+    // where it is stored or would be offered, left out otherwise.
+    if (name === SEND_TO_TALLY_PERMISSION && isMultipleGstinCompany(company)) {
+      const keys = storedKeys.length > 0 ? storedKeys : offeredPermissions(company, userType).includes(name) ? [name] : []
+      keys.forEach((key) => {
+        block[key] = false
+      })
+      return
+    }
 
     if (!offered.includes(name)) {
       if (HELD_ONLY_PERMISSIONS.includes(name) && isSubUserParent(userType)) return

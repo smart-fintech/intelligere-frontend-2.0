@@ -12,13 +12,18 @@
  * is the branch name, with the GSTIN under it in small grey text
  * (only the GSTIN when there is no branch name - gstRegistrationLabel).
  *
+ * A SUB USER's is their own rule: shown when the active company has
+ * multiple_gstin === true (isMultipleGstinCompany), listing only the
+ * registrations given to them (their list is already limited to those -
+ * companyService), and with no All - All is the whole company.
+ *
  * A pick changes ONLY the registration (selectGstRegistration): the company,
  * its company_id, modules and permissions stay as they are, nothing is
  * fetched and nothing reloads. Screens that print or work out GST from the
  * branch read the new one at once (useActiveGstRegistration).
  */
 
-import { useDispatch } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/Components/ui/select'
 import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
@@ -29,9 +34,11 @@ import {
   ALL_REGISTRATIONS_KEY,
   GST_SELECTION,
   gstRegistrationLabel,
+  isMultipleGstinCompany,
   registrationKey,
 } from '@/Services/Company/gstRegistrationService'
 import { selectAllGstRegistrations, selectGstRegistration } from '@/Store/Slices/companySlice'
+import { selectIsSubUser } from '@/Store/Slices/profileSlice'
 
 /** An option's two lines: the branch, and its GSTIN small and grey. */
 function OptionLines({ label }) {
@@ -45,10 +52,15 @@ function OptionLines({ label }) {
 
 export default function GstRegistrationSwitcher({ className }) {
   const dispatch = useDispatch()
+  const subUser = useSelector(selectIsSubUser)
   const { selectedCompany, gstRegistrations, hasMultipleGstRegistrations, selectedGstRegistration, gstSelection } =
     useActiveGstRegistration()
 
-  if (!selectedCompany || !hasMultipleGstRegistrations) return null
+  const shown = subUser
+    ? isMultipleGstinCompany(selectedCompany) && gstRegistrations.length > 0
+    : hasMultipleGstRegistrations
+  if (!selectedCompany || !shown) return null
+  const withAll = !subUser
 
   const indexOf = (registration) => gstRegistrations.indexOf(registration)
   const allSelected = gstSelection === GST_SELECTION.ALL
@@ -89,9 +101,11 @@ export default function GstRegistrationSwitcher({ className }) {
       </SelectTrigger>
 
       <SelectContent>
-        <SelectItem value={ALL_REGISTRATIONS_KEY}>
-          <OptionLines label={ALL_GST_LABEL} />
-        </SelectItem>
+        {withAll ? (
+          <SelectItem value={ALL_REGISTRATIONS_KEY}>
+            <OptionLines label={ALL_GST_LABEL} />
+          </SelectItem>
+        ) : null}
         {gstRegistrations.map((registration, index) => (
           <SelectItem key={registrationKey(registration)} value={registrationKey(registration)}>
             <OptionLines label={gstRegistrationLabel(registration, index)} />

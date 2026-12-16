@@ -316,10 +316,12 @@ export const selectGstRegistration = (company, registration) => (dispatch) => {
  * The user picked All in the header: the whole company, no one registration.
  * Stored for that company like a registration's id, as '' - so it comes back
  * after a reload and on returning to the company. Only a company with several
- * registrations has All (isAllGstPick).
+ * registrations has All (isAllGstPick). Never a sub user: All is the whole
+ * company, registrations not given to them included.
  */
-export const selectAllGstRegistrations = (company) => (dispatch) => {
+export const selectAllGstRegistrations = (company) => (dispatch, getState) => {
   const companyId = company?.company_id ?? null
+  if (getState().company?.subUser === true) return
   if (companyId === null || !isAllGstPick(getGstRegistrations(company), ALL_GST_REGISTRATIONS)) return
   companyDebug('GST registration changed:', { companyId, registrationId: 'All' })
   setActiveGstRegistrationId(companyId, ALL_GST_REGISTRATIONS)

@@ -29,8 +29,12 @@
  * Nothing else about a company is written to the browser.
  */
 
-import { getEmail, getRole, setActiveCompanyId } from '@/Library/secureStorage'
-import { getGstRegistrations, stripCredentials } from '@/Services/Company/gstRegistrationService'
+import { getEmail, getRole, isSubUserSession, setActiveCompanyId } from '@/Library/secureStorage'
+import {
+  getGstRegistrations,
+  limitToAssignedGstRegistrations,
+  stripCredentials,
+} from '@/Services/Company/gstRegistrationService'
 import { MULTIPART } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
 import { compareToToday, formatLongDate } from '@/Utils/date'
@@ -86,9 +90,14 @@ const toCompanyList = (response) => {
         : []
   // A row with no company_id cannot be selected later, so it is no use in
   // the list. (`!= null` covers both null and undefined.)
+  // A sub user's records keep only the GST registrations given to them
+  // (their gstin_registration_id) - so the header, the stored pick and every
+  // request that carries a gstin_registration_id can name no other.
+  const subUser = isSubUserSession()
   return list
     .filter((company) => company && company.company_id != null)
     .map(withoutCredentials)
+    .map((company) => (subUser ? limitToAssignedGstRegistrations(company) : company))
 }
 
 /**

@@ -214,6 +214,34 @@ export const countGstRegistrations = (company) => getGstRegistrations(company).l
 /** Whether the company has more than one valid registration - the GST dropdown is shown only then. */
 export const hasMultipleGstRegistrations = (company) => countGstRegistrations(company) > 1
 
+/**
+ * Whether the company is set up for several GST registrations - its own
+ * `multiple_gstin` flag, `true` only. What a SUB USER's GST dropdown in the
+ * header, and the GSTIN choice and the missing Send to Tally of the sub user
+ * form, go by. A main user's header goes by the count (hasMultipleGstRegistrations).
+ */
+export const isMultipleGstinCompany = (company) => company?.multiple_gstin === true
+
+/**
+ * A SUB USER's company record with only the GST registrations given to them -
+ * its own `gstin_registration_id` (one id or a list, as `warehouse_id` is),
+ * matched as text. A record that names none, or has no registration list, is
+ * returned as it came. Only ever applied to a sub user's list (companyService).
+ */
+export const limitToAssignedGstRegistrations = (company) => {
+  const assigned = company?.gstin_registration_id
+  if (assigned === null || assigned === undefined || assigned === '' || !Array.isArray(company.gstin_registration)) {
+    return company
+  }
+  const ids = (Array.isArray(assigned) ? assigned : [assigned]).map(String)
+  return {
+    ...company,
+    gstin_registration: company.gstin_registration.filter(
+      (row) => row && typeof row === 'object' && ids.includes(String(row.gstin_registration_id ?? row.id)),
+    ),
+  }
+}
+
 /** A registration's id as text, for <Select> values and storage keys ('legacy' for the old shape). */
 export const LEGACY_REGISTRATION_KEY = 'legacy'
 export const registrationKey = (registration) =>

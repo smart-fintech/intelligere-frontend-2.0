@@ -69,6 +69,7 @@ import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import { toast } from '@/Library/toast'
 import { SUB_USER_ROLE } from '@/Services/Auth/accessService'
 import { findCompanyById } from '@/Services/Company/companyService'
+import { isMultipleGstinCompany } from '@/Services/Company/gstRegistrationService'
 import {
   buildSubUserPayload,
   buildSubUserUpdatePayload,
@@ -218,7 +219,13 @@ export default function SubUserFormModal({ mode = 'create', subUser, onSaved, on
 
       // A role is asked for only where the company has roles to give.
       const config = configs[row.companyId] ?? EMPTY_CONFIG
-      if (canAssignRole(company, userType) && !config.roleName) rowErrors[row.key] = { roleName: 'Please select a role' }
+      const blockErrors = {}
+      if (canAssignRole(company, userType) && !config.roleName) blockErrors.roleName = 'Please select a role'
+      // A multi-GSTIN company needs at least one registration - none are given by default.
+      if (isMultipleGstinCompany(company) && (config.gstinRegistrationIds ?? []).length === 0) {
+        blockErrors.gstinRegistrationIds = 'Please select at least one GSTIN'
+      }
+      if (Object.keys(blockErrors).length > 0) rowErrors[row.key] = blockErrors
     })
     if (Object.keys(rowErrors).length > 0) found.rows = rowErrors
 
