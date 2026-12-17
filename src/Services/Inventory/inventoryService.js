@@ -154,7 +154,7 @@ export const hasInventoryManagement = (company) =>
  * company lacks Inventory Management: such a user has Simple Inventory (the
  * simple product form and list) and nothing of vendors.
  *
- *   isProfessional   selectIsAccountingProfessional
+ *   isProfessional   selectIsProfessionalAccount - a professional's sub users too
  *   company          the active company's record - see useActiveCompany
  */
 export const offersVendors = (isProfessional, company) => !isProfessional || hasInventoryManagement(company)

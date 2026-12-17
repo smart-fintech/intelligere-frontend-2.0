@@ -265,6 +265,15 @@ export const updateIntelligereProduct = (id, payload) =>
   )
 
 /**
+ * Saves only which vendors a product is bought from - [{ id, name }], the
+ * whole list. Any product of the list, a Tally one included: the same PUT as
+ * updateIntelligereProduct, carrying nothing else, so nothing else of the
+ * product changes (and a Tally sync never touches `vendor`).
+ */
+export const updateProductVendors = (companyName, id, vendors) =>
+  updateIntelligereProduct(id, { company: companyName, vendor: vendors })
+
+/**
  * Whether a reply to "add this product" is the backend declining because
  * the company already has one of that name:
  *

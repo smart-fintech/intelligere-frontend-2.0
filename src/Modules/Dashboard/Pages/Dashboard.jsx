@@ -1,4 +1,5 @@
 import { Sparkles, Zap } from 'lucide-react'
+import { useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
 
 import { Button } from '@/Components/ui/button'
@@ -17,6 +18,7 @@ import { cn } from '@/Library/utils'
 import { toast } from '@/Library/toast'
 import useModuleAccess from '@/Hooks/useModuleAccess'
 import { NO_VIEW_MESSAGE, hasActiveModule } from '@/Services/Auth/accessService'
+import { selectIsSubUser } from '@/Store/Slices/profileSlice'
 
 /**
  * Modules & Features - the landing page after signing in, and the first tab
@@ -130,6 +132,8 @@ function FeatureCard({ module, company }) {
  * other (false, missing, or no company yet) the button looks disabled and a
  * click is stopped with a message. `company` is the store's active company,
  * so switching companies re-renders this with the new one's flag.
+ *
+ * A sub user is not shown it at all: recharging is the owner's to do.
  */
 const PREMIUM_PAYMENT_REQUIRED = 'Please complete the payment first to access Premium Features.'
 
@@ -171,6 +175,8 @@ function PremiumFeaturesCard({ company }) {
 export default function Dashboard() {
   const page = findModule('home')
   const { activeCompany } = useActiveCompany()
+  // Recharging is the owner's: a sub user has no Premium Features card.
+  const subUser = useSelector(selectIsSubUser)
   // A module the user's type is denied has no card at all (useModuleVisibility).
   const { isHidden } = useModuleVisibility()
   const modules = PRODUCT_MODULES.filter((module) => !isHidden(module.key))
@@ -183,7 +189,7 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <PremiumFeaturesCard company={activeCompany} />
+      {subUser ? null : <PremiumFeaturesCard company={activeCompany} />}
     </ModuleLayout>
   )
 }

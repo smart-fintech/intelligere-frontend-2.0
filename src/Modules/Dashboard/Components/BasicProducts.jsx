@@ -97,12 +97,10 @@ import {
 import { selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { hasInventoryManagement, offersVendors } from '@/Services/Inventory/inventoryService'
 import {
-  selectIsAccountingProfessional,
-  selectIsMsme,
-  selectIsSubUser,
+  selectIsProfessionalAccount,
+  selectIsMsmeAccount,
   selectIsTallyErp,
 } from '@/Store/Slices/profileSlice'
-import AddVendorButton from './AddVendorButton'
 import BasicProductForm from './BasicProductForm'
 import ProductCsvUpload from './ProductCsvUpload'
 import ProductTable from './ProductTable'
@@ -118,7 +116,7 @@ const SYNC_TIMEOUT_MS = 5 * 60 * 1000
 export default function BasicProducts() {
   const { activeCompany, activeCompanyId: companyId, activeCompanyName: companyName } = useActiveCompany()
   const companyStatus = useSelector(selectCompanyStatus)
-  const professional = useSelector(selectIsAccountingProfessional)
+  const professional = useSelector(selectIsProfessionalAccount)
 
   // Tally, or - for everyone else - Intelligere. See "Which ERP" at the top.
   const isTally = useSelector(selectIsTallyErp)
@@ -171,15 +169,18 @@ export default function BasicProducts() {
   // No vendors at all for an Accounting Professional without Inventory
   // Management (Simple Inventory - see offersVendors): no field, no request.
   const withVendors = offersVendors(professional, activeCompany)
-  const vendors = useVendorOptions(!writesToTally && withVendors)
 
-  // Add Vendor in the header: an MSME on Tally (or a sub user, whose company decides) whose company has no
-  // Inventory Management - the Vendor tab's own dialog - for a sub user only with Create on Product Details.
-  const isMsme = useSelector(selectIsMsme)
-  const subUser = useSelector(selectIsSubUser)
+  // An MSME's account on Tally - the MSME or one of its sub users, never an Accounting Professional's -
+  // whose company has no Inventory Management: the form has a Vendor field whichever way it saves
+  // (to Tally too), with Add Vendor (the Vendor tab's own dialog) - for a sub user only with Create on
+  // Product Details - and the list opens a product's row onto its vendors.
+  const msmeAccount = useSelector(selectIsMsmeAccount)
   const productAccess = useSectionAccess(ACCESS_SECTIONS.PRODUCT)
-  const offersAddVendor =
-    isTally && (isMsme || subUser) && withVendors && !hasInventoryManagement(activeCompany) && productAccess.create
+  const vendorUser = isTally && msmeAccount && withVendors && !hasInventoryManagement(activeCompany)
+  const canAddVendor = vendorUser && productAccess.create
+
+  // The form's Vendor field needs them; the list's vendor rows read their details too.
+  const vendors = useVendorOptions((!writesToTally && withVendors) || vendorUser)
 
   /* ---------------- Sync Now (Tally) ---------------- */
 
@@ -350,6 +351,10 @@ export default function BasicProducts() {
         selectedKey={editingProduct?.key}
         onEdit={(product) => setEditing({ product: toBasicProduct(product), company: companyName })}
         editDisabled={syncing}
+        // A row opens onto ITS OWN vendors (the product's `vendor` list), each filled in from the
+        // company's vendor list - see vendorUser.
+        withVendorRows={vendorUser}
+        vendorRows={vendors.rows}
         // The export the Ledger list has, for products: the backend builds
         // the file for the company the header is on, by name.
         actions={
@@ -390,6 +395,8 @@ export default function BasicProducts() {
           units={units}
           vendors={vendors}
           withVendors={withVendors}
+          tallyVendors={vendorUser}
+          canAddVendor={canAddVendor}
           onSaved={handleSaved}
           onCancel={() => setEditing(null)}
         />
@@ -403,7 +410,6 @@ export default function BasicProducts() {
           meta={companyName && rows.length > 0 ? `(Total Count: ${rows.length})` : undefined}
           actions={
             <div className="flex items-center gap-2">
-              {offersAddVendor ? <AddVendorButton /> : null}
               {/* Fetches from Tally, so only Tally users get it. */}
               {isTally ? (
                 <Button

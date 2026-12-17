@@ -297,12 +297,36 @@ export const selectUserType = (state) =>
 export const selectIsMsme = (state) => selectUserType(state) === 'MSME'
 
 /**
+ * True for an MSME's account - the MSME itself AND its sub users. A sub
+ * user's profile_details.user_type is its owner's (the backend copies it
+ * when the sub user is registered), so this reads it for them too, where
+ * selectUserType does not. For a feature only MSMEs' accounts have - never
+ * an Accounting Professional's, nor its sub users'. False until the profile
+ * has loaded.
+ */
+export const selectIsMsmeAccount = (state) =>
+  String(state.profile.data?.profile_details?.user_type ?? '')
+    .replace(/\s+/g, '')
+    .toLowerCase() === 'msme'
+
+/**
  * True when the signed-in user is an Accounting Professional - spelt as the
  * backend writes profile_details.user_type (and as Register sends it).
  * One whose active company lacks Inventory Management has Simple Inventory
  * and no vendors (see offersVendors in inventoryService).
  */
 export const selectIsAccountingProfessional = (state) => selectUserType(state) === 'Accounting Professional'
+
+/**
+ * True for an Accounting Professional's account - the professional itself
+ * AND its sub users, whose profile_details.user_type is the owner's (see
+ * selectIsMsmeAccount). What decides whether vendors are offered
+ * (offersVendors), so a professional's sub user has none either.
+ */
+export const selectIsProfessionalAccount = (state) =>
+  String(state.profile.data?.profile_details?.user_type ?? '')
+    .replace(/\s+/g, '')
+    .toLowerCase() === 'accountingprofessional'
 
 /**
  * Which ERP this user runs - ERP.TALLY ("Tally") or ERP.INTELLIGERE

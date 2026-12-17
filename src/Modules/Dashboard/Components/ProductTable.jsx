@@ -32,6 +32,12 @@
  * sku_details on hover, as the SKU Code filter's options do - the one
  * SkuDetailsTooltip.
  *
+ * A VENDOR ARROW, WITHOUT INVENTORY MANAGEMENT. With `withVendorRows` (the
+ * simple Product page, for an MSME on Tally), a row whose product is saved
+ * with one or more vendors - its own `vendor` list, not the company's - has
+ * the arrow, opening onto those vendors (ProductVendorRows). A product with
+ * none has no arrow and nothing to open.
+ *
  * CATEGORY IS A MANUFACTURER'S. A company whose Master Details say so
  * (useIsManufacturer) has a Category column after Unit - each product's own
  * top-level "Category" (Raw Material, Semi-Finished, Finished), "--" when it
@@ -107,6 +113,10 @@
  *                    in a form)
  *   withTotalAmount  optional - a Total Amount column as well (the Expired
  *                    Products view)
+ *   withVendorRows   optional - the vendor arrow (see A VENDOR ARROW above);
+ *                    never with Inventory Management's own arrow
+ *   vendorRows       the company's vendors as useVendorOptions gives them
+ *                    (`rows`), to fill in each opened vendor's details
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
@@ -138,10 +148,12 @@ import {
   PRODUCT_CATEGORY_OPTIONS,
   PRODUCT_FILTER,
   productFilterOptions,
+  productVendors,
   readProducts,
 } from '../productList'
 import ProductDetailsModal from './ProductDetailsModal'
 import ProductVariantRows from './ProductVariantRows'
+import ProductVendorRows from './ProductVendorRows'
 
 const SEARCH_FIELDS = ['name','hsn']
 
@@ -242,7 +254,7 @@ const editTargets = (product, detailed) =>
  * row has been drawn open before (RowDetails' `settled`). Forgotten once
  * the row has closed.
  */
-function ProductRows({ products, expanded, closing, selectedKey, onClosed, detailed, columnCount, ...rowProps }) {
+function ProductRows({ products, expanded, closing, selectedKey, onClosed, detailed, withVendorRows, columnCount, ...rowProps }) {
   const [detailHeights, setDetailHeights] = useState(() => new Map())
 
   const detailsResized = useCallback(
@@ -281,7 +293,9 @@ function ProductRows({ products, expanded, closing, selectedKey, onClosed, detai
       {windowed ? <Spacer rowRef={drawn.topRef} height={drawn.padTop} columns={columnCount} /> : null}
 
       {products.slice(drawn.start, drawn.end).map((product, place) => {
-        const open = detailed && expanded.includes(product.key)
+        // Inventory Management's arrow is on every row; the vendor arrow only where the product has vendors.
+        const expandable = detailed || (withVendorRows && productVendors(product).length > 0)
+        const open = expandable && expanded.includes(product.key)
 
         return (
           <ProductRow
@@ -289,10 +303,11 @@ function ProductRows({ products, expanded, closing, selectedKey, onClosed, detai
             {...rowProps}
             product={product}
             open={open}
-            withDetails={open || (detailed && closing.includes(product.key))}
+            withDetails={open || (expandable && closing.includes(product.key))}
             selected={product.key === selectedKey}
             settled={detailHeights.has(product.key)}
             detailed={detailed}
+            expandable={expandable}
             columnCount={columnCount}
             rowRef={place === 0 ? drawn.measureRow : undefined}
             onDetailsResized={detailsResized}
@@ -319,6 +334,9 @@ const ProductRow = memo(function ProductRow({
   selected,
   settled,
   detailed,
+  expandable,
+  vendorRows,
+  companyId,
   rowEdit,
   pageEdit,
   editDisabled,
@@ -336,7 +354,8 @@ const ProductRow = memo(function ProductRow({
 }) {
   const label = product.name || 'product'
   // "SKU" only for a company that manages SKUs - otherwise it is the product's details.
-  const opens = useSkuManagement() ? 'SKU and warehouse details' : 'product and warehouse details'
+  const skuManaged = useSkuManagement()
+  const opens = !detailed ? 'vendors' : skuManaged ? 'SKU and warehouse details' : 'product and warehouse details'
   const targetCount = rowEdit && !pageEdit ? editTargets(product, detailed).length : 0
 
   /** On the opened details: their height, kept up to date as they open and close. */
@@ -371,7 +390,7 @@ const ProductRow = memo(function ProductRow({
         {hasActions ? (
           <TableCell className="text-right">
             <div className="flex justify-end gap-1.5">
-              {detailed ? (
+              {expandable ? (
                 // One arrow, turning as the row opens and closes.
                 <Button
                   type="button"
@@ -415,12 +434,16 @@ const ProductRow = memo(function ProductRow({
               settled={settled}
               onClosed={onClosed}
             >
-              <ProductVariantRows
-                product={product}
-                onViewSku={(variant, detail) => onViewSku(product, variant, detail)}
-                onEditSku={onEditSku ? (variant, detail) => onEditSku(product, variant, detail) : undefined}
-                editDisabled={editDisabled}
-              />
+              {detailed ? (
+                <ProductVariantRows
+                  product={product}
+                  onViewSku={(variant, detail) => onViewSku(product, variant, detail)}
+                  onEditSku={onEditSku ? (variant, detail) => onEditSku(product, variant, detail) : undefined}
+                  editDisabled={editDisabled}
+                />
+              ) : (
+                <ProductVendorRows product={product} vendorRows={vendorRows} companyId={companyId} />
+              )}
             </RowDetails>
           </TableCell>
         </TableRow>
@@ -438,6 +461,8 @@ export default function ProductTable({
   editDisabled = false,
   selectedKey,
   withTotalAmount = false,
+  withVendorRows = false,
+  vendorRows,
 }) {
   // The arrow and the eye - see the note at the top.
   const { full: detailed } = useInventoryAccess()
@@ -450,11 +475,14 @@ export default function ProductTable({
   // product row keeps an Edit only where there is no such line to put it
   // on: the page's own Edit (a simple product), or a user without the arrow.
   const rowEdit = Boolean(onEdit || (onEditSku && !detailed))
-  const hasActions = detailed || rowEdit
-  const actionsWidth = ACTIONS_WIDTH.base + (detailed ? ACTIONS_WIDTH.expand : 0) + (rowEdit ? ACTIONS_WIDTH.edit : 0)
+  // The vendor arrow - see the note at the top. Never beside Inventory Management's own.
+  const vendorArrow = withVendorRows && !detailed
+  const hasActions = detailed || rowEdit || vendorArrow
+  const actionsWidth =
+    ACTIONS_WIDTH.base + (detailed || vendorArrow ? ACTIONS_WIDTH.expand : 0) + (rowEdit ? ACTIONS_WIDTH.edit : 0)
 
   // One warehouse: no Warehouse filter - see the note at the top.
-  const { activeCompany } = useActiveCompany()
+  const { activeCompany, activeCompanyId } = useActiveCompany()
   const singleWarehouse = hasSingleWarehouseLimit(activeCompany)
 
   // The columns drawn below - see DATA_COLUMN_COUNT.
@@ -701,6 +729,9 @@ export default function ProductTable({
             selectedKey={selectedKey}
             onClosed={closed}
             detailed={detailed}
+            withVendorRows={vendorArrow}
+            vendorRows={vendorRows}
+            companyId={activeCompanyId}
             rowEdit={rowEdit}
             pageEdit={Boolean(onEdit)}
             editDisabled={editDisabled}

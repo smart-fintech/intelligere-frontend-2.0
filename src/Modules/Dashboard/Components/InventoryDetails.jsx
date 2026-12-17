@@ -90,7 +90,7 @@ import { cn } from '@/Library/utils'
 import { ACCESS_SECTIONS, NO_VIEW_MESSAGE, listsModule } from '@/Services/Auth/accessService'
 import { offersVendors } from '@/Services/Inventory/inventoryService'
 import { selectActiveCompany, selectCompanyStatus } from '@/Store/Slices/companySlice'
-import { selectIsAccountingProfessional } from '@/Store/Slices/profileSlice'
+import { selectIsProfessionalAccount, selectProfile, selectProfileStatus } from '@/Store/Slices/profileSlice'
 import AIForecasting from './AIForecasting'
 import BasicProducts from './BasicProducts'
 import CompareQuotation from './CompareQuotation'
@@ -175,14 +175,20 @@ const sectionsFor = (full, pages, canViewProduct, activeModules, withoutVendors)
 export default function InventoryDetails() {
   const access = useInventoryAccess()
   const product = useSectionAccess(ACCESS_SECTIONS.PRODUCT)
-  const professional = useSelector(selectIsAccountingProfessional)
+  const professional = useSelector(selectIsProfessionalAccount)
   const company = useSelector(selectActiveCompany)
   const companyStatus = useSelector(selectCompanyStatus)
+  const profile = useSelector(selectProfile)
+  const profileStatus = useSelector(selectProfileStatus)
+
+  // Whose account it is (a sub user's too - its owner's type) comes with the
+  // profile, so the Vendor tab waits for it: never shown, then taken away.
+  const profileSettled = Boolean(profile) || profileStatus === 'failed'
 
   // An Accounting Professional's Vendor tab hangs on the company's plan, so
   // for one the companies have to be in first.
   const companiesSettled = companyStatus === 'succeeded' || companyStatus === 'failed'
-  const professionalKnown = !professional || companiesSettled
+  const professionalKnown = profileSettled && (!professional || companiesSettled)
   const withoutVendors = !offersVendors(professional, company)
 
   // Not known yet: a placeholder, never one user's screens for a moment.

@@ -33,8 +33,15 @@
  *                 Ledger form saves a ledger: the message is sent, and the
  *                 reply that comes back under the same module name with
  *                 action_status "stop_loader" ends it. An edit carries the
- *                 product's `stockitem_guid`. No Vendor - Tally's product
- *                 message has no place for one.
+ *                 product's `stockitem_guid`. Tally's product message has
+ *                 no place for a vendor, so there is a Vendor field only
+ *                 with `tallyVendors` (an MSME's account - see the page),
+ *                 and the vendors are saved apart, after Tally has: the
+ *                 product's own PUT with nothing but `vendor`
+ *                 (updateProductVendors). An edit sends it when the vendors
+ *                 changed (and only it, when nothing else did); a new
+ *                 product is looked up by its name in the list Tally's save
+ *                 has just written to, and given its vendors.
  *
  * ------------------------------------------------------------------
  * THE DROPDOWNS
@@ -53,7 +60,12 @@
  *
  *   Vendor     the company's vendors (the Vendor tab's list), any number of
  *              them: search, a tick per vendor, each chosen one a chip with
- *              an x (MultiSelectField). None is fine.
+ *              an x (MultiSelectField). None is fine. With `canAddVendor`,
+ *              a product saved with no vendor (or a new one) has Add Vendor
+ *              under the field: the Vendor tab's own dialog (AddVendorDialog).
+ *              Once it has saved, the list is read again and the vendor it
+ *              added is offered - verified or not yet - and chosen; nothing
+ *              else typed in this form is touched.
  *
  * A product saved with a group, unit, rate or vendor that is no longer in its
  * list still shows what it holds.
@@ -71,6 +83,8 @@
  *   groups        useProductGroups()
  *   units         useProductUnits()
  *   vendors       useVendorOptions() - Intelligere only
+ *   tallyVendors  the Vendor field on the Tally form too - see above
+ *   canAddVendor  Add Vendor under the Vendor field - see "The dropdowns"
  *   withVendors   false = no Vendor field (an Accounting Professional
  *                 without Inventory Management - see offersVendors). Then
  *                 an edit sends the product's vendors back exactly as they
@@ -84,6 +98,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { Plus } from 'lucide-react'
 
 import { InlineAlert, RetryButton } from '@/Components/Common/DataList'
 import { Field, FormActions, FormGrid, SelectField } from '@/Components/Common/FormFields'
@@ -94,6 +109,7 @@ import { Button } from '@/Components/ui/button'
 import { GST_RATES, gstBreakdown } from '@/Constants/gst'
 import { toOptions } from '@/Constants/inventory'
 import { NO_VERIFIED_VENDORS } from '@/Hooks/useVendorOptions'
+import { getProducts } from '@/Services/Inventory/inventoryProductService'
 import { useWebSocket } from '@/Hooks/useWebSocket'
 import { toast } from '@/Library/toast'
 import {
@@ -108,7 +124,10 @@ import {
   createIntelligereProduct,
   isProductAlreadyExists,
   updateIntelligereProduct,
+  updateProductVendors,
 } from '@/Services/Product/productService'
+import { readProducts } from '../productList'
+import AddVendorDialog from './AddVendorDialog'
 
 const GST_OPTIONS = toOptions(GST_RATES)
 
@@ -160,15 +179,17 @@ export default function BasicProductForm({
   units,
   vendors,
   withVendors = true,
+  tallyVendors = false,
+  canAddVendor = false,
   onSaved,
   onCancel,
   defaults,
 }) {
   const editing = Boolean(product)
   const isTally = erp === BASIC_PRODUCT_ERP.TALLY
-  // Whether the Vendor field is drawn at all - Intelligere's alone, and not
-  // where vendors are not offered (`withVendors`).
-  const showVendors = !isTally && withVendors
+  // Whether the Vendor field is drawn at all - Intelligere's, and Tally's
+  // only with `tallyVendors`; never where vendors are not offered (`withVendors`).
+  const showVendors = withVendors && (!isTally || tallyVendors)
   const fields = BASIC_PRODUCT_FIELDS[erp]
 
   const [initial] = useState(() => ({ form: initialForm(fields, product ?? defaults), vendors: initialVendors(product) }))
@@ -176,6 +197,34 @@ export default function BasicProductForm({
   const [chosenVendors, setChosenVendors] = useState(initial.vendors)
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
+
+  /* ---------------- Add Vendor ----------------
+     `session` is the dialog's key, so each opening starts afresh. `added` are
+     the vendors added from here (their values), offered even before they are
+     verified. `awaiting` is the list of vendor values from before a save,
+     while the list is read again: whatever is new in it was just added. */
+  const [vendorDialog, setVendorDialog] = useState({ open: false, session: 0 })
+  const [added, setAdded] = useState([])
+  const awaitingRef = useRef(null)
+
+  const vendorSaved = () => {
+    setVendorDialog((previous) => ({ ...previous, open: false }))
+    awaitingRef.current = vendors.known.map((option) => option.value)
+    vendors.retry()
+  }
+
+  useEffect(() => {
+    const before = awaitingRef.current
+    if (!before) return
+    if (vendors.status === 'failed') awaitingRef.current = null
+    if (vendors.status !== 'ready') return
+
+    awaitingRef.current = null
+    const fresh = vendors.known.filter((option) => !before.includes(option.value)).map((option) => option.value)
+    if (fresh.length === 0) return
+    setAdded((previous) => [...previous, ...fresh.filter((value) => !previous.includes(value))])
+    setChosenVendors((previous) => [...previous, ...fresh.filter((value) => !previous.includes(value))])
+  }, [vendors.status, vendors.known])
 
   // One handler for every field; editing a field clears its error.
   const setField = (key, value) => {
@@ -202,6 +251,24 @@ export default function BasicProductForm({
     return found
   }
 
+  /* The vendors to send. Ones the user has not touched go back exactly as the
+     product came with them - so an edit of the name never drops a vendor
+     that is no longer in the list. A change sends what is chosen now, each
+     as the list names it - or, for one the list no longer has but that is
+     still chosen, as it was saved. */
+  const chosenVendorList = () =>
+    editing && sameVendors(chosenVendors, initial.vendors)
+      ? product.vendors
+      : chosenVendors.reduce((list, value) => {
+          const listed =
+            vendors.options.find((option) => option.value === value) ??
+            (added.includes(value) ? vendors.known.find((option) => option.value === value) : undefined)
+          const saved = product?.vendors?.find((entry) => vendorValueOf(entry) === value)
+          if (listed) list.push({ id: listed.id, name: listed.label })
+          else if (saved) list.push(saved)
+          return list
+        }, [])
+
   /* ---------------------------------------------------------------- */
   /* Tally: saving over the WebSocket                                 */
   /* ---------------------------------------------------------------- */
@@ -210,6 +277,8 @@ export default function BasicProductForm({
   // null. A ref: the socket callback reads it.
   const tallySaveRef = useRef(null)
   const tallyTimerRef = useRef(null)
+  // The vendors to save once Tally has saved the product - { list } - or null.
+  const tallyVendorsRef = useRef(null)
 
   const endTallySave = () => {
     tallySaveRef.current = null
@@ -230,6 +299,8 @@ export default function BasicProductForm({
       if (reply.action_status !== 'stop_loader') return
 
       endTallySave()
+      const pendingVendors = tallyVendorsRef.current
+      tallyVendorsRef.current = null
 
       if (reply.status === 'error') {
         toast.error(reply.msg || 'Tally could not save the product.')
@@ -237,7 +308,8 @@ export default function BasicProductForm({
       }
 
       toast.success(reply.msg || (editing ? 'Product updated successfully.' : 'Product added successfully.'))
-      onSaved?.()
+      if (pendingVendors) saveTallyVendors(pendingVendors.list).finally(() => onSaved?.())
+      else onSaved?.()
     },
   })
 
@@ -245,10 +317,43 @@ export default function BasicProductForm({
   useEffect(
     () => () => {
       tallySaveRef.current = null
+      tallyVendorsRef.current = null
       clearTimeout(tallyTimerRef.current)
     },
     [],
   )
+
+  /**
+   * A Tally product's vendors, after Tally has saved it (see the note at the
+   * top): the edited product by its id; a new one by its name, in the list
+   * Tally's save has just written to. Says what went wrong, and answers
+   * whether the vendors were saved.
+   */
+  const saveTallyVendors = async (list) => {
+    setSubmitting(true)
+    try {
+      let productId = editing ? product.product_id : null
+      if (!editing) {
+        const name = form.product_name.trim().toLowerCase()
+        const found = readProducts(await getProducts(companyName)).find(
+          (entry) => String(entry.name ?? '').trim().toLowerCase() === name,
+        )
+        productId = found?.variants.find((variant) => variant.productId !== null)?.productId ?? null
+      }
+      if (productId === null || productId === undefined) {
+        toast.warning('The product was saved, but its vendors could not be added. Edit the product to add them.')
+        return false
+      }
+      const response = await updateProductVendors(companyName, productId, list)
+      toast.success(response?.msg || 'Vendors saved successfully.')
+      return true
+    } catch (failure) {
+      toast.error(`The vendors could not be saved: ${failure.message}`)
+      return false
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   /** Sends the Tally create / alter; the reply finishes it (see onMessage). */
   const saveToTally = async () => {
@@ -265,6 +370,10 @@ export default function BasicProductForm({
       : buildTallyProductCreateMessage(companyName, form)
 
     tallySaveRef.current = moduleName
+    // Vendors chosen (a new product), or changed (an edit): saved once Tally has.
+    const vendorsToSave =
+      showVendors && (editing ? !sameVendors(chosenVendors, initial.vendors) : chosenVendors.length > 0)
+    tallyVendorsRef.current = vendorsToSave ? { list: chosenVendorList() } : null
     setSubmitting(true)
 
     const delivered = await send(message)
@@ -274,6 +383,7 @@ export default function BasicProductForm({
 
     if (!delivered) {
       console.error('[Product Tally] WebSocket error:', `${moduleName} could not be sent`)
+      tallyVendorsRef.current = null
       endTallySave()
       toast.error('Could not reach the live server. Please try again.')
       return
@@ -297,21 +407,7 @@ export default function BasicProductForm({
       return
     }
 
-    /* The vendors. Ones the user has not touched go back exactly as the
-       product came with them - so an edit of the name never drops a vendor
-       that is no longer in the list. A change sends what is chosen now, each
-       as the list names it - or, for one the list no longer has but that is
-       still chosen, as it was saved. */
-    const vendorList =
-      editing && sameVendors(chosenVendors, initial.vendors)
-        ? product.vendors
-        : chosenVendors.reduce((list, value) => {
-            const listed = vendors.options.find((option) => option.value === value)
-            const saved = product?.vendors?.find((entry) => vendorValueOf(entry) === value)
-            if (listed) list.push({ id: listed.id, name: listed.label })
-            else if (saved) list.push(saved)
-            return list
-          }, [])
+    const vendorList = chosenVendorList()
 
     const payload = buildIntelligereProductPayload(companyName, form, vendorList)
 
@@ -348,9 +444,9 @@ export default function BasicProductForm({
     setErrors(found)
     if (Object.keys(found).length > 0) return
 
-    const unchanged =
-      fields.every(({ key }) => form[key].trim() === initial.form[key]) && sameVendors(chosenVendors, initial.vendors)
-    if (editing && unchanged) {
+    const fieldsUnchanged = fields.every(({ key }) => form[key].trim() === initial.form[key])
+    const vendorsUnchanged = sameVendors(chosenVendors, initial.vendors)
+    if (editing && fieldsUnchanged && vendorsUnchanged) {
       toast.info('Nothing has been changed.')
       return
     }
@@ -359,6 +455,19 @@ export default function BasicProductForm({
     // product with no owner is worth refusing out loud.
     if (!companyName) {
       toast.error('Select a company before saving a product.')
+      return
+    }
+
+    // A Tally product whose vendors alone changed: nothing for Tally to do.
+    if (isTally && editing && fieldsUnchanged) {
+      if (!product.product_id && product.product_id !== 0) {
+        toast.error('This product has no identifier, so its vendors cannot be saved. Refresh the list and try again.')
+        return
+      }
+      // Only a save resets the form; a failure leaves the choice to try again.
+      saveTallyVendors(chosenVendorList()).then((saved) => {
+        if (saved) onSaved?.()
+      })
       return
     }
 
@@ -486,16 +595,22 @@ export default function BasicProductForm({
      was saved with that the list does not offer - deleted since, or not
      verified (yet) - so those still show by name, are sent back as saved
      (saveToIntelligere), and can be removed. */
+  const addedChoices = vendors.known.filter(
+    (option) => added.includes(option.value) && !vendors.options.some((offered) => offered.value === option.value),
+  )
   const vendorChoices = [
     ...vendors.options,
+    ...addedChoices,
     ...(product?.vendors ?? [])
       .filter((entry) => {
         const value = vendorValueOf(entry)
-        return value !== null && !vendors.options.some((option) => option.value === value)
+        return value !== null && ![...vendors.options, ...addedChoices].some((option) => option.value === value)
       })
       .map((entry) => ({ value: vendorValueOf(entry), label: entry.name || 'Vendor ' + entry.id })),
   ]
   const loadingVendors = vendors.status === 'loading'
+  // Add Vendor - for a product saved with no vendor, or a new one.
+  const offersAddVendor = showVendors && canAddVendor && (product?.vendors ?? []).length === 0
 
   return (
     <>
@@ -525,21 +640,37 @@ export default function BasicProductForm({
             {/* Optional, and Intelligere's alone - see the note at the top.
                 The whole row, so the chosen vendors' chips have room. */}
             {showVendors ? (
-              <MultiSelectField
-                id="basic-product-vendor"
-                label="Vendor"
-                className="sm:col-span-2"
-                placeholder={
-                  loadingVendors ? 'Loading...' : vendors.options.length === 0 ? NO_VERIFIED_VENDORS : 'Select vendors'
-                }
-                searchPlaceholder="Search vendor..."
-                options={vendorChoices}
-                // None shown while the list loads: there is nothing yet to
-                // show a vendor by.
-                value={loadingVendors ? [] : chosenVendors}
-                disabled={submitting || loadingVendors || vendorChoices.length === 0}
-                onChange={setChosenVendors}
-              />
+              <div className="space-y-1.5 sm:col-span-2">
+                <MultiSelectField
+                  id="basic-product-vendor"
+                  label="Vendor"
+                  placeholder={
+                    loadingVendors ? 'Loading...' : vendors.options.length === 0 ? NO_VERIFIED_VENDORS : 'Select vendors'
+                  }
+                  searchPlaceholder="Search vendor..."
+                  options={vendorChoices}
+                  // None shown while the list loads: there is nothing yet to
+                  // show a vendor by.
+                  value={loadingVendors ? [] : chosenVendors}
+                  disabled={submitting || loadingVendors || vendorChoices.length === 0}
+                  onChange={setChosenVendors}
+                />
+                {offersAddVendor ? (
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      icon={Plus}
+                      className="h-auto px-0"
+                      disabled={submitting}
+                      onClick={() => setVendorDialog((previous) => ({ open: true, session: previous.session + 1 }))}
+                    >
+                      Add Vendor
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
             ) : null}
           </FormGrid>
 
@@ -558,6 +689,17 @@ export default function BasicProductForm({
           </FormActions>
         </form>
       </Panel>
+
+      {/* Outside the <form>: the dialog's own form submits through React's
+          tree, which would otherwise reach this form's submit too. */}
+      {offersAddVendor ? (
+        <AddVendorDialog
+          key={vendorDialog.session}
+          open={vendorDialog.open}
+          onClose={() => setVendorDialog((previous) => ({ ...previous, open: false }))}
+          onSaved={vendorSaved}
+        />
+      ) : null}
     </>
   )
 }

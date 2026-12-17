@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlertCircle, ArrowLeft, Building2, Check, History, Layers, Sparkles, Zap } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { useSelector } from 'react-redux'
+import { Link, Navigate } from 'react-router-dom'
 
 import { InlineAlert, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { SelectField } from '@/Components/Common/FormFields'
@@ -11,6 +12,7 @@ import { Button } from '@/Components/ui/button'
 import { Checkbox } from '@/Components/ui/checkbox'
 import { ROUTES } from '@/Constants/routes'
 import { cn } from '@/Library/utils'
+import { selectIsSubUser } from '@/Store/Slices/profileSlice'
 
 import { NumberStepper } from '../Components/NumberStepper'
 import { OrderSummary } from '../Components/OrderSummary'
@@ -364,8 +366,17 @@ function PackagesPanel({ item, choice, onChoose, onClear }) {
  *
  * What is on sale and at what price comes from payment/priceList/; the
  * company defaults to the one the user is working in.
+ *
+ * Recharging is the owner's: a sub user - who has no Premium Features card -
+ * is sent to the Dashboard, before anything is asked for.
  */
 export default function PremiumRechargePage() {
+  const subUser = useSelector(selectIsSubUser)
+  if (subUser) return <Navigate to={ROUTES.DASHBOARD} replace />
+  return <PremiumRecharge />
+}
+
+function PremiumRecharge() {
   const recharge = usePremiumRecharge()
   const { catalog, quote, company } = recharge
 

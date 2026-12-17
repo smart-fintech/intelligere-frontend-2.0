@@ -945,3 +945,16 @@ export const productFilterOptions = (products) => {
 
   return { fields, options, hints, attributeFields, hasExpiry }
 }
+
+/** Every vendor of a product, across its SKUs, once each - [] when it has none. */
+export const productVendors = (product) => {
+  const seen = new Set()
+  return (product?.variants ?? []).flatMap((variant) =>
+    (variant.vendors ?? []).filter((vendor) => {
+      const id = vendor?.id === null || vendor?.id === undefined ? null : String(vendor.id)
+      if (id === null || seen.has(id)) return false
+      seen.add(id)
+      return true
+    }),
+  )
+}
