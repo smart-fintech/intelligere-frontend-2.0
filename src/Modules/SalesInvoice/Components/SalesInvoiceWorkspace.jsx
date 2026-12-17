@@ -1466,6 +1466,8 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
           : uploadDocumentPdfs(invoiceNo),
         onStage: setPhase,
       })
+      // The document exists (created now or before): the product list read again (inventory/product/) for its new stock.
+      if (result.saved) products.retry()
       // A new sale, saved with its PDF: offered for sharing with its buyer's company (after the form is cleared).
       const shareCheck =
         result.outcome === SAVE_OUTCOME.DONE && !editing && sharesWithBuyer

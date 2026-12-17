@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 import { AlertCircle, ChevronRight, Eye, FileText } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
@@ -16,6 +17,7 @@ import SalesOrderProcessModal from '@/Modules/SalesInvoice/History/SalesOrderPro
 import { statusText } from '@/Modules/SalesInvoice/History/inventorySalesOrders'
 import useInventorySalesOrders from '@/Modules/SalesInvoice/History/useInventorySalesOrders'
 import { getWarehouseId } from '@/Services/Inventory/warehouseService'
+import { selectGstRegistrationIdForCompany } from '@/Store/Slices/companySlice'
 import { formatIndianCurrency } from '@/Utils/currency'
 import { formatDate } from '@/Utils/date'
 
@@ -46,7 +48,10 @@ import { formatDate } from '@/Utils/date'
  *
  *   company   the active company's record - its comp_name is what is asked
  *             for, its company_id names the warehouses booked from (asked
- *             only once an opened order needs their names) */
+ *             only once an opened order needs their names)
+ *
+ * The list is the company's selected GST registration's (gstin_registration_id
+ * - '' for All or none); switching it asks again. */
 
 const HEADING = 'text-[11px] font-semibold tracking-wide text-muted-foreground uppercase'
 const CELL = 'min-w-0 [overflow-wrap:anywhere]'
@@ -290,7 +295,9 @@ const COLUMNS = [
 ]
 
 export default function InventorySalesOrderHistory({ company }) {
-  const orders = useInventorySalesOrders(company.comp_name)
+  // This company's selected GST registration - '' for All, and for a company with none.
+  const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, company.company_id)) ?? ''
+  const orders = useInventorySalesOrders(company.comp_name, registrationId)
   const view = useListView(orders.rows)
 
   // { documentNo, pdfUrl, buyerName, documentDate } - the PDF shown, an order's or an OPO / IC's.

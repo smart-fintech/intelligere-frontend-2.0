@@ -12,7 +12,7 @@
 
 import { sharedRequest, text } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
-import { withActiveGstRegistrationId, withGstRegistrationId, withGstRegistrationIdByNameOf } from '@/Services/Company/activeGstRegistrationId'
+import { gstRegistrationIdForCompanyName, withActiveGstRegistrationId, withGstRegistrationId, withGstRegistrationIdByNameOf } from '@/Services/Company/activeGstRegistrationId'
 import { numberingDocumentType } from '@/Services/Invoice/salesInvoiceService'
 import { changesProducts } from '@/Services/Product/productCache'
 
@@ -69,14 +69,20 @@ export const getDocumentHistory = async ({ companyId, financialYear, documentTyp
 const INVENTORY_SALES_ORDER_HISTORY_URL = 'inventory/sales_order_history/'
 
 /**
- * POST inventory/sales_order_history/  { company_name }
+ * POST inventory/sales_order_history/  { company_name, gstin_registration_id }
  * -> the company's inventory-managed Sales Orders: [{ booked_status, so_no,
  * so_date, so_pdf, buyer_name, process, total_process_done, booked_inventory,
  * OPO, IC }] (History/inventorySalesOrders reads them). A bare array is
  * read, or one record on its own.
+ *
+ * gstin_registration_id at the root: the selected registration's id - that
+ * GSTIN's orders, their OPO / IC lists already cut to it + the company-level
+ * documents by the backend - or '' for All and for a company with no
+ * registration (the whole company, as before). `registrationId` is the one
+ * the list is shown for (useInventorySalesOrders); not given, the selected one now.
  */
-export const getInventorySalesOrderHistory = async (companyName) => {
-  const body = { company_name: companyName }
+export const getInventorySalesOrderHistory = async (companyName, registrationId = gstRegistrationIdForCompanyName(companyName)) => {
+  const body = { company_name: companyName, gstin_registration_id: registrationId ?? '' }
   const reply = await sharedRequest(INVENTORY_SALES_ORDER_HISTORY_URL, body, () => api.post(INVENTORY_SALES_ORDER_HISTORY_URL, body))
   const list = Array.isArray(reply) ? reply : reply && typeof reply === 'object' && 'so_no' in reply ? [reply] : []
   return list.filter((row) => row && typeof row === 'object')

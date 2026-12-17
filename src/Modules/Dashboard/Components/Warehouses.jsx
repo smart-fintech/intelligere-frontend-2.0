@@ -57,7 +57,7 @@ import { useListView } from '@/Hooks/useListView'
 import useMasterDetails from '@/Hooks/useMasterDetails'
 import useWarehouses from '@/Hooks/useWarehouses'
 import { toast } from '@/Library/toast'
-import { hasSingleWarehouseLimit } from '@/Services/Inventory/inventoryService'
+import { hasSingleWarehouseLimit, isManufacturer } from '@/Services/Inventory/inventoryService'
 import { deleteWarehouse, getWarehouseId } from '@/Services/Inventory/warehouseService'
 import { selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { orDash } from '@/Utils/display'
@@ -265,9 +265,11 @@ export default function Warehouses() {
                 <SortableHead view={view} field="contact_person_name" width={150}>
                   Contact Person
                 </SortableHead>
-                <SortableHead view={view} field="plant_label" width={130}>
-                  Mfg. Plant
-                </SortableHead>
+                {!isManufacturer && (
+                  <SortableHead view={view} field="plant_label" width={130}>
+                    Mfg. Plant
+                  </SortableHead>
+                )}
                 {/* <SortableHead view={view} field="status_label" width={110}>
                   Status
                 </SortableHead> */}
@@ -288,9 +290,11 @@ export default function Warehouses() {
                 <TableCell>{orDash(warehouse.pincode)}</TableCell>
                 <TableCell>{orDash(warehouse.state_name)}</TableCell>
                 <TableCell>{orDash(warehouse.contact_person_name)}</TableCell>
-                <TableCell>
-                  <YesNo value={warehouse.is_manufacturing_plant} />
-                </TableCell>
+                {!isManufacturer && (
+                  <TableCell>
+                    <YesNo value={warehouse.is_manufacturing_plant} />
+                  </TableCell>
+                )}
                 {/* <TableCell>
                   <YesNo value={warehouse.is_active} yes="Active" no="Inactive" />
                 </TableCell> */}

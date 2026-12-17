@@ -14,6 +14,7 @@ import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import ModuleLayout from '@/Modules/Dashboard/Components/ModuleLayout'
 import { cn } from '@/Library/utils'
+import { toast } from '@/Library/toast'
 import useModuleAccess from '@/Hooks/useModuleAccess'
 import { NO_VIEW_MESSAGE, hasActiveModule } from '@/Services/Auth/accessService'
 
@@ -124,8 +125,24 @@ function FeatureCard({ module, company }) {
  * The Premium Features row under the module grid: the way into the premium
  * recharge page (ROUTES.PREMIUM_PAYMENT), which is separate from the package
  * payment in the sidebar. What is on sale there is the price list's.
+ *
+ * Only an active company whose own `is_paid` is true may recharge; for any
+ * other (false, missing, or no company yet) the button looks disabled and a
+ * click is stopped with a message. `company` is the store's active company,
+ * so switching companies re-renders this with the new one's flag.
  */
-function PremiumFeaturesCard() {
+const PREMIUM_PAYMENT_REQUIRED = 'Please complete the payment first to access Premium Features.'
+
+function PremiumFeaturesCard({ company }) {
+  const paid = company?.is_paid === true
+
+  const handleRechargeClick = (event) => {
+    // Checked on click too, so the disabled look cannot be bypassed.
+    if (company?.is_paid === true) return
+    event.preventDefault()
+    toast.error(PREMIUM_PAYMENT_REQUIRED)
+  }
+
   return (
     <Card className="mt-6 flex-row flex-wrap items-center gap-4 border-border/70 bg-gradient-to-r from-brand-soft to-card p-4 sm:p-5">
       <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-foreground">
@@ -139,8 +156,11 @@ function PremiumFeaturesCard() {
         </p>
       </div>
 
-      <Button asChild className="w-full sm:w-auto">
-        <Link to={ROUTES.PREMIUM_PAYMENT}>
+      <Button
+        asChild
+        className={cn('w-full sm:w-auto', !paid && 'cursor-not-allowed opacity-50 active:scale-100')}
+      >
+        <Link to={ROUTES.PREMIUM_PAYMENT} aria-disabled={!paid} onClick={handleRechargeClick}>
           <Zap /> Recharge Premium
         </Link>
       </Button>
@@ -163,7 +183,7 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <PremiumFeaturesCard />
+      <PremiumFeaturesCard company={activeCompany} />
     </ModuleLayout>
   )
 }

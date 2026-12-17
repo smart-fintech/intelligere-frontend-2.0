@@ -82,9 +82,11 @@ import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import useProductGroups from '@/Hooks/useProductGroups'
 import useProducts from '@/Hooks/useProducts'
 import useProductUnits from '@/Hooks/useProductUnits'
+import useSectionAccess from '@/Hooks/useSectionAccess'
 import useVendorOptions from '@/Hooks/useVendorOptions'
 import { useWebSocket } from '@/Hooks/useWebSocket'
 import { toast } from '@/Library/toast'
+import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
 import { CSV_SOURCES } from '@/Services/Global/csvService'
 import {
   BASIC_PRODUCT_ERP,
@@ -93,8 +95,14 @@ import {
   toBasicProduct,
 } from '@/Services/Product/productService'
 import { selectCompanyStatus } from '@/Store/Slices/companySlice'
-import { offersVendors } from '@/Services/Inventory/inventoryService'
-import { selectIsAccountingProfessional, selectIsTallyErp } from '@/Store/Slices/profileSlice'
+import { hasInventoryManagement, offersVendors } from '@/Services/Inventory/inventoryService'
+import {
+  selectIsAccountingProfessional,
+  selectIsMsme,
+  selectIsSubUser,
+  selectIsTallyErp,
+} from '@/Store/Slices/profileSlice'
+import AddVendorButton from './AddVendorButton'
 import BasicProductForm from './BasicProductForm'
 import ProductCsvUpload from './ProductCsvUpload'
 import ProductTable from './ProductTable'
@@ -164,6 +172,14 @@ export default function BasicProducts() {
   // Management (Simple Inventory - see offersVendors): no field, no request.
   const withVendors = offersVendors(professional, activeCompany)
   const vendors = useVendorOptions(!writesToTally && withVendors)
+
+  // Add Vendor in the header: an MSME on Tally (or a sub user, whose company decides) whose company has no
+  // Inventory Management - the Vendor tab's own dialog - for a sub user only with Create on Product Details.
+  const isMsme = useSelector(selectIsMsme)
+  const subUser = useSelector(selectIsSubUser)
+  const productAccess = useSectionAccess(ACCESS_SECTIONS.PRODUCT)
+  const offersAddVendor =
+    isTally && (isMsme || subUser) && withVendors && !hasInventoryManagement(activeCompany) && productAccess.create
 
   /* ---------------- Sync Now (Tally) ---------------- */
 
@@ -387,6 +403,7 @@ export default function BasicProducts() {
           meta={companyName && rows.length > 0 ? `(Total Count: ${rows.length})` : undefined}
           actions={
             <div className="flex items-center gap-2">
+              {offersAddVendor ? <AddVendorButton /> : null}
               {/* Fetches from Tally, so only Tally users get it. */}
               {isTally ? (
                 <Button

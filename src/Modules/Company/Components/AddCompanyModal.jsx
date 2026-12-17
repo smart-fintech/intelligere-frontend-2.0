@@ -45,9 +45,14 @@
  * form and adds no GST registration; more registrations are added later from
  * Company Details, whose Add GST is there only for a company created with it
  * on. This is the only place a user sets it.
+ *
+ * An Accounting Professional (selectIsAccountingProfessional) is not shown the
+ * switch at all; it stays off for them, so their companies are created with
+ * multiple_gstin: false, exactly as with the switch left off.
  */
 
 import { useState } from 'react'
+import { useSelector } from 'react-redux'
 import { Search } from 'lucide-react'
 
 import { Field, FormGrid, SelectField, SwitchField } from '@/Components/Common/FormFields'
@@ -60,6 +65,7 @@ import { createIntelligereCompany, updateCompany } from '@/Services/Company/comp
 import { useGstLookup } from '@/Hooks/useGstLookup'
 import { isValidGstNumber } from '@/Services/Gst/gstService'
 import { isValidPan } from '@/Utils/validation'
+import { selectIsAccountingProfessional } from '@/Store/Slices/profileSlice'
 
 /* ------------------------------------------------------------------ */
 /* The form                                                           */
@@ -94,6 +100,8 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
 
   // Multiple GST Registrations: the company's multiple_gstin, off by default.
   const [multiple, setMultiple] = useState(false)
+  // Not offered to an Accounting Professional - the switch is not drawn for them.
+  const showMultiple = !useSelector(selectIsAccountingProfessional)
 
   // Whether the form is in "look it up" mode rather than "type it in" mode.
   const [lookupMode, setLookupMode] = useState(false)
@@ -347,13 +355,15 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
 
           {/* ---------------- Multiple GST Registrations ----------------
               Only what multiple_gstin is sent as - nothing opens, nothing else changes. */}
-          <SwitchField
-            id="add-multiple-gstin"
-            label="Multiple GST Registrations"
-            checked={multiple}
-            disabled={busy}
-            onCheckedChange={setMultiple}
-          />
+          {showMultiple && (
+            <SwitchField
+              id="add-multiple-gstin"
+              label="Multiple GST Registrations"
+              checked={multiple}
+              disabled={busy}
+              onCheckedChange={setMultiple}
+            />
+          )}
         </div>
 
         <FormGrid>

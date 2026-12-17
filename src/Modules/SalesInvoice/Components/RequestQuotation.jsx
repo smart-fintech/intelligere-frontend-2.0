@@ -11,6 +11,7 @@ import { Label } from '@/Components/ui/label'
 import { Switch } from '@/Components/ui/switch'
 import { PRODUCT_MODULES } from '@/Constants/dashboardModules'
 import { FROM_QUOTATION_STATE, PROCUREMENT_MODULE } from '@/Constants/procurementAutomation'
+import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { useSkuManagement } from '@/Hooks/useMasterDetails'
 import useModuleAccess from '@/Hooks/useModuleAccess'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
@@ -29,6 +30,7 @@ import {
   vendorNote,
 } from '@/Modules/SalesInvoice/procurement'
 import { toDecimalInput } from '@/Modules/SalesInvoice/salesInvoiceForm'
+import { hasActiveModule } from '@/Services/Auth/accessService'
 
 /**
  * THE REQUEST FOR QUOTATION - the steps of procurement.js after the
@@ -555,10 +557,13 @@ export function QuotationFooter({ procurement, onStock, onDone }) {
   const navigate = useNavigate()
   const { isHidden } = useModuleVisibility()
   const procurementAccess = useModuleAccess(PROCUREMENT_MODULE)
+  const { activeCompany } = useActiveCompany()
+  // Purchased: a sub user's own grant, otherwise the company's active_modules (as the Dashboard's cards decide).
+  const purchased = procurementAccess.subUser ? procurementAccess.available : hasActiveModule(activeCompany, PROCUREMENT_MODULE)
   const reviewing = !selecting && !choosingVendors
   const draft = reviewing ? procurement.financialBidDraft() : null
   const canProcure =
-    Boolean(PROCUREMENT_PATH) && !isHidden(PROCUREMENT_MODULE) && procurementAccess.available && procurementAccess.view && hasFinancialBid(draft)
+    Boolean(PROCUREMENT_PATH) && !isHidden(PROCUREMENT_MODULE) && purchased && procurementAccess.view && hasFinancialBid(draft)
   const createProcurement = () => {
     if (!canProcure || submitting) return
     onDone()

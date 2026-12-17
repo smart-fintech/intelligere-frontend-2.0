@@ -32,6 +32,8 @@
  *             ALREADY saved with, which stays shown by its name and is sent
  *             back as it was, so an edit never quietly unlinks a vendor that
  *             has not been verified (yet).
+ *   rows      the vendors exactly as the backend sent them - what the Vendor
+ *             form (VendorFormModal) reads verification from
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -103,6 +105,7 @@ export default function useVendorOptions(enabled) {
     status: !enabled || !companyId ? 'idle' : mine ? state.status : 'loading',
     options,
     known,
+    rows: vendors,
     error: mine ? state.error : null,
     retry: () => {
       setState((previous) => ({ ...previous, forKey: null }))
