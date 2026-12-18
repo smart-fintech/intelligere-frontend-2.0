@@ -1121,6 +1121,58 @@ export const amountsHidden = (event) =>
 export const vendorBidsHidden = (event) =>
   event.kind === EVENT_KIND.BID && event.stage === EVENT_STAGE.ONGOING && event.hide_vendor === true
 
+/* ------------------------------------------------------------------ */
+/* Raise PO                                                           */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Once a Bid has closed (Completed, not cancelled), each vendor that bid can
+ * be sent a Purchase Order: Purchase Invoice opens on a new Outbound Purchase
+ * Order, filled by the same prefill Compare Quotations' Raise a PO uses
+ * (PurchaseInvoicePage, quotationPurchaseOrder) - the Bid is handed over in a
+ * quotation's shape. The backend has no PO step of its own for a Bid.
+ */
+
+/** True for a Bid that has closed and was not cancelled - Raise PO is offered on its vendors. */
+export const canRaisePo = (event) => event?.kind === EVENT_KIND.BID && event.stage === EVENT_STAGE.COMPLETED && !event.cancelled
+
+/** True when the vendor placed a bid (0 or none is "no bid"). */
+export const hasBid = (vendor) => Number(vendor?.last_vender_bid) > 0
+
+/**
+ * One vendor's part of a closed Bid as a quotation (purchaseOrderFromQuotation reads it):
+ * every product it bid on, at its quantity, its bid as the unit rate (in the company's
+ * currency, as the backend holds it); the Bid's closing date as the quotation's date, and
+ * the longest delivery days it gave, so the order covers every line.
+ */
+export const quotationFromBid = (event, vendor) => {
+  const key = vendorKey(vendor)
+  const lines = asList(event?.product).flatMap((product) => {
+    const own = asList(product?.vendor).find((each) => vendorKey(each) === key)
+    return hasBid(own) ? [{ product, own }] : []
+  })
+  const days = lines.map(({ own }) => Number(own.delivery_days)).filter((value) => Number.isFinite(value) && value > 0)
+
+  return {
+    master_details: {
+      vendor_name: asText(vendor?.name),
+      quotation_date: asText(event?.closing_date),
+      delivery_time: days.length > 0 ? String(Math.max(...days)) : '',
+    },
+    vendor_details: { name: asText(vendor?.name) },
+    product: lines.map(({ product, own }) => ({
+      Description: asText(product.product_name),
+      sku_code: asText(product.sku_code),
+      Hsn_code: asText(product.hsn),
+      Qty: product.qty,
+      unit_rate: own.last_vender_bid,
+      discount: 0,
+      Per: asText(product.Per),
+      sku_details: product.sku_details,
+    })),
+  }
+}
+
 /** A saved product's `sku_details` as SkuDetailsTooltip reads them - [{ name, value }], blanks left out. */
 export const skuDetailList = (details) =>
   details && typeof details === 'object' && !Array.isArray(details)

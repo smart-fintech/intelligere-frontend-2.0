@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react'
-import {  ChevronDown, IdCard } from 'lucide-react'
+import {  ChevronDown, IdCard, ShoppingCart } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 
 import { StarRating } from '@/Components/Common/StarRating'
 import { Button } from '@/Components/ui/button'
@@ -7,10 +8,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip } from '@/Components/ui/tooltip'
 import BidAmount from '@/Modules/Procurement/Components/BidAmount'
 import VendorDocumentsPanel from '@/Modules/Procurement/Components/VendorDocumentsPanel'
+import { PRODUCT_MODULES } from '@/Constants/dashboardModules'
 import { EVENT_KIND, EVENT_STAGE } from '@/Constants/procurementAutomation'
+import { PURCHASE_INVOICE_MODULE } from '@/Constants/purchaseInvoice'
+import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { cn } from '@/Library/utils'
 import { showSentAt } from '@/Modules/Procurement/preBidChat'
-import { amountsHidden, overallRating, sortVendorsByBid, vendorKey } from '@/Modules/Procurement/procurement'
+import { amountsHidden, canRaisePo, hasBid, overallRating, quotationFromBid, sortVendorsByBid, vendorKey } from '@/Modules/Procurement/procurement'
 import useCompanyCurrency from '@/Modules/Procurement/useCompanyCurrency'
 import { bidCurrencyOf, findCurrency, rateSentence, readSavedCurrency } from '@/Modules/Procurement/vendorCurrency'
 import { orDash } from '@/Utils/display'
@@ -46,6 +50,8 @@ function VendorCurrencyTag({ saved }) {
  */
 
 const asList = (value) => (Array.isArray(value) ? value : [])
+
+const PURCHASE_PATH = PRODUCT_MODULES.find((module) => module.key === PURCHASE_INVOICE_MODULE)?.path
 
 /** An opened row's content: no wider than the table's visible box (100cqw), pinned to its left edge. */
 const OPENED_ROW = 'sticky left-0 max-w-[100cqw]'
@@ -170,6 +176,14 @@ export default function ProductVendors({ event, product, onProfile, onCertificat
   const showAmounts = !amountsHidden(event)
   const vendors = withBids ? sortVendorsByBid(product.vendor) : asList(product.vendor)
   const columns = 4 + (withBids ? 3 : 0) + 1
+  // A closed Bid: each vendor that bid gets Raise PO - Purchase Invoice on a new Outbound Purchase Order (quotationFromBid).
+  const raisePo = canRaisePo(event)
+  const navigate = useNavigate()
+  const { activeCompanyId } = useActiveCompany()
+  const openPurchaseOrder = (vendor) =>
+    navigate(PURCHASE_PATH, {
+      state: { raisePurchaseOrder: { companyId: activeCompanyId, documentNo: event.Auction_no, quotation: quotationFromBid(event, vendor) } },
+    })
   // The company's currency is looked up only when a vendor here bids in another one.
   const hasForeign = vendors.some((vendor) => bidCurrencyOf(vendor))
   const { base } = useCompanyCurrency({ load: hasForeign })
@@ -196,7 +210,7 @@ export default function ProductVendors({ event, product, onProfile, onCertificat
               <TableHead width={80}>Position</TableHead>
             </>
           ) : null}
-          <TableHead width={withBids ? 186 : 146} className="text-right">
+          <TableHead width={withBids ? (raisePo ? 290 : 186) : 146} className="text-right">
             Actions
           </TableHead>
         </TableRow>
@@ -270,6 +284,18 @@ export default function ProductVendors({ event, product, onProfile, onCertificat
                       >
                         History
                         <ChevronDown className={cn('size-3.5 transition-transform', isOpen && 'rotate-180')} />
+                      </Button>
+                    ) : null}
+                    {raisePo && hasBid(vendor) ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        icon={ShoppingCart}
+                        aria-label={`Raise a purchase order to ${vendor.name}`}
+                        disabled={!PURCHASE_PATH}
+                        onClick={() => openPurchaseOrder(vendor)}
+                      >
+                        Raise PO
                       </Button>
                     ) : null}
                   </div>

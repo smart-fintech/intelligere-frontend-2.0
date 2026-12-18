@@ -52,6 +52,14 @@ export default function PayableReceivableScreen({ companyName, companyId }) {
   const [ledgerExportOpened, setLedgerExportOpened] = useState(false)
   if (view === PR_VIEW.LEDGER_EXPORT && !ledgerExportOpened) setLedgerExportOpened(true)
 
+  // Each time the module is opened, tally/receivable_payable/ is read afresh: the cached answers are marked stale
+  // once, as the screen mounts and before the queries below ask, so each asks exactly once (one already on its way
+  // is shared). Switching Payable / Receivable or a re-render asks nothing more.
+  useState(() => {
+    invalidateQueries(QUERY.RECEIVABLE_PAYABLE)
+    invalidateQueries(QUERY.RECEIVABLE_PAYABLE_SYNC)
+  })
+
   // The time is the whole company's: one entry per company. Each request still carries the
   // selected gstin_registration_id (getLastSync reads it as the request is made).
   const lastSync = useQuery({

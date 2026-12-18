@@ -212,7 +212,7 @@ export const BASIC_PRODUCT_FIELDS = Object.freeze({
     { key: 'product_name', label: 'Product Name', from: 'name', required: true },
     { key: 'group', label: 'Group', from: 'group', choices: BASIC_PRODUCT_CHOICES.GROUPS , required: true },
     { key: 'hsn_code', label: 'HSN Code', from: 'hsn', hsn: true, required: true },
-    { key: 'per_unit', label: 'Per Unit', from: 'unit', choices: BASIC_PRODUCT_CHOICES.UNITS, required: true },
+    { key: 'per_unit', label: 'Unit', from: 'unit', choices: BASIC_PRODUCT_CHOICES.UNITS, required: true },
     { key: 'gst_rate', label: 'GST Rate', from: 'gstRate', gstRate: true, required: true },
     { key: 'category', label: 'Category', from: 'category' },
     { key: 'quantity', label: 'Quantity', from: 'quantity', numeric: true },

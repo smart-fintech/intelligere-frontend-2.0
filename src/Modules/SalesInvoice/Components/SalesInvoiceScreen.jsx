@@ -12,10 +12,10 @@ import SalesInvoiceWorkspace from '@/Modules/SalesInvoice/Components/SalesInvoic
 import DocumentHistory from '@/Modules/SalesInvoice/History/DocumentHistory'
 import TallyVouchers from '@/Modules/SalesInvoice/Voucher/TallyVouchers'
 import VoucherModes from '@/Modules/SalesInvoice/Voucher/VoucherModes'
-import { FEATURE_PERMISSIONS, isMsmeType, noFeatureMessage } from '@/Services/Auth/accessService'
+import { FEATURE_PERMISSIONS, noFeatureMessage } from '@/Services/Auth/accessService'
 import { SELECT_GST_FOR_INVOICE } from '@/Services/Company/gstRegistrationService'
 import { selectIsAllGstSelected } from '@/Store/Slices/companySlice'
-import { selectIsTallyErp, selectUserType } from '@/Store/Slices/profileSlice'
+import { selectIsMsmeAccount, selectIsTallyErp } from '@/Store/Slices/profileSlice'
 
 /**
  * THE SALES INVOICE SCREEN - Create Document (the form and its preview) or
@@ -89,9 +89,10 @@ export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', f
   const [historyRefresh, setHistoryRefresh] = useState(0)
   const { tally = true, ...historyOptions } = history
   const { sharedInvoices = false, aiVoucher = null, ...voucherOptions } = vouchers
-  const userType = useSelector(selectUserType)
+  // An MSME and its sub users (selectIsMsmeAccount) never have AI Voucher; anyone else as before.
+  const msmeAccount = useSelector(selectIsMsmeAccount)
   const { known: userTypeKnown } = useModuleVisibility()
-  const addModes = [...(sharedInvoices ? ['shared'] : []), ...(aiVoucher && !isMsmeType(userType) ? ['ai'] : [])]
+  const addModes = [...(sharedInvoices ? ['shared'] : []), ...(aiVoucher && !msmeAccount ? ['ai'] : [])]
   // The screen usually appears the moment the company list arrives - inside
   // that request's handler, where a store update renders synchronously. The
   // heading shows then; the form and its preview (hundreds of elements) are

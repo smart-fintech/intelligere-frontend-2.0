@@ -280,13 +280,14 @@ export default function VendorEventCard({ event, email, onPlaced, onChat, onExpi
       <CancelledWatermark event={event} />
       <header className="grid grid-cols-1 items-center gap-x-6 gap-y-2 border-b border-border bg-muted/40 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-4">
         <div className="min-w-0 space-y-0.5">
-          <p className="truncate text-xs text-brand-muted">{orDash(event.company_name)}</p>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold text-brand">
               {label} {orDash(event.Auction_no)}
             </h3>
             <EventStatusBadge event={event} />
           </div>
+          <p className="truncate text-xs text-brand-muted">{orDash(event.company_name)} </p>
+          <p className="truncate text-xs text-brand-muted">Branch : {orDash(event.comp_branch_name)}</p>
         </div>
         {running ? <Countdown until={event.closes_at} onExpire={onExpire} /> : <div className="hidden sm:block" />}
         <div className="sm:justify-self-end">

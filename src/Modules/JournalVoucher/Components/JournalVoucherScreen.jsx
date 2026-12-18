@@ -59,15 +59,21 @@ export default function JournalVoucherScreen({ companyId, registrationId }) {
   const workspaceRef = useRef(null)
   const openWorkspace = (next) => {
     setWorkspace(next)
+    // Editing a saved template: the templates are read again (jv-templates/, for this company and its selected
+    // GST registration) so the form starts from the latest - not while a read is already on its way.
+    if (next.kind === JV_WORKSPACE.TEMPLATE && next.name && templates.status !== 'loading') templates.reload()
     if (window.matchMedia('(max-width: 1023px)').matches) {
       requestAnimationFrame(() => workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     }
   }
 
-  /** The workspace's template, or why there is none to show yet. */
-  const renderNamedTemplate = (render) => {
+  /**
+   * The workspace's template, or why there is none to show yet. With `fresh` (the edit form, which takes the
+   * template once as it mounts) it waits while the templates are being read again.
+   */
+  const renderNamedTemplate = (render, { fresh = false } = {}) => {
     const template = templateRows.find((row) => row.name === workspace.name)
-    if (template) return render(template)
+    if (template && !(fresh && templates.status === 'loading')) return render(template)
     if (!templates.data || templates.status === 'loading') {
       return (
         <Panel title={workspace.name}>
@@ -111,7 +117,7 @@ export default function JournalVoucherScreen({ companyId, registrationId }) {
             onOpenLedgers={() => setWorkspace({ kind: JV_WORKSPACE.LEDGERS })}
           />
         )
-        return workspace.name ? renderNamedTemplate(form) : form(null)
+        return workspace.name ? renderNamedTemplate(form, { fresh: true }) : form(null)
       }
 
       case JV_WORKSPACE.VOUCHER:

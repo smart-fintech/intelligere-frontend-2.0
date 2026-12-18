@@ -54,10 +54,10 @@ import { Button } from '@/Components/ui/button'
 import { TableCell, TableRow } from '@/Components/ui/table'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { useListView } from '@/Hooks/useListView'
-import useMasterDetails from '@/Hooks/useMasterDetails'
+import useMasterDetails, { useIsManufacturer } from '@/Hooks/useMasterDetails'
 import useWarehouses from '@/Hooks/useWarehouses'
 import { toast } from '@/Library/toast'
-import { hasSingleWarehouseLimit, isManufacturer } from '@/Services/Inventory/inventoryService'
+import { hasSingleWarehouseLimit } from '@/Services/Inventory/inventoryService'
 import { deleteWarehouse, getWarehouseId } from '@/Services/Inventory/warehouseService'
 import { selectCompanyStatus } from '@/Store/Slices/companySlice'
 import { orDash } from '@/Utils/display'
@@ -82,6 +82,8 @@ export default function Warehouses() {
   // normally in long before the form is; shared with the Master Details tab,
   // so having visited it already means no request at all.
   const masterDetails = useMasterDetails()
+
+  const isManufacturer = useIsManufacturer();
 
   /* ---------------- The list ----------------
      The shared one, kept with the company it belongs to: another company's
@@ -265,7 +267,7 @@ export default function Warehouses() {
                 <SortableHead view={view} field="contact_person_name" width={150}>
                   Contact Person
                 </SortableHead>
-                {!isManufacturer && (
+                {isManufacturer && (
                   <SortableHead view={view} field="plant_label" width={130}>
                     Mfg. Plant
                   </SortableHead>
@@ -290,7 +292,7 @@ export default function Warehouses() {
                 <TableCell>{orDash(warehouse.pincode)}</TableCell>
                 <TableCell>{orDash(warehouse.state_name)}</TableCell>
                 <TableCell>{orDash(warehouse.contact_person_name)}</TableCell>
-                {!isManufacturer && (
+                {isManufacturer && (
                   <TableCell>
                     <YesNo value={warehouse.is_manufacturing_plant} />
                   </TableCell>
