@@ -2,7 +2,7 @@
  * AI VOUCHER - invoice files read by the backend's AI, which makes a voucher of
  * each one in the background:
  *
- *   POST invoice/ai-invoice-processing/   multipart { company_name, document_type, files, files, ... }
+ *   POST invoice/ai-invoice-processing/   multipart { company_name, document_type, gstin_registration_id, files, files, ... }
  *        -> { msg: "Processing started in background", upload_id }
  *   POST invoice/pdf-progress/            { company_name }
  *        -> { total, processing, success, failed, pending, percentage, msg,
@@ -41,19 +41,29 @@ const count = (value) => {
 }
 const percentOf = (value) => Math.min(100, Math.round(count(value)))
 
-export const buildAiProcessingFormData = ({ companyName, documentType, files }) => {
+/**
+ * `gstinRegistrationId`: the company's selected GST registration, read once by
+ * startAiInvoiceProcessing; null (a company without one) leaves the field out.
+ */
+export const buildAiProcessingFormData = ({ companyName, documentType, gstinRegistrationId = null, files }) => {
   const body = new FormData()
   body.append('company_name', text(companyName))
   body.append('document_type', documentType)
+  if (gstinRegistrationId !== null) body.append('gstin_registration_id', String(gstinRegistrationId))
   for (const file of files) body.append('files', file, file.name)
   return body
 }
 
 /** Starts the AI processing of the files - the reply only says it has STARTED. */
-export const startAiInvoiceProcessing = (upload) =>
-  // It makes invoices: not with All picked in the header. (The endpoint takes no gstin_registration_id.)
-  refuseForAllGst(gstRegistrationIdForCompanyName(upload.companyName), SELECT_GST_FOR_INVOICE) ??
-  api.post(AI_PROCESSING_URL, buildAiProcessingFormData(upload), MULTIPART)
+export const startAiInvoiceProcessing = (upload) => {
+  // Read once, so the All check and the payload name the same registration.
+  const gstinRegistrationId = gstRegistrationIdForCompanyName(upload.companyName)
+  // It makes invoices: not with All picked in the header.
+  return (
+    refuseForAllGst(gstinRegistrationId, SELECT_GST_FOR_INVOICE) ??
+    api.post(AI_PROCESSING_URL, buildAiProcessingFormData({ ...upload, gstinRegistrationId }), MULTIPART)
+  )
+}
 
 const progressRequests = new Map()
 
