@@ -106,8 +106,9 @@ import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
  * company) or Verified (any other), which checks every mapping first, then
  * runs useVoucherTallySend - for Tally the WebSocket and, only once Tally
  * confirms, the voucher update; otherwise the update alone; Delete, which
- * asks first, then POSTs the voucher to invoice/tally-vouchers/ and - only
- * once that succeeds - reads the vouchers again.
+ * asks first, then DELETEs the voucher at invoice/tally-vouchers/ (with the GST
+ * registration its list was read for) and - only once that succeeds - reads the
+ * vouchers again.
  *
  * LEDGERS AND PRODUCTS TO CREATE FIRST (the old ERP's step): while
  * invoice/app-ledger-product/ lists any - `ledger` or `product` not empty
@@ -382,6 +383,8 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
       voucherType: mapping.voucherType,
       narration: mapping.narration,
       accountLedger: mapping.account.ledgerName,
+      // The GST registration whose list shows the voucher - taken now, not when Tally answers.
+      registrationId: vouchers.registrationId,
     })
     const result =
       action === 'send'
@@ -404,7 +407,7 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
     } else if (action === 'keywords') {
       setKeywordsOpen(true)
       setPreviewing(null)
-    } else if (action === 'delete') setDeleting(entry)
+    } else if (action === 'delete') setDeleting({ ...entry, listedFor: vouchers.registrationId })
     else if (action === 'send' || action === 'verify') complete(entry, action)
   }
 
@@ -412,7 +415,8 @@ export default function TallyVouchers({ company, types = SALES_VOUCHER_TYPES, pa
     if (!deleting || deleteBusy) return
     setDeleteBusy(true)
     try {
-      const reply = await deleteTallyVoucher({ companyId, documentNo: deleting.documentNo, documentType: deleting.documentType || type })
+      // The GST registration whose list showed it when Delete was pressed.
+      const reply = await deleteTallyVoucher({ companyId, documentNo: deleting.documentNo, documentType: deleting.documentType || type, registrationId: deleting.listedFor })
       toast.success(reply?.msg || `${deleting.documentNo || 'The voucher'} was deleted.`)
       if (previewing?.id === deleting.id) setPreviewing(null)
       setDeleting(null)

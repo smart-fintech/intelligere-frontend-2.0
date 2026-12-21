@@ -72,15 +72,19 @@ export const vouchersOfType = (groups, documentType) => {
 }
 
 /**
- * VOUCHER DELETE - the same URL as the list, POST with the voucher named:
- *   POST invoice/tally-vouchers/  { company_id, document_no, document_type }
- * (the list is POST { company_id } alone). document_type is the voucher's
- * own: Sales Invoice, Purchase Invoice, Credit Note or Debit Note.
+ * VOUCHER DELETE - the same URL as the list, DELETE with the voucher named:
+ *   DELETE invoice/tally-vouchers/  { company_id, document_no, document_type, gstin_registration_id }
+ * (the list is POST { company_id, gstin_registration_id }). document_type is the
+ * voucher's own: Sales Invoice, Purchase Invoice, Credit Note or Debit Note.
+ * gstin_registration_id: the GST registration whose list showed the voucher
+ * (`registrationId`) - '' for All and for a company with none; not given, the
+ * company's selected one now. Which voucher that matches is the backend's.
  */
-export const buildVoucherDeleteBody = ({ companyId, documentNo, documentType }) => ({
+export const buildVoucherDeleteBody = ({ companyId, documentNo, documentType, registrationId = gstRegistrationIdFor(companyId) }) => ({
   company_id: companyId,
   document_no: text(documentNo),
   document_type: text(documentType),
+  gstin_registration_id: registrationId ?? '',
 })
 
 export const deleteTallyVoucher = (voucher) => api.delete(TALLY_VOUCHERS_URL, { data: buildVoucherDeleteBody(voucher) })
@@ -93,9 +97,10 @@ export const deleteTallyVoucher = (voucher) => api.delete(TALLY_VOUCHERS_URL, { 
  * Sent once a voucher is done - after Tally confirms it (Send to Tally), or
  * straight away for a company not on Tally (Verified) - with is_deleted
  * true: a done voucher leaves the list, as the earlier voucher screens
- * removed one once it was sent.
+ * removed one once it was sent. is_deleted true makes it the backend's delete,
+ * so it also names gstin_registration_id - as the delete does (see above).
  */
-export const buildVoucherUpdateBody = ({ companyId, documentNo, documentType, voucherType, narration, accountLedger }) => ({
+export const buildVoucherUpdateBody = ({ companyId, documentNo, documentType, voucherType, narration, accountLedger, registrationId = gstRegistrationIdFor(companyId) }) => ({
   company_id: companyId,
   document_no: text(documentNo),
   document_type: text(documentType),
@@ -103,6 +108,7 @@ export const buildVoucherUpdateBody = ({ companyId, documentNo, documentType, vo
   narration: text(narration),
   account_ledger: text(accountLedger),
   is_deleted: true,
+  gstin_registration_id: registrationId ?? '',
 })
 
 export const updateTallyVoucher = (body) => api.put(TALLY_VOUCHERS_URL, withAppPlatform(body))

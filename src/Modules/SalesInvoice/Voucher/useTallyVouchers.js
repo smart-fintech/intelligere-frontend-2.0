@@ -11,6 +11,8 @@
  *             place, as an edit saved it: update(row) -> row. Nothing is asked,
  *             unless a read is on its way - it may have left before the save,
  *             so a newer one replaces it
+ *   registrationId   the GST registration the list is read for ('' for All
+ *             or none) - what a delete of one of its vouchers names
  *
  * ONE ANSWER PER COMPANY AND GST REGISTRATION, FOR EVERY SCREEN - kept in the
  * shared cache (Library/queryCache) under [TALLY_VOUCHERS, companyId,
@@ -69,5 +71,6 @@ export default function useTallyVouchers(companyId, enabled = true, selection = 
     error: query.status === 'failed' ? query.error : null,
     reload: query.reload,
     updateVoucher,
+    registrationId: registrationId ?? '',
   }
 }
