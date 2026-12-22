@@ -43,6 +43,11 @@ import { ENV } from '@/Config/env'
  *                                 the GST registration picked in each company,
  *                                 see getActiveGstRegistrationIds below
  *   IS_ADMIN                      which login page logout returns to
+ *   INTELLIGERE_APP_STATUS        { email, checkedAt, exe, pcs } - a Tally
+ *                                 owner's last "Check Application Status"
+ *                                 (Services/Tally/intelligereAppService),
+ *                                 shown after a reload; read only for the
+ *                                 same email
  */
 export const STORAGE_KEYS = {
   ACCESS_TOKEN: 'user', // short-lived token sent on every request
@@ -55,6 +60,7 @@ export const STORAGE_KEYS = {
   ERP: 'erp',
   UUID: 'uuid',
   ROLE: 'role',
+  INTELLIGERE_APP_STATUS: 'ias',
 }
 
 /**

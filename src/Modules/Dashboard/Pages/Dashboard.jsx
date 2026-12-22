@@ -1,4 +1,4 @@
-import { Sparkles, Zap } from 'lucide-react'
+import {  Sparkles, Zap } from 'lucide-react'
 import { useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
 
@@ -14,11 +14,12 @@ import { ROUTES } from '@/Constants/routes'
 import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import useModuleVisibility from '@/Hooks/useModuleVisibility'
 import ModuleLayout from '@/Modules/Dashboard/Components/ModuleLayout'
+import AppStatusCard from '@/Modules/Dashboard/Components/AppStatusCard'
 import { cn } from '@/Library/utils'
 import { toast } from '@/Library/toast'
 import useModuleAccess from '@/Hooks/useModuleAccess'
 import { NO_VIEW_MESSAGE, hasActiveModule } from '@/Services/Auth/accessService'
-import { selectIsSubUser } from '@/Store/Slices/profileSlice'
+import { selectIsSubUser, selectIsTallyErp } from '@/Store/Slices/profileSlice'
 
 /**
  * Modules & Features - the landing page after signing in, and the first tab
@@ -135,7 +136,7 @@ function FeatureCard({ module, company }) {
  *
  * A sub user is not shown it at all: recharging is the owner's to do.
  */
-const PREMIUM_PAYMENT_REQUIRED = 'Please complete the payment first to access Premium Features.'
+const PREMIUM_PAYMENT_REQUIRED = 'Please complete the payment or select any company first to access Premium Features.'
 
 function PremiumFeaturesCard({ company }) {
   const paid = company?.is_paid === true
@@ -147,27 +148,31 @@ function PremiumFeaturesCard({ company }) {
     toast.error(PREMIUM_PAYMENT_REQUIRED)
   }
 
+  // The same shape as the Intelligere Desktop App card beside it: icon and
+  // text on top, a status line and the one action below the divider.
   return (
-    <Card className="mt-6 flex-row flex-wrap items-center gap-4 border-border/70 bg-gradient-to-r from-brand-soft to-card p-4 sm:p-5">
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-foreground">
-        <Sparkles className="size-5" />
-      </span>
-
-      <div className="min-w-0 flex-1">
-        <h2 className="font-semibold text-brand">Premium Features</h2>
-        <p className="text-sm text-muted-foreground">
-          Recharge E-Invoice, E-Way Bill, GST filings and more for your company.
-        </p>
+    <Card className="h-full gap-0 border-border/70 bg-gradient-to-br from-brand-soft to-card p-5">
+      <div className="flex flex-1 items-center gap-3">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-foreground">
+          <Sparkles className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1 ">
+          <h2 className="font-semibold text-brand">Premium Features</h2>
+          <p className="text-sm text-muted-foreground">
+            Recharge E-Invoice, E-Way Bill, GST filings and more for your company.
+          </p>
+        </div>
+        <Button
+          asChild
+          size="sm"
+          className={cn('w-full sm:w-auto', !paid && 'cursor-not-allowed opacity-50 active:scale-100')}
+        >
+          <Link to={ROUTES.PREMIUM_PAYMENT} aria-disabled={!paid} onClick={handleRechargeClick}>
+            <Zap /> Recharge Premium
+          </Link>
+        </Button>
       </div>
 
-      <Button
-        asChild
-        className={cn('w-full sm:w-auto', !paid && 'cursor-not-allowed opacity-50 active:scale-100')}
-      >
-        <Link to={ROUTES.PREMIUM_PAYMENT} aria-disabled={!paid} onClick={handleRechargeClick}>
-          <Zap /> Recharge Premium
-        </Link>
-      </Button>
     </Card>
   )
 }
@@ -177,6 +182,9 @@ export default function Dashboard() {
   const { activeCompany } = useActiveCompany()
   // Recharging is the owner's: a sub user has no Premium Features card.
   const subUser = useSelector(selectIsSubUser)
+  // Only Tally has the desktop app; a sub user never had its status (the old
+  // AddUser.js showed it under erp "Tally" only, and a sub user's was "repository").
+  const isTally = useSelector(selectIsTallyErp)
   // A module the user's type is denied has no card at all (useModuleVisibility).
   const { isHidden } = useModuleVisibility()
   const modules = PRODUCT_MODULES.filter((module) => !isHidden(module.key))
@@ -189,7 +197,16 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {subUser ? null : <PremiumFeaturesCard company={activeCompany} />}
+      {/* One row on wide screens - the desktop app's status (Tally owners) and
+          Premium Features side by side, equal height - stacking on narrow
+          ones. A sub user has neither; anyone else without the desktop app
+          gets Premium Features across the row. */}
+      {subUser ? null : (
+        <div className={cn('mt-6 grid grid-cols-1 gap-4', isTally && 'lg:grid-cols-2')}>
+          {isTally ? <AppStatusCard /> : null}
+          <PremiumFeaturesCard company={activeCompany} />
+        </div>
+      )}
     </ModuleLayout>
   )
 }

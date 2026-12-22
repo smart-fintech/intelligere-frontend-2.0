@@ -21,14 +21,27 @@
  *
  * The one exception is the bell's ws/notifications/: the server pushes on it
  * unasked, so it is opened here at the start of the session (startSession).
+ *
+ * And at a Tally owner's SIGN-IN (not a reload) the shared socket carries one
+ * message, Exe_name, so each PC's desktop app reports its version, and the
+ * status calls run - the old login page did the same. That send is what opens
+ * it then; neither waits for the socket or for Tally. See
+ * Services/Tally/intelligereAppService.
  */
 
 import { useEffect } from 'react'
+import { useSelector } from 'react-redux'
 
 import { appSocket } from '@/Services/Global/socketService'
 import { tallySocket } from '@/Services/Tally/tallyConnectionService'
 import { notificationSocket } from '@/Services/Notification/notificationService'
+import {
+  markSignInPending,
+  resetIntelligereAppSession,
+  runSignInChecks,
+} from '@/Services/Tally/intelligereAppService'
 import { isLoggedIn, onTokensChanged } from '@/Services/Auth/tokenService'
+import { selectErp, selectProfile } from '@/Store/Slices/profileSlice'
 
 // Every connection whose lifecycle follows the session: the shared one, the
 // footer's dedicated Tally-check one, and the bell's receive-only
@@ -49,6 +62,17 @@ const startSession = () => {
 }
 
 const SocketProvider = ({ children }) => {
+  // The sign-in's EXE checks need the ERP, and the login reply does not carry
+  // it: they run when this sign-in's profile arrives (a new profile object).
+  // runSignInChecks does nothing unless a sign-in is pending, and clears it
+  // as it runs - so re-renders, a reload or a later profile refresh never
+  // run them again.
+  const profile = useSelector(selectProfile)
+  const erp = useSelector(selectErp)
+  useEffect(() => {
+    if (profile) runSignInChecks(erp)
+  }, [profile, erp])
+
   useEffect(() => {
     // A reload keeps the saved session but loses the connection, so start it
     // again. A visitor on the login page has no token, so nothing is allowed
@@ -60,13 +84,21 @@ const SocketProvider = ({ children }) => {
     const stopListening = onTokensChanged((accessToken) => {
       if (!accessToken) {
         SOCKETS.forEach((socket) => socket.disconnect())
+        resetIntelligereAppSession()
         return
       }
       // At sign-in the token is saved a moment BEFORE the user's uuid
       // (saveSession: tokens first, then the user fields, in one go). Waiting
       // for that to finish means the connection is made as the user who just
       // signed in - with no uuid yet, it would not be made at all.
-      queueMicrotask(startSession)
+      queueMicrotask(() => {
+        startSession()
+        // A Tally owner's sign-in also runs the EXE checks (Exe_name on the
+        // shared socket, then the status calls) - once per sign-in, as the old
+        // login page did, as soon as the profile names the ERP (effect above).
+        // Not on a reload; see intelligereAppService.
+        markSignInPending()
+      })
     })
 
     return () => {
