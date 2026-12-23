@@ -1,10 +1,13 @@
-import { Fragment, useCallback, useMemo, useState } from 'react'
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { AlertCircle, ChevronRight, Download, Eye, FileQuestion, FileSpreadsheet, FileText, FileX, Info, Pencil, RefreshCcw, Trash2, Truck, X } from 'lucide-react'
+import { AlertCircle, ChevronRight, Download, Eye, FileQuestion, FileSpreadsheet, FileText, FileX, Info, Pencil, RefreshCcw, Trash2, Truck, Upload, X } from 'lucide-react'
 
 import { ConfirmPopover } from '@/Components/Common/ConfirmPopover'
+import { CsvDownloadButton } from '@/Components/Common/CsvDownloadButton'
+import { CsvUploadButton } from '@/Components/Common/CsvUploadButton'
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { Field, FieldError, SelectField } from '@/Components/Common/FormFields'
+import { Modal } from '@/Components/Common/Modal'
 import { DataTable, DateRangeFilter, PlainHead, TablePager } from '@/Components/Common/TableTools'
 import { ViewSwitch } from '@/Components/Common/ViewSwitch'
 import { Button } from '@/Components/ui/button'
@@ -20,8 +23,10 @@ import { invalidateQueries } from '@/Library/queryCache'
 import { cn } from '@/Library/utils'
 import { toast } from '@/Library/toast'
 import useInventoryAccess from '@/Hooks/useInventoryAccess'
+import { useModuleAction } from '@/Hooks/useModuleAccess'
 import { useListView } from '@/Hooks/useListView'
 import { selectIsIntelligereErp, selectUserType } from '@/Store/Slices/profileSlice'
+import { selectIsAllGstSelected } from '@/Store/Slices/companySlice'
 import { GstProgressPanel, GstToolbarActions, Gstr1Filing } from '@/Modules/SalesInvoice/History/GstDocumentPanel'
 import HistoryPdfModal from '@/Modules/SalesInvoice/History/HistoryPdfModal'
 import HistoryChildDocuments from '@/Modules/SalesInvoice/History/HistoryChildDocuments'
@@ -50,14 +55,17 @@ import useGstDocumentActions, { GST_DOCUMENT_TYPES } from '@/Modules/SalesInvoic
 import useHistoryDocumentPdf from '@/Modules/SalesInvoice/History/useHistoryDocumentPdf'
 import useTallyInvoiceFetch from '@/Modules/SalesInvoice/History/useTallyInvoiceFetch'
 import {
+  EXCEL_UPLOAD_DOCUMENT_TYPES,
   REGENERATE_VOUCHER_TYPES,
   deleteBusinessDocument,
   documentTypeOfRecord,
   exportDocumentsExcel,
+  getDocumentExcelFormat,
   regenerateVoucher,
+  uploadDocumentExcel,
 } from '@/Services/Invoice/documentHistoryService'
 import { isMsmeType } from '@/Services/Auth/accessService'
-import { registrationOfDocument } from '@/Services/Company/gstRegistrationService'
+import { SELECT_GST_FOR_INVOICE, registrationOfDocument } from '@/Services/Company/gstRegistrationService'
 import { getDocumentTypeAccess } from '@/Services/Invoice/salesInvoiceService'
 import { getSalesOrderRequirement } from '@/Services/Procurement/procurementService'
 import { readEinvoiceDetails } from '@/Services/Invoice/gstPortalService'
@@ -70,8 +78,9 @@ import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
  * HISTORY - the company's saved documents, by type and financial year.
  *
  *   toolbar     Document Type (the types this company may make), Financial
- *               Year (this one and the five before), and - for a Tally
- *               company - Fetch from Tally
+ *               Year (this one and the five before), and on the right - for a
+ *               Tally company - Fetch from Tally, then Upload / Download Format
+ *               (ExcelUploadModal - see it)
  *   table       the columns in HISTORY_COLUMNS below: S.No., Buyer Name (the
  *               Show Buyer GSTIN switch in its heading), Buyer GSTIN while
  *               that is on, Invoice No. (with the count), Invoice Date,
@@ -517,6 +526,131 @@ const HISTORY_COLUMNS = [
   },
 ]
 
+/** At most this many of a refused file's row errors are listed (the rest counted). */
+const SHOWN_UPLOAD_ERRORS = 20
+
+/**
+ * UPLOAD / DOWNLOAD FORMAT (the toolbar button opens it; mounted afresh each
+ * time) - documents from Excel, invoice/document-excel-upload/:
+ *
+ *   Document Type     chosen here: `typeOptions` - this History's own types the
+ *                     company may make, those offered for the upload
+ *                     (EXCEL_UPLOAD_DOCUMENT_TYPES); `initialType` first
+ *   Download Format   GET -> { file_url }, saved (CsvDownloadButton's `request`);
+ *                     on one line with Choose File
+ *   Choose File       an .xlsx (by name; 5 MB, the server's limit), then Upload:
+ *                     POST { file, company_id, gstin_registration_id, document_type }
+ *                     (uploadDocumentExcel). Done: the server's msg, the modal closes
+ *                     and `onUploaded(type)` (that type's history shown again).
+ *                     Refused: its msg, and its row errors listed here; the modal
+ *                     stays open with the file, to fix and try again. One upload at a time.
+ *                     Not while All is picked in the header (a document needs ONE
+ *                     GST registration - SELECT_GST_FOR_INVOICE, as Create Document),
+ *                     nor for a sub user without Create.
+ */
+function ExcelUploadModal({ onClose, companyId, typeOptions, initialType, onUploaded }) {
+  const createAction = useModuleAction('create')
+  const allGst = useSelector(selectIsAllGstSelected)
+  const [documentType, setDocumentType] = useState(initialType)
+  const [file, setFile] = useState(null)
+  const [uploading, setUploading] = useState(false)
+  const [rowErrors, setRowErrors] = useState([])
+  // Set at once on Upload, so a second press before the re-render is refused.
+  const busy = useRef(false)
+
+  const blockedReason = allGst ? SELECT_GST_FOR_INVOICE : !createAction.allowed ? createAction.title : undefined
+  const close = (next) => {
+    if (next || busy.current) return
+    onClose()
+  }
+  const choose = (picked) => {
+    setFile(picked)
+    setRowErrors([])
+  }
+  const upload = async () => {
+    if (!file || !documentType || busy.current || blockedReason) return
+    busy.current = true
+    setUploading(true)
+    setRowErrors([])
+    try {
+      const reply = await uploadDocumentExcel({ companyId, documentType, file })
+      toast.success(reply?.msg || 'The documents were saved.')
+      busy.current = false
+      onClose()
+      onUploaded(documentType)
+    } catch (failure) {
+      toast.error(failure.message || 'The file could not be uploaded.')
+      setRowErrors(Array.isArray(failure.data?.errors) ? failure.data.errors.filter((row) => row && typeof row === 'object') : [])
+    } finally {
+      busy.current = false
+      setUploading(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onOpenChange={close}
+      title="Upload / Download Format"
+      description="Documents from a filled Excel format - download the format first."
+      closeOnBackdropClick={!uploading}
+      closeOnEsc={!uploading}
+      showCloseButton={!uploading}
+      footer={
+        <>
+          <Button type="button" variant="outline" disabled={uploading} onClick={() => close(false)}>
+            Cancel
+          </Button>
+          <Button type="button" icon={Upload} loading={uploading} disabled={!file || !documentType || Boolean(blockedReason)} title={blockedReason} onClick={upload}>
+            {uploading ? 'Uploading...' : 'Upload'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <SelectField
+          id="excel-upload-document-type"
+          label="Document Type"
+          required
+          placeholder={typeOptions.length === 0 ? 'No document type to upload' : 'Select Document Type'}
+          options={typeOptions}
+          value={documentType}
+          disabled={uploading || typeOptions.length === 0}
+          onValueChange={(value) => value && setDocumentType(value)}
+        />
+        <div className="space-y-1.5">
+          <p className="text-sm font-medium">Excel File (.xlsx)</p>
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 p-2">
+            <CsvDownloadButton request={getDocumentExcelFormat} fileName="Invoice_Upload_Format.xlsx" successMessage="Format downloaded." label="Download Format" />
+            <CsvUploadButton accept=".xlsx" maxSizeMb={5} variant="outline" size="sm" icon={FileSpreadsheet} disabled={uploading} onFileSelect={choose}>
+              Choose File
+            </CsvUploadButton>
+            <span className="min-w-0 flex-1 basis-28 truncate text-sm text-muted-foreground" title={file?.name} data-testid="excel-upload-file">
+              {file ? file.name : 'No file chosen'}
+            </span>
+          </div>
+        </div>
+        {blockedReason ? <p className="text-sm text-destructive">{blockedReason}</p> : null}
+        {rowErrors.length > 0 ? (
+          <div className="max-h-56 overflow-auto rounded-md border border-destructive/30 bg-destructive/5 p-2 text-sm" role="alert" aria-label="Errors in the file">
+            <ul className="space-y-1">
+              {rowErrors.slice(0, SHOWN_UPLOAD_ERRORS).map((row, index) => (
+                <li key={index}>
+                  <span className="font-medium">
+                    {[row.sheet, row.row ? `row ${row.row}` : '', row.document_no, row.column].filter(Boolean).join(' - ')}
+                  </span>
+                  {row.error ? `: ${row.error}` : ''}
+                </li>
+              ))}
+            </ul>
+            {rowErrors.length > SHOWN_UPLOAD_ERRORS ? <p className="mt-1 text-muted-foreground">...and {rowErrors.length - SHOWN_UPLOAD_ERRORS} more.</p> : null}
+          </div>
+        ) : null}
+      </div>
+    </Modal>
+  )
+}
+
 export default function DocumentHistory({
   company,
   isTally,
@@ -540,6 +674,13 @@ export default function DocumentHistory({
   const inventoryOrders = offersInventoryOrders && salesOrderView === 'inventory'
 
   const history = useDocumentHistory({ companyId: company.company_id, documentType, financialYear, refresh })
+  // Upload / Download Format: its modal, and the types it offers - the company's Sales and Purchase
+  // types (whichever History it is opened from) that the Excel upload takes.
+  const [excelUploadOpen, setExcelUploadOpen] = useState(false)
+  const excelUploadTypes = useMemo(
+    () => documentTypes.filter((type) => EXCEL_UPLOAD_DOCUMENT_TYPES.has(type.value)).map((type) => ({ value: type.value, label: type.label })),
+    [documentTypes],
+  )
 
   /*
    * Request for Quotation - the Sales Order table (its radio), with Inventory
@@ -628,6 +769,21 @@ export default function DocumentHistory({
     setPage(1)
     // Another list: nothing ticked in this one carries over.
     gst.stop()
+  }
+  const chooseDocumentType = changeList((value) => {
+    setDocumentType(value)
+    setSalesOrderView(SALES_ORDER_VIEWS[0].value)
+  })
+
+  /**
+   * Documents uploaded from Excel, as `type`: that type's history. The one on screen
+   * is read again; another type of this History is chosen (the year and filters
+   * stay, as on choosing it); the other History's type (a Purchase Invoice from
+   * Sales History) reads its list fresh whenever that History is opened.
+   */
+  const afterExcelUpload = (type) => {
+    if (type === documentType) history.reload()
+    else if (documentTypes.some((option) => option.value === type)) chooseDocumentType(type)
   }
 
   /* ---- Fetch from Tally ---- */
@@ -773,10 +929,7 @@ export default function DocumentHistory({
             className="w-full sm:w-52"
             options={documentTypes.map((type) => ({ value: type.value, label: type.label }))}
             value={documentType}
-            onValueChange={changeList((value) => {
-              setDocumentType(value)
-              setSalesOrderView(SALES_ORDER_VIEWS[0].value)
-            })}
+            onValueChange={chooseDocumentType}
           />
           {offersInventoryOrders ? (
             <ViewSwitch
@@ -798,19 +951,26 @@ export default function DocumentHistory({
               onValueChange={changeList(setFinancialYear)}
             />
           )}
-          {isTally && !inventoryOrders ? (
+          {inventoryOrders ? null : (
             // The right-hand end of the row, where the total used to be.
-            <Button
-              type="button"
-              variant="outline"
-              icon={Download}
-              loading={tallyFetch.fetching}
-              className="w-full sm:ml-auto sm:w-auto"
-              onClick={() => setFetchOpen(true)}
-            >
-              {tallyFetch.fetching ? 'Fetching from Tally...' : 'Fetch from Tally'}
-            </Button>
-          ) : null}
+            <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+              {isTally ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  icon={Download}
+                  loading={tallyFetch.fetching}
+                  className="w-full sm:w-auto"
+                  onClick={() => setFetchOpen(true)}
+                >
+                  {tallyFetch.fetching ? 'Fetching from Tally...' : 'Fetch from Tally'}
+                </Button>
+              ) : null}
+              <Button type="button" variant="outline" icon={FileSpreadsheet} className="w-full sm:w-auto" onClick={() => setExcelUploadOpen(true)}>
+                Upload / Download Format
+              </Button>
+            </div>
+          )}
         </CardContent>
 
         {/* ---- the filters: all apply together, on the rows loaded ---- */}
@@ -993,6 +1153,16 @@ export default function DocumentHistory({
 
       {isTally ? (
         <TallyFetchModal open={fetchOpen} onOpenChange={setFetchOpen} companyName={company.comp_name} tallyFetch={tallyFetch} />
+      ) : null}
+      {/* Starts on the type listed here when the upload takes it; done, that type's history (afterExcelUpload). */}
+      {excelUploadOpen ? (
+        <ExcelUploadModal
+          onClose={() => setExcelUploadOpen(false)}
+          companyId={company.company_id}
+          typeOptions={excelUploadTypes}
+          initialType={excelUploadTypes.some((type) => type.value === documentType) ? documentType : (excelUploadTypes.find((type) => type.value === defaultType) ?? excelUploadTypes[0])?.value ?? ''}
+          onUploaded={afterExcelUpload}
+        />
       ) : null}
     </div>
   )

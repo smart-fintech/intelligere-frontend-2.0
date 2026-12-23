@@ -63,11 +63,11 @@ const SECTION_ICONS = {
 
 const isLink = (value) => typeof value === 'string' && /^https?:\/\//i.test(value.trim())
 
-const NotProvided = ({ children = 'Not provided' }) => (
+export const NotProvided = ({ children = 'Not provided' }) => (
   <span className="text-sm text-muted-foreground italic">{children}</span>
 )
 
-function Chips({ items, icon: Icon }) {
+export function Chips({ items, icon: Icon }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {items.map((item, index) => (
@@ -84,7 +84,7 @@ function Chips({ items, icon: Icon }) {
 }
 
 /** Anything not described in the config: text, chips, a table of records or labelled fields. */
-function AnyValue({ value }) {
+export function AnyValue({ value }) {
   if (isBlank(value)) return <NotProvided />
   if (isLink(value)) return <DocumentButton url={value.trim()} />
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
@@ -116,7 +116,7 @@ function AnyValue({ value }) {
   return <span className="break-words whitespace-pre-line">{String(value)}</span>
 }
 
-function Item({ label, wide, children }) {
+export function Item({ label, wide, children }) {
   return (
     <div className={cn('min-w-0', wide && 'sm:col-span-2 lg:col-span-3')}>
       <dt className="text-xs font-medium text-brand-muted">{label}</dt>
@@ -138,7 +138,7 @@ function FieldValue({ field, value }) {
   return <span className="whitespace-pre-line">{String(value)}</span>
 }
 
-function RecordTable({ columns, records, cell }) {
+export function RecordTable({ columns, records, cell }) {
   return (
     <div className="overflow-x-auto rounded-md border border-border">
       <table className="w-full min-w-max text-sm">
@@ -190,7 +190,7 @@ export function ExpiryDate({ value }) {
 }
 
 /** A cell of a record table, by its sub field. */
-function RecordCell({ field, value }) {
+export function RecordCell({ field, value }) {
   if (field.type === 'file') return <DocumentButton url={value} title={field.label} emptyText="--" />
   if (field.key === 'expiry_date') return <ExpiryDate value={value} />
   if (isBlank(value)) return <span className="text-muted-foreground">--</span>

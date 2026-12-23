@@ -1,6 +1,6 @@
 /**
- * The Vendor tab of Inventory Master: the active company's vendors, with Add
- * and Edit.
+ * The Vendor tab of Inventory Master: the active company's vendors, with Add,
+ * Edit and Details.
  *
  * ------------------------------------------------------------------
  * WHAT REACHES THE NETWORK
@@ -12,6 +12,8 @@
  *   Save in the dialog                 POST or PUT, then the list again
  *   Search in the dialog               POST inventory/vendor_search/ - a
  *                                      lookup only; nothing is saved by it
+ *   Details                            nothing - the row already holds the
+ *                                      whole vendor (VendorDetailsModal)
  *
  * After every save the list is read again from the backend rather than
  * patched by hand, so the table always shows what is really saved.
@@ -24,12 +26,12 @@
  * also the KEY a vendor's company parts are filed under (see "Vendors" in
  * inventoryService), which is why the rows are worked out against it below.
  *
- * A reply carries far more than this page shows - machinery, certifications,
- * documents. Those belong to other screens; only the fields named in the
- * row-building below are ever read.
+ * A reply carries far more than the table shows - machinery, certifications,
+ * documents. The table reads only the fields named in the row-building below;
+ * Details shows the rest, from the same reply.
  *
  * THERE IS NO DELETE: how this endpoint removes a vendor has not been
- * confirmed (see the note in inventoryService), so a row has Edit only.
+ * confirmed (see the note in inventoryService), so a row has Details and Edit only.
  *
  * The rows are this tab's alone, so they are kept here rather than in the
  * store.
@@ -37,7 +39,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { AlertCircle, Pencil, Plus, Star, Truck } from 'lucide-react'
+import { AlertCircle, Eye, Pencil, Plus, Star, Truck } from 'lucide-react'
 
 import { InlineAlert, ListSkeleton, RetryButton, StateMessage } from '@/Components/Common/DataList'
 import { YesNo } from '@/Components/Common/DetailList'
@@ -71,6 +73,7 @@ import {
   selectLedgersCompanyId,
 } from '@/Store/Slices/ledgerSlice'
 import { orDash } from '@/Utils/display'
+import VendorDetailsModal from './VendorDetailsModal'
 import VendorFormModal from './VendorFormModal'
 
 const SEARCH_FIELDS = ['ledger_name', 'company_name', 'contact', 'email', 'gst_no', 'pan_no', 'city', 'state']
@@ -217,6 +220,23 @@ export default function Vendors() {
     reload()
   }
 
+  /* ---------------- Details ----------------
+     Kept with the company it was opened in: a company switch closes it, as
+     its company details and rating belong to the old company. While open it
+     shows the vendor as last loaded (a reload counts), found by identifier;
+     `session` is its `key`, so each opening starts on Overview. */
+  const [details, setDetails] = useState(null)
+
+  const openDetails = (vendor) =>
+    setDetails((previous) => ({ vendor, scope, session: (previous?.session ?? 0) + 1 }))
+
+  const detailsId = details ? getVendorId(details.vendor) : null
+  const detailsVendor =
+    details && details.scope === scope
+      ? ((detailsId !== null && current.rows.find((row) => String(getVendorId(row)) === String(detailsId))) ||
+        details.vendor)
+      : null
+
   const addButton = (
     <Button type="button" size="sm" icon={Plus} onClick={() => openDialog(null)} disabled={!companyId}>
       Add Vendor
@@ -311,7 +331,7 @@ export default function Vendors() {
                 {/* <SortableHead view={view} field="status_label" width={95}>
                   Status
                 </SortableHead> */}
-                <PlainHead width={72} className="text-right">
+                <PlainHead width={96} className="text-right">
                   Actions
                 </PlainHead>
               </>
@@ -339,17 +359,28 @@ export default function Vendors() {
                   <YesNo value={!row.is_deleted} yes="Active" no="Deleted" />
                 </TableCell> */}
                 <TableCell className="text-right">
-                  {/* Edit alone, in the look RowActions gives it - see the
-                      note at the top on why there is no Delete beside it. */}
-                  <Button
-                    type="button"
-                    variant="iconEdit"
-                    size="icon-sm"
-                    icon={Pencil}
-                    tooltip="Edit"
-                    aria-label={`Edit ${row.ledger_name ?? 'vendor'}`}
-                    onClick={() => openDialog(row.source)}
-                  />
+                  {/* Details and Edit, in the look RowActions gives them - see
+                      the note at the top on why there is no Delete beside them. */}
+                  <div className="flex justify-end gap-1.5">
+                    <Button
+                      type="button"
+                      variant="iconEdit"
+                      size="icon-sm"
+                      icon={Eye}
+                      tooltip="Details"
+                      aria-label={`Details of ${row.ledger_name ?? 'vendor'}`}
+                      onClick={() => openDetails(row.source)}
+                    />
+                    <Button
+                      type="button"
+                      variant="iconEdit"
+                      size="icon-sm"
+                      icon={Pencil}
+                      tooltip="Edit"
+                      aria-label={`Edit ${row.ledger_name ?? 'vendor'}`}
+                      onClick={() => openDialog(row.source)}
+                    />
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -403,6 +434,15 @@ export default function Vendors() {
         onRetryLedgers={() => dispatch(fetchLedgers({ companyId, force: true }))}
         onSaved={handleSaved}
       />
+
+      {detailsVendor ? (
+        <VendorDetailsModal
+          key={details.session}
+          vendor={detailsVendor}
+          companyId={companyId}
+          onClose={() => setDetails(null)}
+        />
+      ) : null}
     </>
   )
 }

@@ -36,7 +36,8 @@ import { gstRegistrationIdFor, withActiveGstRegistrationId, withGstRegistrationI
  * and the nine ratings together with "Overall Rating", which the Vendor form
  * works out as their average (overallVendorRating in Constants/inventory).
  * A reply carries more than this (machinery, certifications, documents ...);
- * those belong to other screens and are neither shown nor sent from here.
+ * the Vendor tab's Details shows them from the list reply, and none of them is
+ * ever sent from here.
  *
  * Saving answers { msg }. The search answers
  * { status, msg, data: { vendor_id, address, country, state, city, contact,

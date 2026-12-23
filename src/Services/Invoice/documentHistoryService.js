@@ -7,12 +7,16 @@
  *   PUT    inventory/progress_report/           the processes saved (Book / Show Process)
  *   POST   invoice/regenerate_voucher/          a document's voucher, made again
  *   POST   invoice/export-documents-excel/      the documents, as Excel
+ *   GET    invoice/document-excel-upload/       the Excel upload format -> { file_url }
+ *   POST   invoice/document-excel-upload/       documents from a filled format (multipart:
+ *                                                file, company_id, gstin_registration_id, document_type)
+ *                                                -> { msg: "2 documents saved" }; 400 { msg, errors: [...] }
  *   DELETE invoice/document-delete/             remove one
  */
 
-import { sharedRequest, text } from '@/Services/Global/apiHelpers'
+import { MULTIPART, sharedRequest, text } from '@/Services/Global/apiHelpers'
 import { api } from '@/Services/Global/apiService'
-import { gstRegistrationIdForCompanyName, withActiveGstRegistrationId, withGstRegistrationId, withGstRegistrationIdByNameOf } from '@/Services/Company/activeGstRegistrationId'
+import { gstRegistrationIdFor, gstRegistrationIdForCompanyName, withActiveGstRegistrationId, withGstRegistrationId, withGstRegistrationIdByNameOf } from '@/Services/Company/activeGstRegistrationId'
 import { numberingDocumentType } from '@/Services/Invoice/salesInvoiceService'
 import { changesProducts } from '@/Services/Product/productCache'
 
@@ -20,6 +24,7 @@ const DOCUMENT_HISTORY_URL = 'invoice/business-document-history/'
 const DOCUMENT_DELETE_URL = 'invoice/document-delete/'
 const REGENERATE_VOUCHER_URL = 'invoice/regenerate_voucher/'
 const EXPORT_DOCUMENTS_URL = 'invoice/export-documents-excel/'
+const DOCUMENT_EXCEL_UPLOAD_URL = 'invoice/document-excel-upload/'
 
 /** A saved document's type as the backend names it now - one saved as "Invoice" (the earlier name) is a "Sales Invoice". */
 export const documentTypeOfRecord = (documentType) => {
@@ -51,6 +56,35 @@ export const regenerateVoucher = (record) => api.post(REGENERATE_VOUCHER_URL, bu
  *   -> { msg: "Excel exported successfully", file_name: "https://.../Invoice_x.xlsx" }
  */
 export const exportDocumentsExcel = (body) => api.post(EXPORT_DOCUMENTS_URL, withGstRegistrationId(body, body.company_id))
+
+/**
+ * The document types offered for invoice/document-excel-upload/ - the app's own type values
+ * (Constants/salesInvoice, Constants/purchaseInvoice). Each History's modal shows those of ITS
+ * types the company may make: Sales - Sales Invoice, Challan, Sales Order, Quotation;
+ * Purchase - Purchase Invoice, Inbound Challan, Outbound Purchase Order. (The backend copy of
+ * 2026-12-23 takes only Sales Invoice, Purchase Invoice, Sales Order and Quotation of these -
+ * the others come back as its 400 msg, shown in the modal.)
+ */
+export const EXCEL_UPLOAD_DOCUMENT_TYPES = Object.freeze(
+  new Set(['Sales Invoice', 'Challan', 'Sales Order', 'Quotation','Purchase Order', 'Credit Note','Debit Note','Proforma',  'Purchase Invoice', 'Inbound Challan', 'Outbound Purchase Order']),
+)
+
+/** The Excel upload format: { file_url } - the link the format is downloaded from. */
+export const getDocumentExcelFormat = () => api.get(DOCUMENT_EXCEL_UPLOAD_URL)
+
+/**
+ * A filled format, uploaded: its documents saved as `documentType` for the company, under its
+ * selected GST registration (gstin_registration_id - All's '' as it is; left out when it has none).
+ */
+export const uploadDocumentExcel = ({ companyId, documentType, file }) => {
+  const body = new FormData()
+  body.append('file', file, file.name)
+  body.append('company_id', String(companyId))
+  const registrationId = gstRegistrationIdFor(companyId)
+  if (registrationId !== null) body.append('gstin_registration_id', String(registrationId))
+  body.append('document_type', documentType)
+  return api.post(DOCUMENT_EXCEL_UPLOAD_URL, body, MULTIPART)
+}
 
 /**
  * POST invoice/business-document-history/  { company_id, gstin_registration_id?, date: "2025-2026", document_type }
