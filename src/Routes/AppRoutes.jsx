@@ -42,6 +42,7 @@
  *   /payment/status    ->  PaymentStatusPage, the same page            (inside the shell)
  *   /payment/premium-feature -> PremiumRechargePage, from the Dashboard (inside the shell)
  *   /sub-users/create  ->  CreateSubUser                (inside the shell)
+ *   /migrate-data      ->  MigrateDataPage              (inside the shell)
  *   /profile           ->  Profile.jsx                  (inside the shell)
  *   /issue             ->  ReportIssue.jsx              (inside the shell)
  *   anything else      ->  NotFound.jsx    (inside the shell when signed in,
@@ -65,7 +66,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 
 import AppLayout from '@/Components/Layout/AppLayout'
 import { PRODUCT_MODULES } from '@/Constants/dashboardModules'
-import { CREATE_SUB_USER_LINK, PAYMENT_LINK } from '@/Constants/navigation'
+import { CREATE_SUB_USER_LINK, MIGRATE_DATA_LINK, PAYMENT_LINK } from '@/Constants/navigation'
 import { ROUTES } from '@/Constants/routes'
 import useIsLoggedIn from '@/Hooks/useIsLoggedIn'
 import ForgotPassword from '@/Modules/Auth/Pages/ForgetPassword'
@@ -83,6 +84,7 @@ import BusinessHealthPage from '@/Modules/BusinessHealth/Pages/BusinessHealthPag
 import ChequePrintingPage from '@/Modules/ChequePrinting/Pages/ChequePrintingPage'
 import DocuVaultPage from '@/Modules/DocuVault/Pages/DocuVaultPage'
 import JournalVoucherPage from '@/Modules/JournalVoucher/Pages/JournalVoucherPage'
+import MigrateDataPage from '@/Modules/MigrateData/Pages/MigrateDataPage'
 import PayableReceivablePage from '@/Modules/PayableReceivable/Pages/PayableReceivablePage'
 import PaymentPage from '@/Modules/Payment/Pages/PaymentPage'
 import PaymentStatusPage from '@/Modules/Payment/Pages/PaymentStatusPage'
@@ -218,6 +220,7 @@ export default function AppRoutes() {
         <Route path={ROUTES.PAYMENT_STATUS} element={<PaymentStatusPage />} />
         <Route path={ROUTES.PREMIUM_PAYMENT} element={<PremiumRechargePage />} />
         <Route path={CREATE_SUB_USER_LINK.path} element={<CreateSubUser />} />
+        <Route path={MIGRATE_DATA_LINK.path} element={<MigrateDataPage />} />
 
         <Route path={ROUTES.PROFILE} element={<Profile />} />
         <Route path={ROUTES.ISSUE} element={<ReportIssue />} />

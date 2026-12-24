@@ -36,6 +36,13 @@
  *   companyName  the same company by name, which is how Tally knows it
  *   isTally      Tally ERP: the reply is rows to forward, not a result
  *   onImported() reloads the product list once the import has finished
+ *
+ * Optional - for a screen that follows the upload (Migrate Data); the Product
+ * page passes neither and is unchanged:
+ *   onUploadStart()          a file passed the checks and is being sent
+ *   onUploadFailed(message)  the import did not succeed (the same words as
+ *                            the toast). On a Tally error or time-out it comes
+ *                            just before onImported, which is still called.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -58,7 +65,7 @@ import { selectIsErpKnown } from '@/Store/Slices/profileSlice'
 /** Tally safety net: the longest the card waits for stop_loader - as for a ledger import. */
 const TALLY_IMPORT_TIMEOUT_MS = 5 * 60 * 1000
 
-export default function ProductCsvUpload({ companyId, companyName, isTally = false, onImported }) {
+export default function ProductCsvUpload({ companyId, companyName, isTally = false, onImported, onUploadStart, onUploadFailed }) {
   /* 'idle' | 'uploading' (the API) | 'sending' | 'waiting' (Tally's reply) */
   const [phase, setPhase] = useState('idle')
   // The same thing where the socket callback can read it.
@@ -110,6 +117,7 @@ export default function ProductCsvUpload({ companyId, companyName, isTally = fal
 
       if (reply.status === 'error') {
         toast.error(reply.msg || 'Tally could not create the products.')
+        onUploadFailed?.(reply.msg || 'Tally could not create the products.')
       } else if (reply.status === 'success') {
         toast.success(reply.msg || 'Products created successfully.')
       } else if (reply.msg) {
@@ -143,6 +151,7 @@ export default function ProductCsvUpload({ companyId, companyName, isTally = fal
       console.error('[Product CSV] WebSocket error:', `${TALLY_PRODUCT_CREATE_MODULE} could not be sent`)
       finish()
       toast.error('Could not reach the live server. Please try again.')
+      onUploadFailed?.('Could not reach the live server. Please try again.')
       return
     }
 
@@ -151,6 +160,7 @@ export default function ProductCsvUpload({ companyId, companyName, isTally = fal
       if (phaseRef.current !== 'waiting') return
       finish()
       toast.error('Tally did not finish creating the products in time. Please try again.')
+      onUploadFailed?.('Tally did not finish creating the products in time. Please try again.')
       onImported?.()
     }, TALLY_IMPORT_TIMEOUT_MS)
   }
@@ -165,6 +175,7 @@ export default function ProductCsvUpload({ companyId, companyName, isTally = fal
     }
 
     setPhaseBoth('uploading')
+    onUploadStart?.()
 
     try {
       const response = await importProductCsv({ companyId, erpType, file: picked })
@@ -182,6 +193,7 @@ export default function ProductCsvUpload({ companyId, companyName, isTally = fal
       if (rows.length === 0) {
         finish()
         toast.info(response?.msg || 'No products were found in that file.')
+        onUploadFailed?.(response?.msg || 'No products were found in that file.')
         return
       }
 
@@ -190,6 +202,7 @@ export default function ProductCsvUpload({ companyId, companyName, isTally = fal
       // `failure.message` is the backend's own text (see authService).
       finish()
       toast.error(failure.message || 'The file could not be uploaded.')
+      onUploadFailed?.(failure.message || 'The file could not be uploaded.')
     }
   }
 

@@ -547,8 +547,13 @@ const SHOWN_UPLOAD_ERRORS = 20
  *                     Not while All is picked in the header (a document needs ONE
  *                     GST registration - SELECT_GST_FOR_INVOICE, as Create Document),
  *                     nor for a sub user without Create.
+ *
+ * Exported for Migrate Data's Invoice tab, which opens this same modal (inside the
+ * Sales / Purchase Invoice module's ModuleAccessProvider, so Create is that module's).
+ * Its optional `onUploadStart(type)` / `onUploadFailed(message)` let it follow the
+ * upload; History passes neither.
  */
-function ExcelUploadModal({ onClose, companyId, typeOptions, initialType, onUploaded }) {
+export function ExcelUploadModal({ onClose, companyId, typeOptions, initialType, onUploaded, onUploadStart, onUploadFailed }) {
   const createAction = useModuleAction('create')
   const allGst = useSelector(selectIsAllGstSelected)
   const [documentType, setDocumentType] = useState(initialType)
@@ -572,6 +577,7 @@ function ExcelUploadModal({ onClose, companyId, typeOptions, initialType, onUplo
     busy.current = true
     setUploading(true)
     setRowErrors([])
+    onUploadStart?.(documentType)
     try {
       const reply = await uploadDocumentExcel({ companyId, documentType, file })
       toast.success(reply?.msg || 'The documents were saved.')
@@ -580,6 +586,7 @@ function ExcelUploadModal({ onClose, companyId, typeOptions, initialType, onUplo
       onUploaded(documentType)
     } catch (failure) {
       toast.error(failure.message || 'The file could not be uploaded.')
+      onUploadFailed?.(failure.message || 'The file could not be uploaded.')
       setRowErrors(Array.isArray(failure.data?.errors) ? failure.data.errors.filter((row) => row && typeof row === 'object') : [])
     } finally {
       busy.current = false

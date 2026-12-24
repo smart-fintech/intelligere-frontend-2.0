@@ -47,6 +47,13 @@
  *   companyName  the same company by name, which is how Tally knows it
  *   isTally      Tally ERP: the reply is rows to forward, not a result
  *   onImported() reloads the ledger list once the import has finished
+ *
+ * Optional - for a screen that follows the upload (Migrate Data); Ledger
+ * Details passes neither and is unchanged:
+ *   onUploadStart()          a file passed the checks and is being sent
+ *   onUploadFailed(message)  the import did not succeed (the same words as
+ *                            the toast). On a Tally error or time-out it comes
+ *                            just before onImported, which is still called.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -73,7 +80,7 @@ import { selectIsErpKnown } from '@/Store/Slices/profileSlice'
  */
 const TALLY_IMPORT_TIMEOUT_MS = 5 * 60 * 1000
 
-export default function LedgerCsvUpload({ companyId, companyName, isTally = false, onImported }) {
+export default function LedgerCsvUpload({ companyId, companyName, isTally = false, onImported, onUploadStart, onUploadFailed }) {
   /* The chosen file is not kept: it is picked, sent, and done with. What the
      card shows is the phase, on the button itself.
      'idle' | 'uploading' (the API) | 'sending' | 'waiting' (Tally's reply) */
@@ -145,6 +152,7 @@ export default function LedgerCsvUpload({ companyId, companyName, isTally = fals
       // words are always Tally's own - as on the Sync Now reply next door.
       if (reply.status === 'error') {
         toast.error(reply.msg || 'Tally could not create the ledgers.')
+        onUploadFailed?.(reply.msg || 'Tally could not create the ledgers.')
       } else if (reply.status === 'success') {
         toast.success(reply.msg || 'Ledgers created successfully.')
       } else if (reply.msg) {
@@ -187,6 +195,7 @@ export default function LedgerCsvUpload({ companyId, companyName, isTally = fals
       console.error('[Ledger CSV] WebSocket error:', `${BULK_LEDGER_CREATE_MODULE} could not be sent`)
       finish()
       toast.error('Could not reach the live server. Please try again.')
+      onUploadFailed?.('Could not reach the live server. Please try again.')
       return
     }
 
@@ -195,6 +204,7 @@ export default function LedgerCsvUpload({ companyId, companyName, isTally = fals
       if (phaseRef.current !== 'waiting') return
       finish()
       toast.error('Tally did not finish creating the ledgers in time. Please try again.')
+      onUploadFailed?.('Tally did not finish creating the ledgers in time. Please try again.')
       // As with an error reply: part of the file may already be in.
       onImported?.()
     }, TALLY_IMPORT_TIMEOUT_MS)
@@ -222,6 +232,7 @@ export default function LedgerCsvUpload({ companyId, companyName, isTally = fals
     }
 
     setPhaseBoth('uploading')
+    onUploadStart?.()
 
     try {
       const response = await importLedgerCsv({ companyId, erpType, file: picked })
@@ -240,6 +251,7 @@ export default function LedgerCsvUpload({ companyId, companyName, isTally = fals
       if (rows.length === 0) {
         finish()
         toast.info(response?.msg || 'No ledgers were found in that file.')
+        onUploadFailed?.(response?.msg || 'No ledgers were found in that file.')
         return
       }
 
@@ -248,6 +260,7 @@ export default function LedgerCsvUpload({ companyId, companyName, isTally = fals
       // `failure.message` is the backend's own text (see authService).
       finish()
       toast.error(failure.message || 'The file could not be uploaded.')
+      onUploadFailed?.(failure.message || 'The file could not be uploaded.')
     }
   }
 

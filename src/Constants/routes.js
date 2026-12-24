@@ -71,6 +71,10 @@ export const ROUTES = {
 
   CREATE_SUB_USER: '/sub-users/create',
 
+  // Migrate Data: download the formats and upload existing data (Ledger,
+  // Product, Invoice, Company) - see Modules/MigrateData.
+  MIGRATE_DATA: '/migrate-data',
+
   // Opened from the profile icon in the header.
   PROFILE: '/profile',
 

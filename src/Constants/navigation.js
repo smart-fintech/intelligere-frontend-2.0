@@ -32,6 +32,7 @@
 
 import {
   CreditCard,
+  DatabaseBackup,
   // LayoutDashboard,
   UserPlus,
   // Banknote,
@@ -69,6 +70,20 @@ export const CREATE_SUB_USER_LINK = {
   comingSoon: false,
 }
 
+/**
+ * Migrate Data - one page with the Ledger / Product / Invoice / Company
+ * formats and uploads (Modules/MigrateData). Not a product module, so no
+ * moduleKey: each row applies the permissions of the screen it reuses.
+ */
+export const MIGRATE_DATA_LINK = {
+  key: 'migrate-data',
+  label: 'Migrate Data',
+  icon: DatabaseBackup,
+  path: ROUTES.MIGRATE_DATA,
+  ready: true,
+  comingSoon: false,
+}
+
 export const NAV_SECTIONS = [
   // {
   //   key: 'main',
@@ -91,6 +106,12 @@ export const NAV_SECTIONS = [
       ready: true,
       comingSoon: status === MODULE_STATUS.COMING_SOON,
     })),
+  },
+
+  // No title: the row stands on its own between the modules and Account.
+  {
+    key: 'data',
+    items: [MIGRATE_DATA_LINK],
   },
 
   {
