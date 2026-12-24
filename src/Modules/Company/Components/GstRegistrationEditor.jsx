@@ -19,8 +19,10 @@
  *   onChange(key, field, value)
  *   disabled     while saving
  *   required     fields marked with an asterisk
- *   plain        the company-level form (one GSTIN): no frame, no heading, and
- *                no branch name, country or pincode
+ *   plain        the company-level form (one GSTIN): no frame, no heading
+ *   legacy       an old-shape company (an older backend keeps its single GSTIN
+ *                on the company): no branch name, country or pincode, which
+ *                that backend cannot save
  *   idPrefix     keeps ids unique when two forms are on one page
  *   children     shown in the card under its fields
  */
@@ -43,6 +45,7 @@ export function RegistrationCard({
   disabled = false,
   required = [],
   plain = false,
+  legacy = false,
   idPrefix = 'gst',
   children = null,
 }) {
@@ -67,7 +70,7 @@ export function RegistrationCard({
       </div>
 
       <FormGrid>
-        {plain ? null : (
+        {legacy ? null : (
           <Field
             id={id('comp_branch_name')}
             autoComplete={autoComplete}
@@ -139,7 +142,7 @@ export function RegistrationCard({
         />
         {/* Read-only: filled from the selected state (Constants/indianStates), never from the GSTIN. */}
         <Field id={id('state_code')} label="State Code" readOnly value={stateCode} placeholder="Select a state" />
-        {plain ? null : (
+        {legacy ? null : (
           <Field
             id={id('comp_country')}
             autoComplete={autoComplete}
@@ -160,7 +163,7 @@ export function RegistrationCard({
           error={errors.comp_website}
           onChange={set('comp_website')}
         />
-        {plain ? null : (
+        {legacy ? null : (
           <Field
             id={id('pincode')}
             autoComplete={autoComplete}

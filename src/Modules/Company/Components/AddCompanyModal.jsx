@@ -46,6 +46,13 @@
  * Company Details, whose Add GST is there only for a company created with it
  * on. This is the only place a user sets it.
  *
+ * ------------------------------------------------------------------
+ * ENTITY TYPE (ERP Intelligere only)
+ * ------------------------------------------------------------------
+ * The same field and options as Company Details (EntityTypeField,
+ * Modules/Company/entityType). Sent as `entity_type` in the create call only
+ * when one is chosen - no default, and never for any other ERP.
+ *
  * An Accounting Professional (selectIsAccountingProfessional) is not shown the
  * switch at all; it stays off for them, so their companies are created with
  * multiple_gstin: false, exactly as with the switch left off.
@@ -62,6 +69,8 @@ import { INDIAN_STATES, findStateByGstNumber } from '@/Constants/indianStates'
 import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
 import { createIntelligereCompany, updateCompany } from '@/Services/Company/companyService'
+import EntityTypeField from '@/Modules/Company/Components/EntityTypeField'
+import { selectShowsEntityType } from '@/Modules/Company/entityType'
 import { useGstLookup } from '@/Hooks/useGstLookup'
 import { isValidGstNumber } from '@/Services/Gst/gstService'
 import { isValidPan } from '@/Utils/validation'
@@ -82,6 +91,8 @@ const EMPTY_FORM = {
   comp_address: '',
   pincode: '',
   comp_state: '',
+  // Entity Type - ERP Intelligere only, sent only when chosen.
+  entity_type: '',
 }
 
 const GST_OR_PAN_REQUIRED = 'Please enter either GST Number or PAN Number.'
@@ -102,6 +113,8 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
   const [multiple, setMultiple] = useState(false)
   // Not offered to an Accounting Professional - the switch is not drawn for them.
   const showMultiple = !useSelector(selectIsAccountingProfessional)
+  // Entity Type: the same rule as Company Details.
+  const showsEntityType = useSelector(selectShowsEntityType)
 
   // Whether the form is in "look it up" mode rather than "type it in" mode.
   const [lookupMode, setLookupMode] = useState(false)
@@ -270,6 +283,7 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
         comp_state: form.comp_state,
         // The switch, as a boolean - never worked out from anything else.
         multiple_gstin: multiple,
+        ...(showsEntityType && form.entity_type ? { entity_type: form.entity_type } : {}),
       })
 
       // Before the list is read again (onCreated), so the new company arrives with it.
@@ -405,7 +419,6 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
           {lookupMode ? null : (
             <>
               {panField}
-
               <Field
                 id="mobile_no"
                 label="Mobile Number"
@@ -439,6 +452,14 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
                 error={errors.comp_state}
                 onValueChange={(value) => setField('comp_state', value)}
                 options={INDIAN_STATES.map((state) => ({ value: state.name, label: state.name }))}
+              />
+
+              {/* ERP Intelligere only - draws nothing otherwise. */}
+              <EntityTypeField
+                id="add-entity_type"
+                value={form.entity_type}
+                disabled={busy}
+                onChange={(value) => setField('entity_type', value)}
               />
 
               <Field

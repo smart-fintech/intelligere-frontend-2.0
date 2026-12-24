@@ -21,7 +21,9 @@
  * WHICH FORM
  * ------------------------------------------------------------------
  *   one GSTIN    the company-level form: the company's fields, with its only
- *                GST registration's (address, email, GSTIN ...) among them
+ *                GST registration's - all of them (branch name, GSTIN,
+ *                address, country, pincode ...) - among them. Only an
+ *                old-shape company leaves out the ones its backend cannot save
  *   several      ONE GST registration - its form, with the company's own
  *                fields (PAN, CST, VAT, Udyam, Category) at the bottom. A
  *                company with several, or with multiple_gstin, and any
@@ -60,6 +62,10 @@
  * A new one is added in its own dialog (the page's - GstRegistrationDialog);
  * one is deleted from its line in the Company List, never here.
  *
+ * Entity Type (`entity_type`, a company field) is there for ERP Intelligere
+ * users only - whatever the GST registrations, Inventory Management or not -
+ * and, like every company field, sent only once it is changed.
+ *
  * Never an E-Invoice / E-Way Bill setting or portal login: the documents
  * keep those. An old-shape company (no gstin_registration list - an older
  * backend) gets its single GSTIN's fields flat on the company, exactly as
@@ -67,6 +73,7 @@
  */
 
 import { useMemo, useState } from 'react'
+import { useSelector } from 'react-redux'
 import { Building2, Plus } from 'lucide-react'
 
 import { StateMessage } from '@/Components/Common/DataList'
@@ -75,7 +82,9 @@ import { Panel } from '@/Components/Common/Panel'
 import { Button } from '@/Components/ui/button'
 import { useCompanyGstSelection } from '@/Hooks/useActiveGstRegistration'
 import { toast } from '@/Library/toast'
+import EntityTypeField from '@/Modules/Company/Components/EntityTypeField'
 import { RegistrationCard } from '@/Modules/Company/Components/GstRegistrationEditor'
+import { knownEntityType, selectShowsEntityType } from '@/Modules/Company/entityType'
 import {
   LEGACY_FORM_FIELDS,
   entryChanges,
@@ -101,7 +110,7 @@ import {
  * shown empty and, like every field here, only sent once the user types into
  * them.
  */
-const EDITABLE_FIELDS = ['cst_no', 'vat_no', 'pan_no', 'udyam', 'category']
+const EDITABLE_FIELDS = ['cst_no', 'vat_no', 'pan_no', 'udyam', 'category', 'entity_type']
 
 // Codes written in capitals whatever case they are typed in.
 const UPPERCASE_FIELDS = new Set(['pan_no', 'udyam'])
@@ -111,7 +120,8 @@ const formFrom = (company) =>
   Object.fromEntries(
     EDITABLE_FIELDS.map((field) => {
       const value = company?.[field]
-      return [field, value === null || value === undefined ? '' : String(value)]
+      const textValue = value === null || value === undefined ? '' : String(value)
+      return [field, field === 'entity_type' ? knownEntityType(textValue) : textValue]
     }),
   )
 
@@ -135,6 +145,8 @@ const emptyDraft = (key, lost = '') => ({ key, name: '', values: {}, errors: {},
  *   onAddGst()  opens the dialog that adds a GST registration to this company
  */
 export default function CompanyForm({ company, isActive = false, editKey = null, onSaved, onAddGst }) {
+  // Entity Type is shown - and can be sent - for ERP Intelligere users only.
+  const isIntelligere = useSelector(selectShowsEntityType)
   // What the company holds, as last loaded or saved - what "changed" is
   // measured against - and what the fields show now.
   const [saved, setSaved] = useState(() => formFrom(company))
@@ -211,7 +223,7 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
     if (!entry) return {}
     const otherGstins = registrations.filter((other) => other !== registration).map((other) => other.comp_gstin)
     const found = validateRegistrations([entry], { required: multiple ? ['comp_branch_name'] : [], otherGstins })[entry.key] ?? {}
-    return multiple ? found : Object.fromEntries(Object.entries(found).filter(([field]) => LEGACY_FORM_FIELDS.includes(field)))
+    return supportsMultiple ? found : Object.fromEntries(Object.entries(found).filter(([field]) => LEGACY_FORM_FIELDS.includes(field)))
   }
 
   /**
@@ -225,6 +237,7 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
    */
   const planSave = () => {
     const changedCompany = EDITABLE_FIELDS.reduce((payload, field) => {
+      if (field === 'entity_type' && !isIntelligere) return payload
       const value = cleaned(field, form[field])
       if (value !== saved[field]) payload[field] = value
       return payload
@@ -356,6 +369,15 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
         disabled={submitting}
         onChange={(e) => setField('category', e.target.value)}
       />
+
+      {/* ERP Intelligere only (the field's own rule, shared with Add
+            Company) - a company field, so it is here for every company,
+            however many GST registrations it has. */}
+      <EntityTypeField
+        value={form.entity_type}
+        disabled={submitting}
+        onChange={(value) => setField('entity_type', value)}
+      />
     </FormGrid>
   )
 
@@ -373,6 +395,7 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {/* Read-only, and never sent: a company keeps its name. */}
         <Field id="comp_name" label="Company Name" readOnly value={company.comp_name ?? ''} />
+
 
         {draft.lost ? (
           <p role="status" className="text-xs text-muted-foreground">
@@ -393,6 +416,7 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
             disabled={submitting}
             required={multiple ? ['comp_branch_name'] : []}
             plain={!multiple}
+            legacy={!supportsMultiple}
           >
             {companyFields}
           </RegistrationCard>
@@ -412,6 +436,8 @@ export default function CompanyForm({ company, isActive = false, editKey = null,
               </div>
             ) : null}
             {companyFields}
+
+
           </>
         )}
 

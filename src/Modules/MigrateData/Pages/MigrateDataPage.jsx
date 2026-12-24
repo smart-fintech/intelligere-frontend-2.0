@@ -48,9 +48,6 @@ export default function MigrateDataPage() {
         </span>
         <div className="min-w-0">
           <h1 className="text-xl font-semibold text-brand sm:text-2xl">Migrate Data</h1>
-          <p className="text-sm text-muted-foreground">
-            Download the required format, upload your existing data and verify migration.
-          </p>
         </div>
       </header>
 

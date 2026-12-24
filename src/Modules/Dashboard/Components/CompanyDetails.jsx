@@ -22,15 +22,16 @@
  * The company the header is working in - so the form is useful the moment the
  * page opens - until Edit is clicked on a GST registration in the list: then
  * that company, with exactly that registration, whatever the header has
- * selected. The header's selection is not changed by it. Choosing another
+ * selected. A company with no GST registration at all has Edit on its own
+ * row instead, which opens that company the same way. The header's selection is not changed by it. Choosing another
  * company or GST registration in the header brings the form back to that one.
  * The company's row is tinted in the table.
  *
  * ------------------------------------------------------------------
  * GST REGISTRATIONS
  * ------------------------------------------------------------------
- * The table counts them. The arrow in a row's Actions opens the row out into
- * that company's own (CompanyGstRegistrations) - one company at a time, from
+ * The table counts them. For a company that has any, the arrow in its row's
+ * Actions opens the row out into that company's own (CompanyGstRegistrations) - one company at a time, from
  * the list already here, so opening one asks for nothing. Edit there opens
  * the form (above); Add GST there, and in the form, open the one Add GST
  * dialog - only for a company with multiple_gstin; Delete there removes that
@@ -144,7 +145,8 @@ export default function CompanyDetails() {
 
   // The GST registration whose Edit was clicked: its company, its key, and what
   // the header had selected then. `opened` counts the clicks, so each starts clean.
-  const [edit, setEdit] = useState({ opened: 0, companyId: null, editKey: null, header: null })
+  // `companyOnly`: Edit on the row of a company with no GST registration - no key.
+  const [edit, setEdit] = useState({ opened: 0, companyId: null, editKey: null, companyOnly: false, header: null })
   const formRef = useRef(null)
   // The row whose "are you sure?" popover is open - one at a time, beside
   // that row's Delete button.
@@ -190,6 +192,8 @@ export default function CompanyDetails() {
           gst_numbers: gstins.join(', '),
           gst_count: gstins.length,
           gst_without_number: registrations.length - gstins.length,
+          // None at all: the row has Edit instead of the arrow.
+          gst_none: registrations.length === 0,
         }
       }),
     [companies, selectedId],
@@ -208,18 +212,29 @@ export default function CompanyDetails() {
 
   // The form: the registration being edited - while it is there, and the header
   // still has what it had - else the header's company.
-  const editing = edit.header === header && findGstRegistration(companyOf(edit.companyId), edit.editKey) !== null
+  // A company opened from its own row stays while it still has no registration.
+  const editedCompany = companyOf(edit.companyId)
+  const editing =
+    edit.header === header &&
+    (edit.companyOnly
+      ? editedCompany !== null && getGstRegistrations(editedCompany).length === 0
+      : findGstRegistration(editedCompany, edit.editKey) !== null)
   // Over for good: the header going back to what it had does not open it again.
-  if (edit.companyId !== null && !editing) setEdit((previous) => ({ ...previous, companyId: null, editKey: null, header: null }))
+  if (edit.companyId !== null && !editing) setEdit((previous) => ({ ...previous, companyId: null, editKey: null, companyOnly: false, header: null }))
   const formId = editing ? edit.companyId : selectedId
   const formCompany = companyOf(formId)
 
-  /** Edit on a GST line: that company and that registration in the form, which is brought into view. */
-  const editRegistration = (company, registration) => {
+  /**
+   * Edit on a GST line: that company and that registration in the form, which
+   * is brought into view. Without a registration (Edit on the row of a company
+   * that has none): that company alone.
+   */
+  const editRegistration = (company, registration = null) => {
     setEdit((previous) => ({
       opened: previous.opened + 1,
       companyId: company.company_id,
-      editKey: registrationKey(registration),
+      editKey: registration ? registrationKey(registration) : null,
+      companyOnly: !registration,
       header,
     }))
     requestAnimationFrame(() => {
@@ -359,22 +374,28 @@ export default function CompanyDetails() {
                       <TableCell>{formatLongDate(company.renew_date)}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1.5">
-                          {/* One arrow, turning as the row opens and closes. */}
-                          <Button
-                            type="button"
-                            variant="iconEdit"
-                            size="icon-sm"
-                            icon={ChevronRight}
-                            className={cn('[&_svg]:transition-transform [&_svg]:duration-200', expanded && '[&_svg]:rotate-90')}
-                            tooltip={`${expanded ? 'Hide' : 'Show'} GST registrations`}
-                            aria-label={`${expanded ? 'Hide' : 'Show'} GST registrations of ${company.comp_name}`}
-                            aria-expanded={expanded}
-                            onClick={() => setExpandedId(expanded ? null : company.company_id)}
-                          />
+                          {/* No GST registration: nothing to open out - Edit
+                              (in RowActions below) opens the company in the
+                              form instead. Otherwise one arrow, turning as
+                              the row opens and closes. */}
+                          {company.gst_none ? null : (
+                            <Button
+                              type="button"
+                              variant="iconEdit"
+                              size="icon-sm"
+                              icon={ChevronRight}
+                              className={cn('[&_svg]:transition-transform [&_svg]:duration-200', expanded && '[&_svg]:rotate-90')}
+                              tooltip={`${expanded ? 'Hide' : 'Show'} GST registrations`}
+                              aria-label={`${expanded ? 'Hide' : 'Show'} GST registrations of ${company.comp_name}`}
+                              aria-expanded={expanded}
+                              onClick={() => setExpandedId(expanded ? null : company.company_id)}
+                            />
+                          )}
                           {/* Nothing is deleted on the click itself - the popover
                               beside the button asks first. */}
                           <RowActions
                             label={company.comp_name}
+                            onEdit={company.gst_none ? () => editRegistration(company) : undefined}
                             deleteConfirm={{
                               open: confirming?.company_id === company.company_id,
                               onOpenChange: (next) => setConfirming(next ? company : null),
@@ -395,7 +416,7 @@ export default function CompanyDetails() {
                       </TableCell>
                     </TableRow>
                     {/* One cell across every column (see "A ROW THAT OPENS" in DataTable). */}
-                    {expanded ? (
+                    {expanded && !company.gst_none ? (
                       <TableRow className="hover:bg-transparent">
                         <TableCell colSpan={COLUMN_COUNT} wrap className="overflow-visible! bg-muted/40 p-0 py-0!">
                           <CompanyGstRegistrations
