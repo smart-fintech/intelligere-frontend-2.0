@@ -16,6 +16,7 @@ import {
   INVOICE_STEPS,
   findDocumentType,
 } from '@/Constants/salesInvoice'
+import { PURCHASE_DOCUMENT_TYPE_INVOICE } from '@/Constants/purchaseInvoice'
 import { toast } from '@/Library/toast'
 import BuyerStep from '@/Modules/SalesInvoice/Components/BuyerStep'
 import DocumentStep from '@/Modules/SalesInvoice/Components/DocumentStep'
@@ -1750,8 +1751,9 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* The latest saved version's PDF - not while its update's PDF is still to go up. */}
-              {savedPdf && !saved ? (
+              {/* The latest saved version's PDF - not while its update's PDF is still to go up. Never on a
+                  Purchase Invoice (its PDF stays in Purchase Invoice History). */}
+              {savedPdf && !saved && documentTypeValue !== PURCHASE_DOCUMENT_TYPE_INVOICE ? (
                 <Button type="button" variant="outline" icon={Download} disabled={busy} onClick={downloadSaved}>
                   {savedPdf.file && !/\.pdf$/i.test(savedPdf.file.name) ? 'Download File' : 'Download PDF'}
                 </Button>
