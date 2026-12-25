@@ -8,6 +8,8 @@ jobs:
   build:
 
     runs-on: ubuntu-latest
+    # Secrets come from Settings > Environments > stage
+    environment: stage
 
     strategy:
       matrix:
@@ -22,7 +24,7 @@ jobs:
 
     - name: npm install, build
       run: |
-        : "${VITE_STORAGE_SECRET:?Add the VITE_STORAGE_SECRET_STAGE repository secret}"
+        : "${VITE_STORAGE_SECRET:?Add the VITE_STORAGE_SECRET secret to the stage environment}"
         npm ci
         rm -rf .env
         echo "VITE_API_END_POINT=https://stage.api.digitaldocsys.in/" >> .env
@@ -34,7 +36,7 @@ jobs:
         echo "REACT_APP_CASHFREE_ENV=sandbox" >> .env
         npm run build
       env:
-        VITE_STORAGE_SECRET: ${{ secrets.VITE_STORAGE_SECRET_STAGE }}
+        VITE_STORAGE_SECRET: ${{ secrets.VITE_STORAGE_SECRET }}
 
     # The hashed build files (dist/assets) go up FIRST and are never deleted. A tab
     # opened before this deploy still loads its own chunks on demand (the invoice PDF
@@ -49,10 +51,10 @@ jobs:
       env:
         SOURCE_DIR: './dist/assets'
         DEST_DIR: 'assets'
-        AWS_REGION: ${{ secrets.AWS_REGION_STAGE }}
-        AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET_STAGE }}
-        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_STAGE }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_STAGE }}
+        AWS_REGION: ${{ secrets.AWS_REGION }}
+        AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
     # Then everything else (index.html, the public/ files) as before, --delete
     # included - but never assets/. no-cache: browsers check index.html again on
@@ -63,18 +65,18 @@ jobs:
         args: --acl public-read --follow-symlinks --delete --exclude 'assets/*' --cache-control no-cache
       env:
         SOURCE_DIR: './dist'
-        AWS_REGION: ${{ secrets.AWS_REGION_STAGE }}
-        AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET_STAGE }}
-        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_STAGE }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_STAGE }}
+        AWS_REGION: ${{ secrets.AWS_REGION }}
+        AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
     - name: invalidate
       uses: chetan/invalidate-cloudfront-action@master
       env:
-        DISTRIBUTION: ${{ secrets.CF_DISTRIBUTION_STAGE }}
+        DISTRIBUTION: ${{ secrets.CF_DISTRIBUTION }}
         PATHS: '/*'
-        AWS_REGION: ${{ secrets.AWS_REGION_STAGE }}
-        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_STAGE }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_STAGE }}
+        AWS_REGION: ${{ secrets.AWS_REGION }}
+        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
 
