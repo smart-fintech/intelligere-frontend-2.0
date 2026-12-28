@@ -52,6 +52,8 @@ import { selectIsMsmeAccount, selectIsTallyErp } from '@/Store/Slices/profileSli
  *             The view waits until the user type is known
  *   prefillRequest   optional - a new document filled from elsewhere (Raise a
  *             PO): handed to the workspace (see its note), on Create Document
+ *   approvalsRequest   optional - each new value opens History on the Outbound
+ *             Purchase Orders' Approvals (an approval notification clicked)
  *   ims       true - IMS beside Voucher: the GST portal's Invoice Management
  *             System (Purchase Invoice - ImsView), mounted once opened. A sub
  *             user without the IMS permission in the active company
@@ -67,7 +69,7 @@ const VIEWS = [
 const IMS_VIEW = { value: 'ims', label: 'IMS' }
 const NO_IMS_VIEW = Object.freeze({ ...IMS_VIEW, disabled: true, disabledReason: noFeatureMessage(FEATURE_PERMISSIONS.IMS) })
 
-export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', flow, history = {}, vouchers = {}, prefillRequest = null, ims = false }) {
+export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', flow, history = {}, vouchers = {}, prefillRequest = null, approvalsRequest = null, ims = false }) {
   const [view, setView] = useState('create')
   // IMS for a sub user only with the IMS permission (anyone else: always).
   const imsAccess = useFeatureAccess(FEATURE_PERMISSIONS.IMS)
@@ -79,6 +81,12 @@ export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', f
     setView('create')
   }
   const [historyOpened, setHistoryOpened] = useState(false)
+  const [seenApprovals, setSeenApprovals] = useState(null)
+  if (approvalsRequest && approvalsRequest !== seenApprovals) {
+    setSeenApprovals(approvalsRequest)
+    setView('history')
+    setHistoryOpened(true)
+  }
   // Mounted - and so asked for - only once opened; kept mounted after, like History.
   const [voucherOpened, setVoucherOpened] = useState(false)
   // Counts each time Voucher is chosen: every choice reads the latest vouchers (useTallyVouchers).
@@ -180,7 +188,7 @@ export default function SalesInvoiceScreen({ company, title = 'Sales Invoice', f
 
       {historyOpened ? (
         <div hidden={view !== 'history'}>
-          <DocumentHistory company={company} isTally={tally && isTally} {...historyOptions} onEdit={edit} refresh={historyRefresh} />
+          <DocumentHistory company={company} isTally={tally && isTally} {...historyOptions} onEdit={edit} refresh={historyRefresh} approvalsRequest={approvalsRequest} />
         </div>
       ) : null}
     </div>

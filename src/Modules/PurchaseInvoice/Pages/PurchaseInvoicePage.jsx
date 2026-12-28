@@ -40,6 +40,12 @@ import { fetchCompanies, selectActiveGstRegistration, selectCompanyError, select
  * company it was raised in; the state is then cleared, so a reload or Back
  * does not fill the form again.
  *
+ * AN APPROVAL NOTIFICATION (the header's bell) arrives with { openApprovals:
+ * { companyId, at } } - also while this page is open: History opens on the
+ * Outbound Purchase Orders' Approvals. Only for the company it was clicked in,
+ * and once per click (`at`): switching company or GSTIN afterwards does not
+ * open it again.
+ *
  * The screen is Sales Invoice's - Create Document or History - with the
  * purchase flow, and a history of the purchase types: on a purchase the
  * ledger saved as buyer_id is the supplier, so its column is "Seller". Fetch
@@ -104,10 +110,17 @@ export default function PurchaseInvoicePage() {
     const raise = location.state?.raisePurchaseOrder
     return raise?.quotation ? { companyId: raise.companyId, request: purchaseOrderRequest(raise) } : null
   })
-  const hasRouterState = Boolean(location.state?.raisePurchaseOrder)
+  const openApprovals = location.state?.openApprovals
+  const hasRouterState = Boolean(location.state?.raisePurchaseOrder || openApprovals)
   useEffect(() => {
     if (hasRouterState) navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
   }, [hasRouterState, navigate, location.pathname, location.search])
+  const screenKey = `${activeCompanyId}:${gstKey}`
+  // The last approval notification clicked, with the screen it was opened on - see the note at the top.
+  const [approvals, setApprovals] = useState(null)
+  if (openApprovals?.at && openApprovals.at !== approvals?.at) setApprovals({ ...openApprovals, screenKey })
+  const approvalsRequest =
+    approvals && String(approvals.companyId) === String(activeCompanyId) && approvals.screenKey === screenKey ? approvals.at : null
   const prefillRequest = raised && String(raised.companyId) === String(activeCompanyId) ? raised.request : null
   const status = useSelector(selectCompanyStatus)
   const error = useSelector(selectCompanyError)
@@ -167,13 +180,14 @@ export default function PurchaseInvoicePage() {
   // A switch of company, or of GST registration (the buyer's branch), starts a fresh document.
   return (
     <SalesInvoiceScreen
-      key={`${activeCompanyId}:${gstKey}`}
+      key={screenKey}
       company={activeCompany}
       title="Purchase Invoice"
       flow={PURCHASE_FLOW}
       history={PURCHASE_HISTORY}
       vouchers={PURCHASE_VOUCHERS}
       prefillRequest={prefillRequest}
+      approvalsRequest={approvalsRequest}
       ims
     />
   )

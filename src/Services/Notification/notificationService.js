@@ -11,7 +11,8 @@
  *   POST notifications/         { company_name, email }
  *        -> [{ id, title, description, is_read, company_name, created_at }]
  *           the company's UNREAD notifications only, newest first;
- *           created_at is already formatted ("26-Oct-26 03:45 PM")
+ *           created_at is already formatted ("26-Oct-26 03:45 PM");
+ *           an approval's also has data: { type: "document_approval", ... }
  *   PUT  notifications/         { company_name, email, id }      -> { msg }
  *   PUT  notifications/         { company_name, email, id: "all" } -> { msg }
  *
@@ -133,6 +134,8 @@ export const readNotification = (row) => {
     isRead: row.is_read === true,
     companyName: String(row.company_name ?? ''),
     createdAt: String(row.created_at ?? ''),
+    // About a document approval: a click opens the Approvals (NotificationBell).
+    approval: row.data?.type === 'document_approval',
   }
 }
 

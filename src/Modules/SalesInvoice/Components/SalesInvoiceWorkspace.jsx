@@ -260,6 +260,10 @@ const STEP_OF_PARTY = { seller: INVOICE_STEP.SELLER, buyer: INVOICE_STEP.BUYER }
  * or not, the form is left as it is. A type that uploads its own file sends
  * it again only when another file was chosen since.
  *
+ * Except an Outbound Purchase Order over the user's role limit (`saved.approval`
+ * - saveWorkflow): it is not created until a higher role accepts it, so there is
+ * nothing to update - the user is told who it waits for, and a new form starts.
+ *
  * ------------------------------------------------------------------
  * A TYPE THAT UPLOADS ITS OWN FILE (the profile's `uploadsFile` - Purchase
  * Invoice, Inbound Challan) makes no PDF at all: the preview panel is a file
@@ -1235,6 +1239,13 @@ export default function SalesInvoiceWorkspace({ company, flow = SALES_FLOW, edit
     const retry = uploadsFile ? 'Retry Upload' : 'Retry PDF'
     switch (outcome) {
       case SAVE_OUTCOME.DONE:
+        // Over the user's role limit: waiting for approval, not saved - nothing here to go on editing.
+        if (keep?.approval) {
+          toast.info(`${what} is over your limit. It is sent to ${keep.approval.role || 'a higher role'} for approval - see History > Approvals.`)
+          startNew()
+          onDocumentSaved?.()
+          return
+        }
         toast.success(
           `${what} ${editing ? 'updated' : 'saved'}${uploadsFile && !uploaded ? '.' : makesEwayBill ? ', with its PDF and E-Way Bill PDF.' : `, with its ${attachment}.`}`,
         )
