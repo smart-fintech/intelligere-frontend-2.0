@@ -272,3 +272,59 @@
     transform: translateY(-3px);
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Marquee - text crossing its box from right to left                 */
+/* ------------------------------------------------------------------ */
+
+/* One copy of the content, no JavaScript timer:
+
+     <div class="marquee">                     the visible box - clips
+       <div class="marquee-track"              the content, in one line
+            style="--marquee-duration: 12s">   one full crossing (default 20s)
+         ...message...
+
+   The track starts with the box's whole width of empty space on its left
+   (padding-left: 100%), so the text begins just outside the right edge.
+   Moving it by its own full width (padding + text) ends with the text just
+   outside the left edge; the next round starts again from the right.
+
+   Paused under the mouse, and while something in it has the keyboard focus,
+   so a link in the text can be read and clicked. With reduced motion it
+   does not move at all: the text sits still and wraps onto more lines. */
+@keyframes marquee-right-to-left {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.marquee {
+  overflow: hidden;
+}
+
+.marquee-track {
+  width: max-content;
+  padding-left: 100%;
+  white-space: nowrap;
+  animation: marquee-right-to-left var(--marquee-duration, 20s) linear infinite;
+  will-change: transform;
+}
+
+.marquee:hover .marquee-track,
+.marquee:has(:focus-visible) .marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    width: auto;
+    padding-left: 0;
+    white-space: normal;
+    overflow-wrap: break-word;
+    animation: none;
+    will-change: auto;
+  }
+}
