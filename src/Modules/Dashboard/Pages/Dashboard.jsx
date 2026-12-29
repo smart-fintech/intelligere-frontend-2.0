@@ -1,4 +1,4 @@
-import {  Sparkles, Zap } from 'lucide-react'
+import { ArrowRight, FileSpreadsheet, Sparkles, Zap } from 'lucide-react'
 import { useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
 
@@ -6,6 +6,7 @@ import { Button } from '@/Components/ui/button'
 import { Card } from '@/Components/ui/card'
 import { Tooltip } from '@/Components/ui/tooltip'
 import {
+  BALANCE_SHEET_FOR_ALL,
   MODULE_STATUS,
   PRODUCT_MODULES,
   findModule,
@@ -19,7 +20,7 @@ import { cn } from '@/Library/utils'
 import { toast } from '@/Library/toast'
 import useModuleAccess from '@/Hooks/useModuleAccess'
 import { NO_VIEW_MESSAGE, hasActiveModule } from '@/Services/Auth/accessService'
-import { selectIsSubUser, selectIsTallyErp } from '@/Store/Slices/profileSlice'
+import { selectIsIntelligereErp, selectIsSubUser, selectIsTallyErp } from '@/Store/Slices/profileSlice'
 
 /**
  * Modules & Features - the landing page after signing in, and the first tab
@@ -177,6 +178,31 @@ function PremiumFeaturesCard({ company }) {
   )
 }
 
+/** The way into Balance Sheet & P&L (ERP Intelligere only, unless BALANCE_SHEET_FOR_ALL), in the shape of the Premium Features card. */
+function BalanceSheetCard() {
+  const page = findModule('balance-sheet')
+  return (
+    <Card className="h-full gap-0 border-border/70 bg-gradient-to-br from-brand-soft to-card p-5">
+      <div className="flex flex-1 flex-wrap items-center gap-3">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-foreground">
+          <FileSpreadsheet className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold text-brand">{page.label}</h2>
+          <p className="text-sm text-muted-foreground">
+            See the statements with their groups and ledgers, and download the PDF.
+          </p>
+        </div>
+        <Button asChild size="sm" className="w-full sm:w-auto">
+          <Link to={page.path}>
+            <ArrowRight /> Open
+          </Link>
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
 export default function Dashboard() {
   const page = findModule('home')
   const { activeCompany } = useActiveCompany()
@@ -185,6 +211,8 @@ export default function Dashboard() {
   // Only Tally has the desktop app; a sub user never had its status (the old
   // AddUser.js showed it under erp "Tally" only, and a sub user's was "repository").
   const isTally = useSelector(selectIsTallyErp)
+  const isIntelligere = useSelector(selectIsIntelligereErp)
+  const showBalanceSheet = BALANCE_SHEET_FOR_ALL || isIntelligere
   // A module the user's type is denied has no card at all (useModuleVisibility).
   const { isHidden } = useModuleVisibility()
   const modules = PRODUCT_MODULES.filter((module) => !isHidden(module.key))
@@ -199,12 +227,19 @@ export default function Dashboard() {
 
       {/* One row on wide screens - the desktop app's status (Tally owners) and
           Premium Features side by side, equal height - stacking on narrow
-          ones. A sub user has neither; anyone else without the desktop app
-          gets Premium Features across the row. */}
-      {subUser ? null : (
-        <div className={cn('mt-6 grid grid-cols-1 gap-4', isTally && 'lg:grid-cols-2')}>
+          ones. Balance Sheet & P&L sits between them for whoever may
+          see it, and it is all a sub user has here. */}
+      {subUser && !showBalanceSheet ? null : (
+        <div
+          className={cn(
+            'mt-6 grid grid-cols-1 gap-4',
+            (isTally || (showBalanceSheet && !subUser)) && 'lg:grid-cols-2',
+            isTally && showBalanceSheet && 'xl:grid-cols-3',
+          )}
+        >
           {isTally ? <AppStatusCard /> : null}
-          <PremiumFeaturesCard company={activeCompany} />
+          {showBalanceSheet ? <BalanceSheetCard /> : null}
+          {subUser ? null : <PremiumFeaturesCard company={activeCompany} />}
         </div>
       )}
     </ModuleLayout>

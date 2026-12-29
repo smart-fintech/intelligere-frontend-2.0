@@ -27,6 +27,7 @@ import {
   Building2,
   FileInput,
   FilePlus,
+  FileSpreadsheet,
   FileText,
   LayoutGrid,
   Landmark,
@@ -39,6 +40,12 @@ import {
 
 import { ROUTES } from '@/Constants/routes'
 import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
+
+/**
+ * Balance Sheet & P&L is for ERP Intelligere. For testing, true shows it (menu link, dashboard card and page)
+ * to users of every ERP.
+ */
+export const BALANCE_SHEET_FOR_ALL = false
 
 /* ------------------------------------------------------------------ */
 /* 1. The pages in the top navigation                                 */
@@ -58,6 +65,8 @@ import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
  *          to view for the link to open: without it the link is shown
  *          disabled (see useModuleNav), and the page itself says what is not
  *          allowed (SectionAccessGate).
+ *   intelligereOnly  optional. true = the link is there for ERP Intelligere
+ *          users only (see useModuleNav).
  *
  * The order here IS the order in the bar (drawn through Hooks/useModuleNav),
  * and Modules & Features comes first because it is the page the other four
@@ -103,6 +112,14 @@ export const MODULE_NAV = [
     icon: Boxes,
     path: ROUTES.INVENTORY_DETAILS,
     ready: true,
+  },
+  {
+    key: 'balance-sheet',
+    label: 'Balance Sheet & P&L',
+    icon: FileSpreadsheet,
+    path: ROUTES.BALANCE_SHEET,
+    ready: true,
+    intelligereOnly: !BALANCE_SHEET_FOR_ALL,
   },
 ]
 
