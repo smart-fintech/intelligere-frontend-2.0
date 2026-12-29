@@ -303,8 +303,8 @@ export const isoDateOf = (value) => {
  *               its details, but nothing can be done to it
  *   pdfUrl      doc_pdf - the document's saved PDF - as a URL the browser
  *               opens; null when it has none
- *   ewayBillPdfUrl  e_way_bill_pdf - its E-Way Bill PDF, the same way; null
- *               when it has none
+ *   ewayBillPdfUrl  ewaybill_pdf - its E-Way Bill PDF, the same way; null
+ *               when it has none (e_way_bill_pdf is only the upload's field name)
  *   status      status, as the server sends it ("0% completed" - a Sales
  *               Order's) - '' when it has none
  *   source      the row as the server sent it - what Edit fills the form from
@@ -330,7 +330,7 @@ export const readHistoryRow = (row) => {
     uploadType: text(row.upload_type).toLowerCase(),
     deleted: row.x_deleted === true || text(row.x_deleted).toLowerCase() === 'true',
     pdfUrl: fileUrlOf(row.doc_pdf ?? row.doc_PDF),
-    ewayBillPdfUrl: fileUrlOf(row.e_way_bill_pdf),
+    ewayBillPdfUrl: fileUrlOf(row.ewaybill_pdf ?? row.e_way_bill_pdf),
     status: text(row.status),
     source: row,
   }

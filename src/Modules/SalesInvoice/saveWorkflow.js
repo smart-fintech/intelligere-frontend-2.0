@@ -33,6 +33,10 @@
  *    `saved` is what to keep for a retry (the document exists from step 2 on),
  *    `reply` the upload's answer (a Sales Order's carries its `stock`), and
  *    `pdfBytes` (DONE, uploaded) the very PDF - or file - that went up.
+ *
+ * An Outbound Purchase Order over the user's role limit is answered with
+ * approval_status "pending": `saved.approval` is then { role } - who it waits
+ * for - and a retry keeps it. Its PDF is made and uploaded all the same.
  */
 
 import { documentIdOf } from '@/Services/Invoice/salesInvoiceService'
@@ -46,8 +50,12 @@ export const SAVE_OUTCOME = Object.freeze({
   UPLOAD_FAILED: 'upload-failed',
 })
 
+/** { role } when the create reply says the document waits for approval, else null. */
+const approvalOf = (reply) => (reply?.approval_status === 'pending' ? { role: reply.approval_role } : null)
+
 export async function runSaveWorkflow({ saved, invoiceNo, createDocument, book = null, makePdf, uploadPdf, onStage = () => {} }) {
   let documentId = saved?.documentId ?? null
+  let approval = saved?.approval ?? null
 
   // 1 + 2 - only when the document does not exist yet.
   if (documentId === null) {
@@ -60,9 +68,10 @@ export async function runSaveWorkflow({ saved, invoiceNo, createDocument, book =
     }
     documentId = documentIdOf(reply)
     if (documentId === null) return { outcome: SAVE_OUTCOME.NO_DOCUMENT_ID }
+    approval = approvalOf(reply)
   }
 
-  let document = { documentId, invoiceNo: saved?.invoiceNo ?? invoiceNo }
+  let document = { documentId, invoiceNo: saved?.invoiceNo ?? invoiceNo, ...(approval ? { approval } : null) }
 
   // 2b - the stock booked, once; closed without it, the document waits for it.
   if (saved?.booked) document = { ...document, booked: true }

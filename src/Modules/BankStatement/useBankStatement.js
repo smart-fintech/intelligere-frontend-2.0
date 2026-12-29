@@ -98,6 +98,11 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
   // AI PDF only: read with the advance model. Off unless ticked.
   const [useAdvanceModel, setUseAdvanceModel] = useState(false)
   const [uploading, setUploading] = useState(false)
+  // PDF only: the server could not make entries of the PDF just submitted (its
+  // 500 reply, "... try Download csv"). Tabula's CSV of it is kept on the
+  // upload before it is read, so PDF To CSV can still fetch it. A 400 - the
+  // request refused before the PDF was read - is not this: no CSV of it exists.
+  const [pdfReadFailed, setPdfReadFailed] = useState(false)
 
   // A PDF is previewed from an object URL, which must be let go of.
   const objectUrl = useRef('')
@@ -110,6 +115,7 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
 
   const setFile = (next) => {
     setFileState(next)
+    setPdfReadFailed(false)
     setCsv(null)
     showPdf('', false)
     if (!next) return
@@ -129,6 +135,7 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
   const setFileType = (next) => {
     setFileTypeState(next)
     setFileState(null)
+    setPdfReadFailed(false)
     setCsv(null)
     showPdf('', false)
   }
@@ -141,6 +148,7 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
       const { message, PDFbase64, PDFbinary, original_filename: name } = event.data ?? {}
       if (message !== 'getPdfData' || !PDFbase64) return
       setFileState(new File([PDFbinary], name || 'statement.pdf', { type: 'application/pdf' }))
+      setPdfReadFailed(false)
       showPdf(PDFbase64, false)
     }
     window.addEventListener('message', receive)
@@ -198,11 +206,17 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
     if (!file) return toast.error('Please choose the statement file first.')
 
     setUploading(true)
+    setPdfReadFailed(false)
     try {
       if (fileType === FILE_TYPE.AI_PDF) {
         await uploadStatementAI({ companyId, bankDetailId: bank.id, file, password, useAdvanceModel })
       } else {
-        await uploadStatementFile({ companyId, bankDetailId: bank.id, file })
+        try {
+          await uploadStatementFile({ companyId, bankDetailId: bank.id, file })
+        } catch (error) {
+          if (fileType === FILE_TYPE.PDF && error?.status === 500) setPdfReadFailed(true)
+          throw error
+        }
       }
       // POST bankstmnt-entry/ is disabled for every ERP - the page is read straight after the upload.
       // await createStatementEntry(companyId)
@@ -538,6 +552,7 @@ export default function useBankStatement({ company, companyId, banks, isTally, i
     submit,
     downloadTabulaCsv,
     downloadingCsv,
+    pdfReadFailed,
     // the statement
     started,
     entryId,

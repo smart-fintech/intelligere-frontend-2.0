@@ -1,14 +1,20 @@
 import { Bell, CheckCheck, RotateCw } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 import IconAction from '@/Components/Layout/IconAction'
 import Spinner from '@/Components/Common/Loader/Spinner'
 import { Button } from '@/Components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/Components/ui/popover'
 import { Skeleton } from '@/Components/ui/skeleton'
+import { PRODUCT_MODULES } from '@/Constants/dashboardModules'
+import { PURCHASE_INVOICE_MODULE } from '@/Constants/purchaseInvoice'
+import { useActiveCompany } from '@/Hooks/useActiveCompany'
 import { useNotifications } from '@/Hooks/useNotifications'
 import { useVirtualRows } from '@/Hooks/useVirtualRows'
 import { cn } from '@/Library/utils'
+
+const PURCHASE_PATH = PRODUCT_MODULES.find((module) => module.key === PURCHASE_INVOICE_MODULE)?.path
 
 /**
  * The header's bell: the company's unread count on the icon, and a panel of
@@ -21,6 +27,8 @@ import { cn } from '@/Library/utils'
  *     confirmed it, the row slides out to the right, fades, and folds away,
  *     and the rows below it rise into its place. "Mark all as read" does them
  *     all. The count then comes back from the server, never guessed.
+ *   - one about a document approval also closes the panel and opens the
+ *     Outbound Purchase Orders' Approvals (PurchaseInvoicePage)
  *   - a row that arrives while the list is on screen unfolds into place
  *   - the panel opens at once, whatever the API is doing: skeleton rows until
  *     the first list arrives, then only the rows in sight are drawn
@@ -32,6 +40,8 @@ import { cn } from '@/Library/utils'
  */
 export default function NotificationBell() {
   const [open, setOpen] = useState(false)
+  const navigate = useNavigate()
+  const { activeCompanyId } = useActiveCompany()
   const {
     count,
     items,
@@ -58,6 +68,13 @@ export default function NotificationBell() {
   const handleOpenChange = (next) => {
     setOpen(next)
     setPanelOpen(next)
+  }
+
+  const handleItemClick = (item) => {
+    markRead(item.id)
+    if (!item.approval || !PURCHASE_PATH) return
+    handleOpenChange(false)
+    navigate(PURCHASE_PATH, { state: { openApprovals: { companyId: activeCompanyId, at: Date.now() } } })
   }
 
   const hasUnread = count > 0 || items.some((item) => !item.isRead)
@@ -142,7 +159,7 @@ export default function NotificationBell() {
                         item={item}
                         pending={pendingIds.some((id) => String(id) === String(item.id))}
                         leaving={leaving}
-                        onRead={markRead}
+                        onClick={handleItemClick}
                       />
                     </AnimatedItem>
                   )
@@ -286,15 +303,15 @@ function NotificationSkeleton() {
  * Read: muted, and nothing to click. While its read is being saved it shows
  * a spinner; once saved it is leaving and can no longer be clicked.
  */
-function NotificationRow({ item, pending, leaving, onRead }) {
+function NotificationRow({ item, pending, leaving, onClick }) {
   const unread = !item.isRead
 
   return (
     <button
       type="button"
       disabled={!unread || pending || leaving}
-      onClick={() => onRead(item.id)}
-      title={unread ? 'Mark as read' : undefined}
+      onClick={() => onClick(item)}
+      title={!unread ? undefined : item.approval ? 'Open Approvals' : 'Mark as read'}
       className={cn(
         'flex w-full items-start gap-3 px-4 py-3 text-left transition-colors',
         unread ? 'cursor-pointer hover:bg-brand-soft' : 'cursor-default opacity-60',

@@ -12,7 +12,8 @@ import { useModuleAction } from '@/Hooks/useModuleAccess'
 /**
  * The controls in the header of the statement card. Before the statement is
  * submitted: the file type (with AI PDF's Use Advance Modal tick beside it),
- * the file, the CSV format, the AI PDF password and Submit File. After it: View Statement / Mapping Ledger, and for a PDF read by Tabula
+ * the file, the CSV format, the AI PDF password and Submit File - and, for a PDF
+ * the server could not make entries of, PDF To CSV beside it. After it: View Statement / Mapping Ledger, and for a PDF read by Tabula
  * PDF To CSV beside them (where the old screen had it). These are toolbar
  * controls, so they use the compact `sm` size.
  */
@@ -20,17 +21,22 @@ export default function StatementFileBar({ statement, view, views, onViewChange 
   const createAction = useModuleAction('create')
   const { fileType, started } = statement
 
+  const pdfToCsv = (
+    <Button variant="outline" size="sm" icon={FileDown} loading={statement.downloadingCsv} onClick={statement.downloadTabulaCsv}>
+      PDF To CSV
+    </Button>
+  )
+
   if (started) {
     const viewSwitch = (
       <ViewSwitch options={views} value={view} onValueChange={onViewChange} label="Bank Statement view" idPrefix="bank-statement-view" />
     )
+
     if (fileType !== FILE_TYPE.PDF) return viewSwitch
     return (
       <div className="flex flex-wrap items-center justify-end gap-2">
         {viewSwitch}
-        <Button variant="outline" size="sm" icon={FileDown} loading={statement.downloadingCsv} onClick={statement.downloadTabulaCsv}>
-          PDF To CSV
-        </Button>
+        {pdfToCsv}
       </div>
     )
   }
@@ -103,6 +109,8 @@ export default function StatementFileBar({ statement, view, views, onViewChange 
           disabled={busy}
         />
       ) : null}
+
+      {fileType === FILE_TYPE.PDF && statement.pdfReadFailed ? pdfToCsv : null}
 
       {statement.file ? (
         <Button size="sm" icon={Upload} loading={busy} title={createAction.title} disabled={!createAction.allowed} onClick={statement.submit}>

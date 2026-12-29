@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { AlertCircle, ChevronRight, Download, Eye, FileQuestion, FileSpreadsheet, FileText, FileX, Info, Pencil, RefreshCcw, Trash2, Truck, Upload, X } from 'lucide-react'
+import { AlertCircle, ChevronRight, Download, Eye, FileQuestion, FileSpreadsheet, FileText, FileX, Info, Pencil, ReceiptText, RefreshCcw, Trash2, Truck, Upload, X } from 'lucide-react'
 
 import { ConfirmPopover } from '@/Components/Common/ConfirmPopover'
 import { CsvDownloadButton } from '@/Components/Common/CsvDownloadButton'
@@ -28,6 +28,7 @@ import { useListView } from '@/Hooks/useListView'
 import { selectIsIntelligereErp, selectUserType } from '@/Store/Slices/profileSlice'
 import { selectIsAllGstSelected } from '@/Store/Slices/companySlice'
 import { GstProgressPanel, GstToolbarActions, Gstr1Filing } from '@/Modules/SalesInvoice/History/GstDocumentPanel'
+import DocumentApprovals from '@/Modules/SalesInvoice/History/DocumentApprovals'
 import HistoryPdfModal from '@/Modules/SalesInvoice/History/HistoryPdfModal'
 import HistoryChildDocuments from '@/Modules/SalesInvoice/History/HistoryChildDocuments'
 import HistoryProductRows from '@/Modules/SalesInvoice/History/HistoryProductRows'
@@ -50,6 +51,7 @@ import {
 import { readRequirement } from '@/Modules/SalesInvoice/procurement'
 import { sellerFromCompany, toDecimalInput } from '@/Modules/SalesInvoice/salesInvoiceForm'
 import useProcurement from '@/Modules/SalesInvoice/useProcurement'
+import useDocumentApprovals from '@/Modules/SalesInvoice/History/useDocumentApprovals'
 import useDocumentHistory from '@/Modules/SalesInvoice/History/useDocumentHistory'
 import useGstDocumentActions, { GST_DOCUMENT_TYPES } from '@/Modules/SalesInvoice/History/useGstDocumentActions'
 import useHistoryDocumentPdf from '@/Modules/SalesInvoice/History/useHistoryDocumentPdf'
@@ -102,6 +104,11 @@ import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
  * in place of the year, the filters and the table. Another type goes back to
  * Sales Order.
  *
+ * OUTBOUND PURCHASE ORDER: Purchase Orders / Approvals beside Document Type.
+ * Approvals (n) - n, the orders waiting for this user - puts DocumentApprovals
+ * (invoice/document-approvals/) in place of the year, the filters, the buttons
+ * and the table. Another type goes back to Purchase Orders.
+ *
  * FILTERS AND PAGES - the history answers with every document of the type
  * and year at once, so both are done here, on the rows already loaded, with
  * no request: Document Date from / to (document_date), Buyer - or Seller on
@@ -122,9 +129,10 @@ import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
  * server names (downloadFileFromUrl).
  *
  * PDF opens the row's saved PDF (doc_pdf) in a modal, from its own URL -
- * nothing generated, no API called (HistoryPdfModal). A Sales Invoice, Credit
- * Note or Debit Note that also has an E-Way Bill PDF (e_way_bill_pdf) offers
- * Invoice PDF / E-Way Bill PDF in that same modal.
+ * nothing generated, no API called (HistoryPdfModal). A row whose history
+ * names an E-Way Bill PDF (ewaybill_pdf, a link - not just an ewaybill_no)
+ * has a second icon, View E-Way Bill PDF, that opens that file alone in the
+ * same modal.
  *
  * Edit is offered only for a document made in Intelligere: one fetched from
  * Tally (past_tally_invoice - readHistoryRow's `fromTally`) shows it disabled,
@@ -160,6 +168,7 @@ import { useActiveGstRegistration } from '@/Hooks/useActiveGstRegistration'
  *   onEdit(record)  Edit on a row - the row as the server sent it
  *   refresh   a number that changes when a document was saved or updated -
  *             the list is read again
+ *   approvalsRequest   each new value opens the Outbound Purchase Orders' Approvals
  */
 
 /** The "every one" entry of a filter dropdown - Radix forbids "". */
@@ -171,6 +180,12 @@ const STATUS_TYPES = new Set([SALES_ORDER, PURCHASE_DOCUMENT_TYPE_OUTBOUND_ORDER
 const SALES_ORDER_VIEWS = [
   { value: 'documents', label: 'Sales Order' },
   { value: 'inventory', label: 'Inventory Sales Order' },
+]
+
+/** Outbound Purchase Order's views; Approvals with how many wait for this user, when any do. */
+const orderViews = (toApprove) => [
+  { value: 'documents', label: 'Purchase Orders' },
+  { value: 'approvals', label: toApprove > 0 ? `Approvals (${toApprove})` : 'Approvals' },
 ]
 
 // By upload_type (filterHistoryRows). Tally Invoice is left out for an Intelligere ERP login - it has none;
@@ -234,11 +249,11 @@ const editBlockedBy = (row, listedType) => {
 
 /**
  * A row's Show products (the arrow), Regenerate Voucher (the types that have
- * vouchers), PDF, Edit (the document opens in Create Document, filled in) and
+ * vouchers), PDF, E-Way Bill PDF (only with its ewaybill_pdf link), Edit (the document opens in Create Document, filled in) and
  * Delete - or, for a deleted document (x_deleted), the arrow and "Deleted" only.
  */
 function RowActions({ row, rowKey, open, actions }) {
-  const { confirming, setConfirming, deleting, remove, onEdit, regenerating, regenerate, listedType, previewPdf, gst, toggleProducts } = actions
+  const { confirming, setConfirming, deleting, remove, onEdit, regenerating, regenerate, listedType, previewPdf, previewEwayBillPdf, gst, toggleProducts } = actions
   const canRegenerate = REGENERATE_VOUCHER_TYPES.includes(typeOfRow(row, listedType))
   const editBlocked = editBlockedBy(row, listedType)
   // Cancel E-Invoice / Cancel E-Way Bill - each only while that one is generated and not cancelled.
@@ -246,9 +261,9 @@ function RowActions({ row, rowKey, open, actions }) {
   const cancels = !details
     ? []
     : [
-        ['einvoice', 'E-Invoice', FileX, details.einvoice],
-        ['ewaybill', 'E-Way Bill', Truck, details.ewaybill],
-      ].filter(([, , , state]) => state.generated && !state.cancelled && hasDocumentId(row))
+      ['einvoice', 'E-Invoice', FileX, details.einvoice],
+      ['ewaybill', 'E-Way Bill', Truck, details.ewaybill],
+    ].filter(([, , , state]) => state.generated && !state.cancelled && hasDocumentId(row))
   // One arrow, turning as the row opens and closes.
   const arrow = (
     <Button
@@ -332,6 +347,17 @@ function RowActions({ row, rowKey, open, actions }) {
         aria-label={`View PDF of ${row.documentNo}`}
         onClick={() => previewPdf(row)}
       />
+      {row.ewayBillPdfUrl ? (
+        <Button
+          type="button"
+          variant="iconEdit"
+          size="icon-sm"
+          icon={ReceiptText}
+          tooltip="View E-Way Bill PDF"
+          aria-label={`View E-Way Bill PDF of ${row.documentNo}`}
+          onClick={() => previewEwayBillPdf(row)}
+        />
+      ) : null}
       {editBlocked ? (
         // Disabled buttons take no pointer events, so the tooltip hangs on a wrapper the pointer and Tab reach.
         <Tooltip text={editBlocked}>
@@ -666,6 +692,7 @@ export default function DocumentHistory({
   partyLabel = 'Buyer',
   onEdit,
   refresh = 0,
+  approvalsRequest = null,
 }) {
   const documentTypes = useMemo(() => documentTypesOf(company).filter((type) => type.enabled), [documentTypesOf, company])
   const yearOptions = useMemo(() => financialYearOptions(), [])
@@ -681,6 +708,21 @@ export default function DocumentHistory({
   const inventoryOrders = offersInventoryOrders && salesOrderView === 'inventory'
 
   const history = useDocumentHistory({ companyId: company.company_id, documentType, financialYear, refresh })
+
+  /* ---- Purchase Orders / Approvals - Outbound Purchase Orders over a role's limit ---- */
+  const offersApprovals = documentType === PURCHASE_DOCUMENT_TYPE_OUTBOUND_ORDER
+  const [orderView, setOrderView] = useState('documents')
+  const approvalsView = offersApprovals && orderView === 'approvals'
+  // A notification clicked reads the list again too, should its socket message have been missed.
+  const approvals = useDocumentApprovals({
+    companyId: company.company_id,
+    enabled: offersApprovals,
+    refresh: `${refresh}.${approvalsRequest ?? ''}`,
+    onChanged: history.reload,
+  })
+  // Inventory Sales Order and Approvals each take the place of the year, the filters and the table.
+  const documentsHidden = inventoryOrders || approvalsView
+
   // Upload / Download Format: its modal, and the types it offers - the company's Sales and Purchase
   // types (whichever History it is opened from) that the Excel upload takes.
   const [excelUploadOpen, setExcelUploadOpen] = useState(false)
@@ -780,7 +822,16 @@ export default function DocumentHistory({
   const chooseDocumentType = changeList((value) => {
     setDocumentType(value)
     setSalesOrderView(SALES_ORDER_VIEWS[0].value)
+    setOrderView('documents')
   })
+  // An approval notification clicked - only when this company makes Outbound Purchase Orders.
+  const [seenApprovals, setSeenApprovals] = useState(null)
+  if (approvalsRequest && approvalsRequest !== seenApprovals && documentTypes.some((type) => type.value === PURCHASE_DOCUMENT_TYPE_OUTBOUND_ORDER)) {
+    setSeenApprovals(approvalsRequest)
+    setDocumentType(PURCHASE_DOCUMENT_TYPE_OUTBOUND_ORDER)
+    setOrderView('approvals')
+    setPage(1)
+  }
 
   /**
    * Documents uploaded from Excel, as `type`: that type's history. The one on screen
@@ -824,7 +875,7 @@ export default function DocumentHistory({
     }
   }
 
-  /* ---- PDF - the row's own doc_pdf (and E-Way Bill PDF), in a modal ---- */
+  /* ---- PDF - the row's own doc_pdf, or its E-Way Bill PDF, in a modal ---- */
   // { row, ewayBill } - the row whose own files are shown; ewayBill: its E-Way Bill PDF is offered too.
   const [pdfView, setPdfView] = useState(null)
 
@@ -907,7 +958,10 @@ export default function DocumentHistory({
       regenerating,
       regenerate,
       listedType: documentType,
-      previewPdf: (row) => setPdfView({ row, ewayBill: gstApplies }),
+      // View PDF: the document's own PDF, as before (its E-Way Bill PDF has an icon of its own).
+      previewPdf: (row) => setPdfView({ row, ewayBill: false }),
+      // View E-Way Bill PDF: that file alone - the row's own PDF left out of this view.
+      previewEwayBillPdf: (row) => setPdfView({ row: { ...row, pdfUrl: null }, ewayBill: true }),
       gst: gstApplies ? gst : null,
       toggleProducts,
     },
@@ -948,7 +1002,17 @@ export default function DocumentHistory({
               className="w-full sm:w-auto"
             />
           ) : null}
-          {inventoryOrders ? null : (
+          {offersApprovals ? (
+            <ViewSwitch
+              options={orderViews(approvals.toApprove)}
+              value={orderView}
+              onValueChange={(value) => value && setOrderView(value)}
+              label="Outbound Purchase Order history"
+              idPrefix="history-purchase-order"
+              className="w-full sm:w-auto"
+            />
+          ) : null}
+          {documentsHidden ? null : (
             <SelectField
               id="history-financial-year"
               label="Financial Year"
@@ -958,7 +1022,7 @@ export default function DocumentHistory({
               onValueChange={changeList(setFinancialYear)}
             />
           )}
-          {inventoryOrders ? null : (
+          {documentsHidden ? null : (
             // The right-hand end of the row, where the total used to be.
             <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
               {isTally ? (
@@ -981,7 +1045,7 @@ export default function DocumentHistory({
         </CardContent>
 
         {/* ---- the filters: all apply together, on the rows loaded ---- */}
-        <CardContent className={cn('mt-3 flex flex-wrap items-end gap-3 border-t border-border px-3 pt-3', inventoryOrders && 'hidden')} role="group" aria-label="History filters">
+        <CardContent className={cn('mt-3 flex flex-wrap items-end gap-3 border-t border-border px-3 pt-3', documentsHidden && 'hidden')} role="group" aria-label="History filters">
           <DateRangeFilter
             stacked
             label="Document Date"
@@ -1072,9 +1136,10 @@ export default function DocumentHistory({
       {gst.offersGstr1 || gst.gstr1.busy ? <Gstr1Filing filing={gst.gstr1} /> : null}
 
       {inventoryOrders ? <InventorySalesOrderHistory company={company} /> : null}
+      {approvalsView ? <DocumentApprovals approvals={approvals} onDecided={history.reload} /> : null}
 
       {/* ---------------- The documents ---------------- */}
-      <Card className={cn('border-border/70 py-3 shadow-sm', inventoryOrders && 'hidden')}>
+      <Card className={cn('border-border/70 py-3 shadow-sm', documentsHidden && 'hidden')}>
         <CardContent className="px-3">
           {history.status === 'failed' && history.rows.length === 0 ? (
             <StateMessage icon={AlertCircle} tone="error" title="Could not load the history" action={<RetryButton onClick={history.reload} />}>

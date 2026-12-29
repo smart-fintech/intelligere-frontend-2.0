@@ -12,6 +12,8 @@
  *                                                file, company_id, gstin_registration_id, document_type)
  *                                                -> { msg: "2 documents saved" }; 400 { msg, errors: [...] }
  *   DELETE invoice/document-delete/             remove one
+ *   POST   invoice/document-approvals/          the Outbound Purchase Orders over a role's limit
+ *   PUT    invoice/document-approvals/          accept or deny one -> { msg }
  */
 
 import { MULTIPART, sharedRequest, text } from '@/Services/Global/apiHelpers'
@@ -25,6 +27,7 @@ const DOCUMENT_DELETE_URL = 'invoice/document-delete/'
 const REGENERATE_VOUCHER_URL = 'invoice/regenerate_voucher/'
 const EXPORT_DOCUMENTS_URL = 'invoice/export-documents-excel/'
 const DOCUMENT_EXCEL_UPLOAD_URL = 'invoice/document-excel-upload/'
+const DOCUMENT_APPROVALS_URL = 'invoice/document-approvals/'
 
 /** A saved document's type as the backend names it now - one saved as "Invoice" (the earlier name) is a "Sales Invoice". */
 export const documentTypeOfRecord = (documentType) => {
@@ -99,6 +102,25 @@ export const getDocumentHistory = async ({ companyId, financialYear, documentTyp
   const list = Array.isArray(reply) ? reply : Array.isArray(reply?.data) ? reply.data : Array.isArray(reply?.results) ? reply.results : []
   return list.filter((row) => row && typeof row === 'object')
 }
+
+/**
+ * POST invoice/document-approvals/  { company_id, gstin_registration_id?, status: "all" }
+ *   -> { to_approve, approvals: [{ approval_id, status, can_act, document, ... }] }
+ * Read as { toApprove, approvals } - each approval as sent (read by
+ * History/useDocumentApprovals). Never a shared request: a read after an
+ * accept must not be given the answer of one that set off before it.
+ */
+export const getDocumentApprovals = async (companyId) => {
+  const reply = await api.post(DOCUMENT_APPROVALS_URL, withGstRegistrationId({ company_id: companyId, status: 'all' }, companyId))
+  return {
+    toApprove: Number(reply?.to_approve) || 0,
+    approvals: Array.isArray(reply?.approvals) ? reply.approvals.filter((row) => row && typeof row === 'object') : [],
+  }
+}
+
+/** PUT invoice/document-approvals/  { approval_id, action: "accept" | "deny", reason } -> { msg } */
+export const decideDocumentApproval = ({ approvalId, action, reason = '' }) =>
+  api.put(DOCUMENT_APPROVALS_URL, { approval_id: approvalId, action, reason })
 
 const INVENTORY_SALES_ORDER_HISTORY_URL = 'inventory/sales_order_history/'
 
