@@ -73,9 +73,6 @@
  *                       vendor's own is [PRE_BID_CHAT, 'vendor:<email>', preBidId]
  *   VENDOR_EVENTS       POST procurement/vendor_auction_list/, vendor_pre_bid_list/ [VENDOR_EVENTS,
  *                       email, kind] - the vendor portal's bids or pre bids (Modules/VendorPortal)
- *   BALANCE_SHEET       POST tally/balance-sheet/         [BALANCE_SHEET, companyId, companyName,
- *                       financialYear, gstRegistrationId] - the report and its PDF, read again each
- *                       time the page is opened (BalanceSheetScreen)
  *
  * How long an answer is used before it is asked for again, even with no
  * change seen here: what another user, another tab or Tally may have
@@ -116,7 +113,6 @@ export const QUERY = Object.freeze({
   PROCUREMENT_VENDORS: 'procurementVendors',
   PRE_BID_CHAT: 'preBidChat',
   VENDOR_EVENTS: 'vendorEvents',
-  BALANCE_SHEET: 'balanceSheet',
 
 })
 

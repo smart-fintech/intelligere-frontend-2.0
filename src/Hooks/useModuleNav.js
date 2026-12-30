@@ -1,11 +1,9 @@
 import { useMemo } from 'react'
-import { useSelector } from 'react-redux'
 import { matchPath, useLocation } from 'react-router-dom'
 
 import { MODULE_NAV } from '@/Constants/dashboardModules'
 import { useAccessScope } from '@/Hooks/useSectionAccess'
 import { getSectionAccess } from '@/Services/Auth/accessService'
-import { selectIsIntelligereErp } from '@/Store/Slices/profileSlice'
 
 /**
  * The dashboard Details pages to show in the horizontal ModuleNav bar, worked
@@ -14,8 +12,7 @@ import { selectIsIntelligereErp } from '@/Store/Slices/profileSlice'
  *
  * Returns MODULE_NAV in its own order, each page with an extra `active` flag,
  * minus any page marked `hideWhenActive` while it is the one open (there is no
- * point offering a link to the page you are already on), and minus any page
- * marked `intelligereOnly` for a user of another ERP.
+ * point offering a link to the page you are already on).
  *
  * WHICH ONE IS ACTIVE
  * The URL decides, by an exact match - "/dashboard" must not also match
@@ -37,15 +34,14 @@ import { selectIsIntelligereErp } from '@/Store/Slices/profileSlice'
 export default function useModuleNav() {
   const { pathname } = useLocation()
   const { known, subUser, company } = useAccessScope()
-  const isIntelligere = useSelector(selectIsIntelligereErp)
 
   return useMemo(
     () =>
-      MODULE_NAV.filter((page) => !page.intelligereOnly || isIntelligere).map((page) => ({
+      MODULE_NAV.map((page) => ({
         ...page,
         active: matchPath({ path: page.path, end: true }, pathname) !== null,
         disabled: Boolean(page.access) && !(known && getSectionAccess({ subUser, company }, page.access).view),
       })).filter((page) => !(page.hideWhenActive && page.active)),
-    [pathname, known, subUser, company, isIntelligere],
+    [pathname, known, subUser, company],
   )
 }

@@ -47,8 +47,6 @@ export const ROUTES = {
   COMPANY_DETAILS: '/dashboard/company-details',
   LEDGER_DETAILS: '/dashboard/ledger-details',
   INVENTORY_DETAILS: '/dashboard/inventory-details',
-  // ERP Intelligere only - see Modules/BalanceSheet.
-  BALANCE_SHEET: '/dashboard/balance-sheet',
 
   // ---- The product modules ----
   // The base every product module lives under: /modules/bank-statement,

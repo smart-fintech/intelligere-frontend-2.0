@@ -35,7 +35,6 @@
  *   /dashboard/company-details ->  ModulePlaceholder     (inside the shell)
  *   /dashboard/ledger-details  ->  LedgerDetailsPage.jsx (inside the shell)
  *   /dashboard/inventory-details -> InventoryDetailsPage.jsx (inside the shell)
- *   /dashboard/balance-sheet   ->  BalanceSheetPage.jsx  (inside the shell)
  *   /modules/<key>     ->  one per PRODUCT_MODULES entry; its real page, or
  *                          ComingSoonPage until built    (inside the shell)
  *   /payment           ->  PaymentPage                  (inside the shell)
@@ -73,7 +72,6 @@ import useIsLoggedIn from '@/Hooks/useIsLoggedIn'
 import ForgotPassword from '@/Modules/Auth/Pages/ForgetPassword'
 import Login from '@/Modules/Auth/Pages/Login'
 import Register from '@/Modules/Auth/Pages/Register'
-import BalanceSheetPage from '@/Modules/BalanceSheet/Pages/BalanceSheetPage'
 import B2BCndnPage from '@/Modules/B2BCNDN/Pages/B2BCndnPage'
 import BankStatementPage from '@/Modules/BankStatement/Pages/BankStatementPage'
 import Dashboard from '@/Modules/Dashboard/Pages/Dashboard'
@@ -196,7 +194,6 @@ export default function AppRoutes() {
         <Route path={ROUTES.COMPANY_DETAILS} element={<CompanyDetailsPage />} />
         <Route path={ROUTES.LEDGER_DETAILS} element={<LedgerDetailsPage />} />
         <Route path={ROUTES.INVENTORY_DETAILS} element={<InventoryDetailsPage />} />
-        <Route path={ROUTES.BALANCE_SHEET} element={<BalanceSheetPage />} />
 
         {/* ---- The product modules ----
             One route per PRODUCT_MODULES entry, at /modules/<key>, generated

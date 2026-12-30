@@ -27,7 +27,6 @@ import {
   Building2,
   FileInput,
   FilePlus,
-  FileSpreadsheet,
   FileText,
   LayoutGrid,
   Landmark,
@@ -41,11 +40,6 @@ import {
 import { ROUTES } from '@/Constants/routes'
 import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
 
-/**
- * Balance Sheet & P&L is for ERP Intelligere. For testing, true shows it (menu link, dashboard card and page)
- * to users of every ERP.
- */
-export const BALANCE_SHEET_FOR_ALL = false
 
 /* ------------------------------------------------------------------ */
 /* 1. The pages in the top navigation                                 */
@@ -112,15 +106,7 @@ export const MODULE_NAV = [
     icon: Boxes,
     path: ROUTES.INVENTORY_DETAILS,
     ready: true,
-  },
-  {
-    key: 'balance-sheet',
-    label: 'Balance Sheet & P&L',
-    icon: FileSpreadsheet,
-    path: ROUTES.BALANCE_SHEET,
-    ready: true,
-    intelligereOnly: !BALANCE_SHEET_FOR_ALL,
-  },
+  }
 ]
 
 /**
