@@ -199,8 +199,7 @@ export default function Dashboard() {
 
       {/* One row on wide screens - the desktop app's status (Tally owners) and
           Premium Features side by side, equal height - stacking on narrow
-          ones. Balance Sheet & P&L sits between them for whoever may
-          see it, and it is all a sub user has here. */}
+          ones. */}
       {subUser ? null : (
         <div
           className={cn(

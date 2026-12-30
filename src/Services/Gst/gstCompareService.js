@@ -7,7 +7,7 @@
  *   POST gst_compare/ErpGSTPurchaseAPI/      Intelligere's own purchase documents + portal data
  *                                            -> the comparison (the backend reads the documents itself)
  *   PUT  gst_compare/process-files/          is_Check 0: saves edited invoice no. / date (JSON)
- *                                            otherwise: builds the GSTR-3B workbook -> { path }
+ *                                            otherwise: builds the GSTR-3B workbook -> { path }, its full URL
  *   POST gst_compare/PurchaseRegisterRCM/    calculates tax on the ticked rows
  *   POST gst_compare/move_to_match/          moves ticked rows to matched -> { data, msg }
  *   POST gst_compare/entry_status/           Block Entry / Not To Be Considered
@@ -35,7 +35,6 @@
  * onUploadProgress; it changes nothing that is sent.
  */
 
-import { ENV } from '@/Config/env'
 import { getERP } from '@/Library/secureStorage'
 import { withGstRegistrationId, withGstRegistrationIdOf } from '@/Services/Company/activeGstRegistrationId'
 import { api, apiSetup } from '@/Services/Global/apiService'
@@ -147,12 +146,19 @@ export const compareIntelligereData = (options, portalFiles, config, companyId) 
 export const saveEditedEntries = (compareId, edits, companyId) =>
   api.put(PROCESS_FILES_URL, withGstRegistrationId({ ...edits, '1DATA_ID': compareId, is_Check: 0, company_id: companyId }, companyId))
 
-/** Builds the GSTR-3B workbook from the ticked portal rows -> { path }. */
+/** Builds the GSTR-3B workbook from the ticked portal rows -> { path }, the file's full URL. */
 export const generateGstr3b = (compareId, keys, companyId) =>
   api.put(PROCESS_FILES_URL, toCompanyFormData({ is_Check: keys, '1DATA_ID': compareId, company_id: companyId }), MULTIPART)
 
-/** Where a generated workbook is served from. */
-export const gstr3bFileUrl = (path) => `${ENV.API_BASE_URL}media/GSTR3B/${path}`
+/**
+ * The generated workbook's address in generateGstr3b's reply, used as sent; ''
+ * when there is none. A backend not yet updated sends the bare file name as
+ * `path` and the address as `file_url`.
+ */
+export const gstr3bFileUrl = (reply) =>
+  [reply?.path, reply?.file_url]
+    .map((value) => (typeof value === 'string' ? value.trim() : ''))
+    .find((url) => /^https?:\/\//i.test(url) && URL.canParse(url)) ?? ''
 
 /**
  * The ticked ledger rows, each key with its "[rate, type]" as Python-readable
