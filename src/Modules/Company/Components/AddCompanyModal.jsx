@@ -162,8 +162,6 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
     if (panFound) found.pan_no = panFound
 
     if (!form.mobile_no.trim()) found.mobile_no = 'Mobile number is required'
-    else if (!/^[6-9]\d{9}$/.test(form.mobile_no.trim()))
-      found.mobile_no = 'Enter a valid 10-digit mobile number'
 
     if (!form.comp_address.trim()) found.comp_address = 'Address is required'
 
@@ -424,9 +422,7 @@ export default function AddCompanyModal({ open, onOpenChange, onCreated }) {
                 label="Mobile Number"
                 required
                 inputMode="numeric"
-                maxLength={10}
-                // Anything that is not a digit is dropped as it is typed, so
-                // the field cannot hold a value validation would reject.
+                // Anything that is not a digit is dropped as it is typed.
                 value={form.mobile_no}
                 error={errors.mobile_no}
                 onChange={(e) => setField('mobile_no', e.target.value.replace(/\D/g, ''))}

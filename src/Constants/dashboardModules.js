@@ -40,6 +40,7 @@ import {
 import { ROUTES } from '@/Constants/routes'
 import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
 
+
 /* ------------------------------------------------------------------ */
 /* 1. The pages in the top navigation                                 */
 /* ------------------------------------------------------------------ */
@@ -58,6 +59,8 @@ import { ACCESS_SECTIONS } from '@/Services/Auth/accessService'
  *          to view for the link to open: without it the link is shown
  *          disabled (see useModuleNav), and the page itself says what is not
  *          allowed (SectionAccessGate).
+ *   intelligereOnly  optional. true = the link is there for ERP Intelligere
+ *          users only (see useModuleNav).
  *
  * The order here IS the order in the bar (drawn through Hooks/useModuleNav),
  * and Modules & Features comes first because it is the page the other four
@@ -103,7 +106,7 @@ export const MODULE_NAV = [
     icon: Boxes,
     path: ROUTES.INVENTORY_DETAILS,
     ready: true,
-  },
+  }
 ]
 
 /**

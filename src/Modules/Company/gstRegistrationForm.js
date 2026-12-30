@@ -127,7 +127,6 @@ export const validateRegistration = (values, { required = [], saved = null } = {
     if (!value(field) && changed(field)) found[field] = REQUIRED_MESSAGES[field] ?? 'Required'
   })
 
-  if (check('comp_phone') && !/^\d{10}$/.test(value('comp_phone'))) found.comp_phone = 'Enter a valid 10-digit mobile number'
   if (check('comp_email') && !isValidEmail(value('comp_email'))) found.comp_email = 'Enter a valid email address'
   const india = ['', DEFAULT_COUNTRY.toLowerCase()].includes(value('comp_country').toLowerCase())
   if (check('pincode') && india && !isValidPincode(value('pincode'))) found.pincode = 'Enter a valid 6-digit pincode'

@@ -156,9 +156,6 @@ const COMPACT = { className: 'space-y-1', inputClassName: 'h-8' }
 // The same rules the Company form uses for the same kinds of value.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/
-// Ten digits, or up to fourteen with a country code and an optional "+" in
-// front - a vendor's number arrives both ways ("8527412587", "+919876543210").
-const PHONE_PATTERN = /^\+?\d{10,14}$/
 
 const SEARCH_REQUIRED = 'Please enter GST No., PAN No., or Email.'
 const RATING_REQUIRED = 'Please rate every category.'
@@ -168,8 +165,8 @@ const VERIFIED_LOCK = 'This vendor is verified, so its name and email cannot be 
 /** A saved value as a form value - null becomes '', numbers become text. */
 const textOf = (value) => (value === null || value === undefined ? '' : String(value))
 
-/** A phone number as typed: digits, and a "+" only in front. */
-const cleanPhone = (value) => textOf(value).replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '')
+/** A phone number as typed: digits only, any number of them. */
+const cleanPhone = (value) => textOf(value).replace(/\D/g, '')
 
 const upperCase = (value) => value.toUpperCase()
 
@@ -570,11 +567,6 @@ export default function VendorFormModal({
     if (!locked && !form.ledger_name) found.ledger_name = 'Please select a ledger'
 
     if (!form.contact.trim()) found.contact = 'Contact number is required'
-    else if (!PHONE_PATTERN.test(cleanPhone(form.contact))) found.contact = 'Enter a valid contact number'
-
-    if (form.whatsapp.trim() && !PHONE_PATTERN.test(cleanPhone(form.whatsapp))) {
-      found.whatsapp = 'Enter a valid WhatsApp number'
-    }
 
     const email = form.email.trim()
     if (!locked && !email) found.email = 'Email is required'
@@ -877,12 +869,11 @@ export default function VendorFormModal({
             required
             type="tel"
             inputMode="tel"
-            maxLength={10}
             icon={Phone}
             value={form.contact}
             error={errors.contact}
             disabled={submitting}
-            // Anything that is not part of a number is dropped as it is typed.
+            // Anything that is not a digit is dropped as it is typed.
             onChange={(event) => setField('contact', cleanPhone(event.target.value))}
             {...COMPACT}
           />
@@ -891,7 +882,6 @@ export default function VendorFormModal({
             label="WhatsApp"
             type="tel"
             inputMode="tel"
-            maxLength={10}
             icon={MessageCircle}
             value={form.whatsapp}
             error={errors.whatsapp}

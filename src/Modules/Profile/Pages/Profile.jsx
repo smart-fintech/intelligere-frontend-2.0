@@ -86,7 +86,7 @@ function ProfileFieldItem({
               value={draft}
               autoFocus
               disabled={isSaving}
-              onChange={(e) => onDraftChange(e.target.value)}
+              onChange={(e) => onDraftChange(item.digitsOnly ? e.target.value.replace(/\D/g, '') : e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') onSave()
                 if (e.key === 'Escape') onCancel()
@@ -274,7 +274,7 @@ export default function Profile() {
   // Master definition of fields
   const allFieldDefinitions = [
     { label: 'Name', field: 'name', raw: details.name, display: details.name },
-    { label: 'Mobile', field: 'mobile', raw: details.mobile, display: details.mobile, editable: true, },
+    { label: 'Mobile', field: 'mobile', raw: details.mobile, display: details.mobile, editable: true, digitsOnly: true },
     { label: 'Email', field: 'email', raw: details?.email, display: details?.email, copyable: true },
     { label: 'State', field: 'state', raw: details.state, display: details.state },
     { label: 'Tally category', field: 'tally_category', raw: details.tally_category, display: details.tally_category },

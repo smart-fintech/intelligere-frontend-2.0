@@ -1,10 +1,10 @@
 /**
  * THE SHAPE CHECKS a form field is held to - written once, for any form.
  *
- *   import { isValidEmail, isValidPhone } from '@/Utils/validation'
+ *   import { isValidEmail, isValidPan } from '@/Utils/validation'
  *
  * The rules are the ones the app's forms already apply (Ledger Form, Company
- * Form), so a phone number or PAN accepted on one screen is accepted on every
+ * Form), so an email or PAN accepted on one screen is accepted on every
  * other. A GST number is checked by isValidGstNumber in Services/Gst/gstService,
  * which is where the GST rules live.
  *
@@ -17,9 +17,6 @@ const text = (value) => String(value ?? '').trim()
 
 /** name@domain.tld */
 export const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text(value))
-
-/** A 10-digit mobile number, digits only. */
-export const isValidPhone = (value) => /^\d{10}$/.test(text(value))
 
 /** An Indian pincode: six digits, not starting with 0. */
 export const isValidPincode = (value) => /^[1-9][0-9]{5}$/.test(text(value))

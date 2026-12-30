@@ -146,8 +146,6 @@ export default function Register() {
       found.email = 'Enter a valid email address'
 
     if (!form.mobile.trim()) found.mobile = 'Mobile number is required'
-    else if (!/^[6-9]\d{9}$/.test(form.mobile))
-      found.mobile = 'Enter a valid 10-digit mobile number'
 
     // GST is optional here, but if one is typed it must be well formed.
     if (
@@ -281,7 +279,6 @@ export default function Register() {
             icon={Phone}
             prefix="+91"
             inputMode="numeric"
-            maxLength={10}
             placeholder="Mobile Number"
             autoComplete="tel-national"
             value={form.mobile}

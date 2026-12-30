@@ -460,11 +460,6 @@ export default function LedgerForm({
       found.ledger_email = 'Enter a valid email address'
     }
 
-    const phone = form.ledger_phone.trim()
-    if (phone && !/^\d{10}$/.test(phone)) {
-      found.ledger_phone = 'Enter a valid 10-digit phone number'
-    }
-
     const pincode = form.ledger_pincode.trim()
     if (pincode && !/^[1-9][0-9]{5}$/.test(pincode)) {
       found.ledger_pincode = 'Enter a valid 6-digit pincode'
@@ -712,12 +707,10 @@ export default function LedgerForm({
               id="ledger_phone"
               label="Phone"
               inputMode="numeric"
-              maxLength={10}
               value={form.ledger_phone}
               error={errors.ledger_phone}
               disabled={submitting}
-              // Anything that is not a digit is dropped as it is typed, so the
-              // field cannot hold a value validation would reject.
+              // Anything that is not a digit is dropped as it is typed.
               onChange={(e) => setField('ledger_phone', e.target.value.replace(/\D/g, ''))}
             />
 
