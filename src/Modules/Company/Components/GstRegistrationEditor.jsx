@@ -99,7 +99,6 @@ export function RegistrationCard({
           label="Phone Number"
           icon={Phone}
           inputMode="numeric"
-          maxLength={10}
           required={isRequired('comp_phone')}
           value={values.comp_phone}
           error={errors.comp_phone}

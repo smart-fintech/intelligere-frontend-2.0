@@ -56,7 +56,7 @@ import { fileUrlOf } from '@/Services/Global/apiHelpers'
 import { DEFAULT_COUNTRY } from '@/Services/Global/locationService'
 import { toInputDate } from '@/Utils/date'
 import { skuAttributes } from '@/Utils/skuAttributes'
-import { isValidEmail, isValidPan, isValidPhone, isValidPincode, isValidWebsite } from '@/Utils/validation'
+import { isValidEmail, isValidPan, isValidPincode, isValidWebsite } from '@/Utils/validation'
 
 /* ------------------------------------------------------------------ */
 /* Small readers                                                      */
@@ -372,6 +372,7 @@ const WITHOUT_EWAY_BILL_FIELDS = Object.freeze([
   'poDate',
   'bankId',
   'paymentQr',
+  'vehicleNo',
 ])
 
 /** The Document Details shown now - [key, label, extra] in the type's order (see WITHOUT_EWAY_BILL_FIELDS). */
@@ -1346,7 +1347,6 @@ const checkAddressLength = (found, key, value) => {
 
 /** The checks every optional contact field gets, only when something is typed. */
 export const checkContact = (found, prefix, party) => {
-  if (textOf(party.phone) && !isValidPhone(party.phone)) found[`${prefix}.phone`] = 'Enter a valid 10-digit phone number'
   if (textOf(party.email) && !isValidEmail(party.email)) found[`${prefix}.email`] = 'Enter a valid email address'
   if (textOf(party.website) && !isValidWebsite(party.website)) found[`${prefix}.website`] = 'Enter a valid website, e.g. example.com'
   // if (textOf(party.gstin) && !isValidGstNumber(party.gstin)) found[`${prefix}.gstin`] = 'Enter a valid 15-character GSTIN'

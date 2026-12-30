@@ -70,7 +70,6 @@ const STATE_OPTIONS = INDIAN_STATES.map((state) => ({ value: state.name, label: 
 
 // The same rules the Add Company form uses for the same kinds of value.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const MOBILE_PATTERN = /^[6-9]\d{9}$/
 const PINCODE_PATTERN = /^[1-9][0-9]{5}$/
 
 /** A clean form - what Create always opens with. */
@@ -135,7 +134,6 @@ export default function WarehouseFormModal({ open, onOpenChange, warehouse, comp
     if (!form.warehouse_address.trim()) found.warehouse_address = 'Address is required'
 
     if (!form.contact) found.contact = 'Contact number is required'
-    else if (!MOBILE_PATTERN.test(form.contact)) found.contact = 'Enter a valid 10-digit mobile number'
 
     if (!form.email.trim()) found.email = 'Email is required'
     else if (!EMAIL_PATTERN.test(form.email.trim())) found.email = 'Enter a valid email address'
@@ -274,7 +272,6 @@ export default function WarehouseFormModal({ open, onOpenChange, warehouse, comp
             required
             type="tel"
             inputMode="numeric"
-            maxLength={10}
             icon={Phone}
             prefix="+91"
             value={form.contact}

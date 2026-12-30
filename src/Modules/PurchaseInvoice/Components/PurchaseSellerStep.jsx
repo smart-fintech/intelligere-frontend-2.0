@@ -102,10 +102,9 @@ export default function PurchaseSellerStep({ invoice, ledgers, countries, disabl
             type="tel"
             icon={Phone}
             inputMode="numeric"
-            maxLength={10}
             value={seller.phone}
-            error={errors['seller.phone']}
-            disabled={disabled}
+            // error={errors['seller.phone']}
+            // disabled={disabled}
             onChange={onText('phone', (value) => value.replace(/\D/g, ''))}
           />
 

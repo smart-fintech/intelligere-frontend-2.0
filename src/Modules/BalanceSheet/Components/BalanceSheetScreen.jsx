@@ -35,6 +35,10 @@ const VIEWS = [
   { value: 'balance_sheet', label: 'Balance Sheet' },
   { value: 'profit_loss', label: 'Profit & Loss' },
 ]
+const FORMATS = [
+  { value: 'standard', label: 'Standard format' },
+  { value: 'tally', label: 'Tally format' },
+]
 
 function SummaryCards({ summary }) {
   const cards = [
@@ -97,16 +101,24 @@ function ExtraTable({ title, columns, rows, isTotal, nameOf }) {
   )
 }
 
-function Report({ data, view, onView }) {
+function Report({ data, view, onView, format, onFormat }) {
+  // The same books as Tally shows them; a backend without it has only the standard format.
+  const tally = format === 'tally' ? data.tally_format : null
+
   return (
     <div className="space-y-4">
       <SummaryCards summary={data.summary} />
 
-      <ViewSwitch options={VIEWS} value={view} onValueChange={onView} label="Report view" idPrefix="balance-sheet" />
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <ViewSwitch options={VIEWS} value={view} onValueChange={onView} label="Report view" idPrefix="balance-sheet" />
+        {data.tally_format ? (
+          <ViewSwitch options={FORMATS} value={format} onValueChange={onFormat} label="Report format" idPrefix="balance-sheet-format" />
+        ) : null}
+      </div>
 
       <Panel
         title={VIEWS.find((option) => option.value === view).label}
-        meta={` - ${data.format}`}
+        meta={` - ${tally ? 'Tally format' : data.format}`}
         actions={
           <span
             className={cn(
@@ -119,7 +131,9 @@ function Report({ data, view, onView }) {
           </span>
         }
       >
-        {view === 'balance_sheet' ? (
+        {tally ? <StatementTable key={`tally-${view}`} statement={tally[view]} /> : null}
+
+        {!tally && view === 'balance_sheet' ? (
           <>
             <StatementTable key="balance_sheet" statement={data.balance_sheet} />
             <ExtraTable
@@ -137,7 +151,7 @@ function Report({ data, view, onView }) {
           </>
         ) : null}
 
-        {view === 'profit_loss' ? (
+        {!tally && view === 'profit_loss' ? (
           <>
             <StatementTable key="profit_loss" statement={data.profit_loss} />
             <ExtraTable
@@ -170,6 +184,7 @@ function Report({ data, view, onView }) {
 export default function BalanceSheetScreen({ companyId, companyName }) {
   const [financialYear, setFinancialYear] = useState(() => currentFinancialYear())
   const [view, setView] = useState('balance_sheet')
+  const [format, setFormat] = useState('standard')
   const [downloading, setDownloading] = useState(false)
   const registrationId = useSelector((state) => selectGstRegistrationIdForCompany(state, companyId))
 
@@ -197,7 +212,7 @@ export default function BalanceSheetScreen({ companyId, companyName }) {
       return (
         <>
           {report.status === 'failed' ? <InlineAlert action={<RetryButton onClick={report.reload} />}>{report.error}</InlineAlert> : null}
-          <Report data={data} view={view} onView={setView} />
+          <Report data={data} view={view} onView={setView} format={format} onFormat={setFormat} />
         </>
       )
     }

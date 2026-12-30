@@ -36,7 +36,6 @@ export default function PurchaseBuyerStep({ invoice, disabled }) {
             type="tel"
             icon={Phone}
             inputMode="numeric"
-            maxLength={10}
             value={buyer.phone}
             error={errors['buyer.phone']}
             disabled={disabled}

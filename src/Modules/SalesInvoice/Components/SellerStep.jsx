@@ -90,10 +90,9 @@ export default function SellerStep({ invoice, disabled, onSettingChange }) {
             type="tel"
             icon={Phone}
             inputMode="numeric"
-            maxLength={10}
             value={seller.phone}
-            error={errors['seller.phone']}
-            disabled={disabled}
+             error={errors['seller.phone']}
+             disabled={disabled}
             onChange={onText('phone', (value) => value.replace(/\D/g, ''))}
           />
 
