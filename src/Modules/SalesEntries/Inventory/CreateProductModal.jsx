@@ -27,10 +27,10 @@ export default function CreateProductModal({ product, companyName, onClose, onCr
   const groups = useProductGroups(Boolean(product))
   const units = useProductUnits()
   const vendors = useVendorOptions(Boolean(product) && !isTally)
-
   return (
     <Modal
       open={Boolean(product)}
+      autoFocus={false}
       onOpenChange={(next) => (next ? null : onClose())}
       title="Create stock item"
       description={product ? `For "${product.name}" (HSN ${product.hsn || '--'})` : undefined}
@@ -50,6 +50,7 @@ export default function CreateProductModal({ product, companyName, onClose, onCr
             gstRate: product.gstRate ? String(Number(product.gstRate)) : '',
             Rate: product.rate > 0 ? String(product.rate) : '',
             'Selling Rate': product.rate > 0 ? String(product.rate) : '',
+            quantity: product.quantity > 0 ? String(product.quantity) : '',
             group: PRIMARY_GROUP,
           }}
           companyName={companyName}

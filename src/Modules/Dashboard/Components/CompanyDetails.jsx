@@ -3,15 +3,18 @@
  * right - the same arrangement as Bank Details and Ledger Details.
  *
  * ------------------------------------------------------------------
- * THE LIST IS THE ONE THE WHOLE APP ALREADY HAS
+ * TWO LISTS: ONE TO SHOW, ONE TO WORK ON
  * ------------------------------------------------------------------
- * tally/user-companies-list/ is fetched once, by AppLayout, into the store
- * (Store/Slices/companySlice) - it is the same list behind the header's
- * company picker. This page reads it from there; opening it costs no request.
- * Only these reach the network:
+ * The table shows tally/company-details/ (useCompanyDetailsList) - display
+ * only. The form, Edit, Delete and Add GST work from tally/user-companies-list/,
+ * the list the whole app already has: fetched once, by AppLayout, into the
+ * store (Store/Slices/companySlice). A row only says WHICH company; the record
+ * that is edited is always the store's. These reach the network:
  *
- *   Refresh / Retry        the user asked
- *   Update / Delete        the change, then one forced reload of the list
+ *   opening the page       the table's list, unless it was read just before
+ *   Retry                  the list that failed
+ *   Update / Delete        the change, then one forced reload of the store's
+ *                          list - which reads the table's again with it
  *
  * Filtering, sorting and paging work on the rows already in memory (see
  * Hooks/useListView).
@@ -61,6 +64,7 @@ import {
 import { Button } from '@/Components/ui/button'
 import { TableCell, TableRow } from '@/Components/ui/table'
 import { useCompanyGstSelection } from '@/Hooks/useActiveGstRegistration'
+import useCompanyDetailsList from '@/Hooks/useCompanyDetailsList'
 import { useListView } from '@/Hooks/useListView'
 import { toast } from '@/Library/toast'
 import { cn } from '@/Library/utils'
@@ -117,6 +121,9 @@ function StatusBadge({ status }) {
   )
 }
 
+/** A row whose company (or GST registration) the store's list does not have, or not yet. */
+const NOT_LOADED = 'This company is not ready to edit yet. Please refresh and try again.'
+
 /** The table's columns, Actions included - what an opened row spans. */
 const COLUMN_COUNT = 8
 
@@ -137,9 +144,12 @@ function GstCount({ count, withoutGstin }) {
 export default function CompanyDetails() {
   const dispatch = useDispatch()
 
+  // What the table shows.
+  const list = useCompanyDetailsList()
+  // What the form, Edit, Delete and Add GST work from - the app's own list.
   const companies = useSelector(selectAllCompanies)
-  const status = useSelector(selectCompanyStatus)
-  const error = useSelector(selectCompanyError)
+  const companiesStatus = useSelector(selectCompanyStatus)
+  const companiesError = useSelector(selectCompanyError)
   // The company the header is working in.
   const selectedId = useSelector(selectActiveCompanyId)
 
@@ -157,8 +167,13 @@ export default function CompanyDetails() {
   // The Add GST dialog: whose. `opened` counts the openings, so each starts
   // clean; kept while it closes.
   const [gstDialog, setGstDialog] = useState({ open: false, opened: 0, companyId: null })
-  const openGstDialog = (companyId) =>
+  const openGstDialog = (companyId) => {
+    if (!companyOf(companyId)) {
+      toast.error(NOT_LOADED)
+      return
+    }
     setGstDialog((previous) => ({ open: true, opened: previous.opened + 1, companyId }))
+  }
 
   /* AppLayout has normally loaded the list already; this only makes sure,
      and the thunk's `condition` turns it into a no-op when it has. */
@@ -166,14 +181,22 @@ export default function CompanyDetails() {
     dispatch(fetchCompanies())
   }, [dispatch])
 
-  /** One controlled reload - Refresh, Retry, and after every change. Returns the dispatch (`.unwrap()` - the new list). */
+  /**
+   * One controlled reload, after every change: the store's list, and the
+   * table's with it (see fetchCompanies). Returns the dispatch (`.unwrap()` -
+   * the store's new list).
+   */
   const reload = () => dispatch(fetchCompanies({ force: true }))
+  /** The same, done only once the table has its new rows too. */
+  const reloadTable = () => Promise.all([reload(), list.settled()])
+  /** Retry: only the table's list when it alone failed. */
+  const retry = () => (companiesStatus === 'failed' ? reload() : list.reload())
 
   /* Each company with its status worked out once, as a plain field, so the
      Status filter and the Status column read the same value. */
   const rows = useMemo(
     () =>
-      companies.map((company) => {
+      list.companies.map((company) => {
         // Active = the app's active company (is_active, or a Gold user's pick).
         const companyStatus = getCompanyStatus(company, { isActive: company.company_id === selectedId })
         // The State / Email / GST columns are its GST registrations' (the
@@ -196,7 +219,7 @@ export default function CompanyDetails() {
           gst_none: registrations.length === 0,
         }
       }),
-    [companies, selectedId],
+    [list.companies, selectedId],
   )
 
   const view = useListView(rows, {
@@ -230,6 +253,15 @@ export default function CompanyDetails() {
    * that has none): that company alone.
    */
   const editRegistration = (company, registration = null) => {
+    // The row is the table's; what is edited is the store's record of it.
+    const record = companyOf(company.company_id)
+    const found = registration
+      ? findGstRegistration(record, registrationKey(registration)) !== null
+      : record !== null && getGstRegistrations(record).length === 0
+    if (!found) {
+      toast.error(NOT_LOADED)
+      return
+    }
     setEdit((previous) => ({
       opened: previous.opened + 1,
       companyId: company.company_id,
@@ -259,6 +291,7 @@ export default function CompanyDetails() {
       // matches the backend (and, if it was the header's company, so a new
       // one is picked).
       dispatch(removeCompany(confirming.company_id))
+      list.removeCompany(confirming.company_id)
       setConfirming(null)
       reload()
     } catch (failure) {
@@ -273,27 +306,29 @@ export default function CompanyDetails() {
     }
   }
 
-  const loading = status === 'loading' || status === 'idle'
+  const loading = list.status === 'loading'
+  // Either list: the table's rows, or what Edit and the form read.
+  const error = list.error ?? (companiesStatus === 'failed' ? companiesError : null)
 
   /* ---------------- What fills the list card ---------------- */
   const renderList = () => {
-    if (loading && companies.length === 0) return <ListSkeleton />
+    if (loading && list.companies.length === 0) return <ListSkeleton />
 
     // Nothing tries again on its own; the button below is the only way.
-    if (status === 'failed' && companies.length === 0) {
+    if (list.status === 'failed' && list.companies.length === 0) {
       return (
         <StateMessage
           icon={AlertCircle}
           tone="error"
           title="Could not load your companies"
-          action={<RetryButton onClick={reload} />}
+          action={<RetryButton onClick={retry} />}
         >
-          {error}
+          {list.error}
         </StateMessage>
       )
     }
 
-    if (companies.length === 0) {
+    if (list.companies.length === 0) {
       return (
         <StateMessage icon={Building2} title="No companies found">
           Add a company with the + beside the company picker in the header.
@@ -308,7 +343,7 @@ export default function CompanyDetails() {
           searchPlaceholder="Search name or GST"
           // Every company of the signed-in user: the export is asked for by
           // their email, the one saved at sign-in - the same value the
-          // company list itself is requested with (getUserCompanies).
+          // company list itself is requested with (getCompanyDetails).
           actions={
             <CsvDownloadButton
               payload={{ source: CSV_SOURCES.COMPANY, email: getEmail() }}
@@ -423,7 +458,7 @@ export default function CompanyDetails() {
                             company={company}
                             onEdit={(registration) => editRegistration(company, registration)}
                             onAdd={() => openGstDialog(company.company_id)}
-                            onDeleted={reload}
+                            onDeleted={reloadTable}
                           />
                         </TableCell>
                       </TableRow>
@@ -469,12 +504,12 @@ export default function CompanyDetails() {
         <div className="min-w-0 flex-1">
           <Panel
             title="Company List"
-            meta={`(Total Count: ${companies.length})`}
+            meta={`(Total Count: ${list.companies.length})`}
           >
             {/* A failed refresh with rows still on screen: they stay, and this
                 says why they have not changed. */}
-            {status === 'failed' && companies.length > 0 ? (
-              <InlineAlert action={<RetryButton onClick={reload} />}>{error}</InlineAlert>
+            {error && list.companies.length > 0 ? (
+              <InlineAlert action={<RetryButton onClick={retry} />}>{error}</InlineAlert>
             ) : null}
 
             {renderList()}
@@ -488,7 +523,7 @@ export default function CompanyDetails() {
           open={gstDialog.open}
           onOpenChange={(open) => setGstDialog((previous) => ({ ...previous, open }))}
           company={gstCompany}
-          onSaved={reload}
+          onSaved={reloadTable}
         />
       ) : null}
     </>
