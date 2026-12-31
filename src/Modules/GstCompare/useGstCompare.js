@@ -343,8 +343,9 @@ export default function useGstCompare({ companyName, companyId }) {
 
   const downloadGstr3b = (keys) =>
     act('gstr3b', async () => {
-      const { path } = await generateGstr3b(compareId, keys, companyId)
-      if (path) await downloadFileFromUrl(gstr3bFileUrl(path), path)
+      const fileUrl = gstr3bFileUrl(await generateGstr3b(compareId, keys, companyId))
+      if (!fileUrl) throw new Error('The GSTR-3B file could not be downloaded - no download link came back. Please try again.')
+      await downloadFileFromUrl(fileUrl, 'GSTR3B.xlsm')
       toast.success('Tax calculated successfully.')
     })
 
