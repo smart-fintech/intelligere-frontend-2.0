@@ -72,7 +72,7 @@ const withoutCredentials = (company) => {
 }
 
 /**
- * Pulls the list out of whatever shape came back. Shared by BOTH company
+ * Pulls the list out of whatever shape came back. Shared by the company
  * endpoints below, which answer with the same kind of array.
  *
  * The endpoint returns a bare array today. Wrapping it in `{ data: [...] }`
@@ -121,15 +121,29 @@ const toCompanyList = (response) => {
  */
 const USER_COMPANIES_URL = 'tally/user-companies-list/'
 
-export const getUserCompanies = async (email = getEmail()) => {
+/** Asks one of the two company lists for the signed-in user's companies. */
+const requestCompanies = async (url, email) => {
   // Without an email the backend has nothing to look up, so the request is
   // not worth sending - an empty list reads the same to every caller.
   if (!email) return []
 
   const role = getRole()
 
-  return toCompanyList(await api.post(USER_COMPANIES_URL, role ? { email, role } : { email }))
+  return toCompanyList(await api.post(url, role ? { email, role } : { email }))
 }
+
+export const getUserCompanies = (email = getEmail()) => requestCompanies(USER_COMPANIES_URL, email)
+
+/**
+ * POST tally/company-details/  with  { email, role }
+ *
+ * The same records as getUserCompanies, for DISPLAY only: the table on
+ * Company Details (useCompanyDetailsList). Everything else - the active
+ * company, the form, Edit and Delete - stays on tally/user-companies-list/.
+ */
+const COMPANY_DETAILS_URL = 'tally/company-details/'
+
+export const getCompanyDetails = (email = getEmail()) => requestCompanies(COMPANY_DETAILS_URL, email)
 
 /**
  * The company that should be selected by default.

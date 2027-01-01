@@ -73,6 +73,9 @@
  *                       vendor's own is [PRE_BID_CHAT, 'vendor:<email>', preBidId]
  *   VENDOR_EVENTS       POST procurement/vendor_auction_list/, vendor_pre_bid_list/ [VENDOR_EVENTS,
  *                       email, kind] - the vendor portal's bids or pre bids (Modules/VendorPortal)
+ *   COMPANY_DETAILS     POST tally/company-details/      [COMPANY_DETAILS, email] - the Company
+ *                       Details table, read again whenever the store's company list is reloaded
+ *                       (useCompanyDetailsList, fetchCompanies)
  *
  * How long an answer is used before it is asked for again, even with no
  * change seen here: what another user, another tab or Tally may have
@@ -113,6 +116,7 @@ export const QUERY = Object.freeze({
   PROCUREMENT_VENDORS: 'procurementVendors',
   PRE_BID_CHAT: 'preBidChat',
   VENDOR_EVENTS: 'vendorEvents',
+  COMPANY_DETAILS: 'companyDetails',
 
 })
 

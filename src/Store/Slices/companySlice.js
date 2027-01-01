@@ -39,6 +39,8 @@
 import { createAsyncThunk, createSelector, createSlice } from '@reduxjs/toolkit'
 
 import { ENV } from '@/Config/env'
+import { QUERY } from '@/Constants/queryKeys'
+import { invalidateQueries } from '@/Library/queryCache'
 import {
   getActiveCompanyId,
   getActiveGstRegistrationIds,
@@ -93,10 +95,15 @@ const companyDebug = (...args) => {
  * `condition` below stops a second request while one is already in flight,
  * or once the list is in the store. See the longer note in profileSlice for
  * why a check inside useEffect cannot do that job.
+ *
+ * A reload on purpose means the companies may have changed, so the Company
+ * Details table's own list (tally/company-details/) is read again with it -
+ * at once when it is on screen, otherwise when it is next opened.
  */
 export const fetchCompanies = createAsyncThunk(
   'company/fetch',
-  async (_, { getState, requestId, rejectWithValue, fulfillWithValue }) => {
+  async (arg, { getState, requestId, rejectWithValue, fulfillWithValue }) => {
+    if (arg?.force) invalidateQueries(QUERY.COMPANY_DETAILS, { refetchActive: true })
     try {
       const companies = await getUserCompanies()
       debug('Response:', companies)
